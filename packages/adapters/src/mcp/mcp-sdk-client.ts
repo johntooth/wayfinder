@@ -24,6 +24,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { traceContextFetch } from "../telemetry/trace-context-fetch";
 import { OAuthClientCredentialsTokenSource } from "./oauth-client-credentials-token-source";
 
 const CLIENT_INFO = { name: "wayfinder", version: "1.0.0" };
@@ -253,7 +254,7 @@ export function buildMcpTransport(
 ): Transport {
   const requestInit = { headers: connectionHeaders(secrets) };
   if (server.transport === "streamable-http") {
-    return new StreamableHTTPClientTransport(new URL(server.url), { requestInit });
+    return new StreamableHTTPClientTransport(new URL(server.url), { requestInit, fetch: traceContextFetch });
   }
-  return new SSEClientTransport(new URL(server.url), { requestInit });
+  return new SSEClientTransport(new URL(server.url), { requestInit, fetch: traceContextFetch });
 }
