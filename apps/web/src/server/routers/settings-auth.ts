@@ -167,6 +167,8 @@ export const authSettingsProcedures = {
     return {
       emailPassword: config.emailPasswordEnabled,
       entra: config.entraEnabled && isEntraConfigured(config.entra),
+      oidc: ctx.container.oidcSignInEnabled,
+      oidcLabel: ctx.container.oidcDisplayName,
       pki: isPkiUsable(config, ctx.container.runtimeConfig.isPkiEnvConfigured()),
       passwordReset: isSelfServicePasswordResetAvailable(config, emailConfigured),
     };

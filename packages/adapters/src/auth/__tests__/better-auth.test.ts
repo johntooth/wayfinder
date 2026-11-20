@@ -159,3 +159,56 @@ describe("createAuth account linking", () => {
     expect(linkingOptions()?.databaseHooks?.account?.create?.after).toBeUndefined();
   });
 });
+
+describe("createAuth OIDC sign-in", () => {
+  const database = createDatabase("postgres://user:pass@localhost:5432/wayfinder_test");
+
+  const baseConfig = {
+    secret: "test-secret-value-at-least-32-chars-long",
+    baseURL: "http://localhost:3000",
+    adminSeedEmail: undefined,
+    authMethod: { type: "email-password" } as AuthMethod,
+    authConfig: {
+      emailPasswordEnabled: true,
+      entraEnabled: false,
+      entra: { tenantId: "", clientId: "", clientSecret: "" },
+    } satisfies AuthConfig,
+  };
+
+  const oidc = {
+    issuer: "https://login.example.com",
+    clientId: "client",
+    clientSecret: "secret",
+  };
+
+  interface InspectableOptions {
+    account?: { accountLinking?: { trustedProviders?: string[] } };
+    plugins?: { id: string; options?: { config?: { providerId: string; disableSignUp?: boolean }[] } }[];
+  }
+
+  const optionsOf = (auth: unknown): InspectableOptions | undefined =>
+    (auth as { options?: InspectableOptions }).options;
+
+  it("registers the OIDC provider, with sign-up off, when it is configured", () => {
+    const options = optionsOf(createAuth(database, { ...baseConfig, oidc }));
+    const genericOAuth = options?.plugins?.find((plugin) => plugin.id === "generic-oauth");
+
+    expect(genericOAuth?.options?.config?.map((provider) => provider.providerId)).toEqual(["oidc"]);
+    expect(genericOAuth?.options?.config?.[0]?.disableSignUp).toBe(true);
+  });
+
+  // Trusted, so a first OIDC sign-in links to the admin-made account with
+  // the same email; the account-create hook then removes its password.
+  it("trusts the OIDC provider for linking when it is configured", () => {
+    const options = optionsOf(createAuth(database, { ...baseConfig, oidc }));
+
+    expect(options?.account?.accountLinking?.trustedProviders).toContain("oidc");
+  });
+
+  it("offers no OIDC sign-in and trusts no OIDC identity when it is not configured", () => {
+    const options = optionsOf(createAuth(database, { ...baseConfig, oidc: null }));
+
+    expect(options?.plugins?.some((plugin) => plugin.id === "generic-oauth") ?? false).toBe(false);
+    expect(options?.account?.accountLinking?.trustedProviders).not.toContain("oidc");
+  });
+});
