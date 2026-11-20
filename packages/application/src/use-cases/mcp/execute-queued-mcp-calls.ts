@@ -189,12 +189,15 @@ export class ExecuteQueuedMcpCalls {
     await this.postMessage(job, `This tool step (${nodeName}) could not run: ${reason}.`);
   }
 
+  // The arguments ride on the outcome message so the step's result card can show
+  // what was asked as well as what came back.
   private async postMessage(job: McpCallJob, content: string): Promise<void> {
     const created = await this.deps.sessionMessages.create({
       sessionId: job.sessionId,
       role: "system",
       content,
       stepNodeId: job.nodeId,
+      aiPayload: { response: "", rationale: "", stepCompleteConfidence: 0, contextGathered: [], stepRequest: job.arguments },
     });
     if (!created.error && typeof created.data.seq === "number") {
       await this.publish(job.sessionId, { type: "message.created", seq: created.data.seq });

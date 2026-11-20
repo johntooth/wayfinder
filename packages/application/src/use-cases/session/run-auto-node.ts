@@ -16,6 +16,7 @@ import {
 } from "@wayfinder/domain";
 import { accumulateInsights } from "../../services/accumulate-insights";
 import { resolveFieldValues } from "../../services/resolve-field-values";
+import { blankRequiredInputs } from "./required-inputs";
 
 export interface RunAutoNodeInput {
   session: Session;
@@ -100,6 +101,11 @@ export class RunAutoNode {
     });
     if (fieldsResult.error) return fieldsResult;
 
+    const missingFields = blankRequiredInputs(config, fieldsResult.data);
+    if (missingFields.length > 0) {
+      return err(domainError("VALIDATION_FAILED", `Required inputs are blank: ${missingFields.join(", ")}.`));
+    }
+
     const correlationId = this.clock.generateCorrelationId();
     const sentAt = this.clock.now().toISOString();
 
@@ -126,7 +132,11 @@ export class RunAutoNode {
       fields: fieldsResult.data,
       responseFields: config.responseFields ?? [],
     });
-    if (executed.error) return executed;
+    if (executed.error) {
+      // A refused dispatch will never be called back: leave no pending entry behind.
+      await this.sessions.update(input.session.id, { pendingExecutions: input.session.pendingExecutions });
+      return executed;
+    }
 
     return ok({
       correlationId,
