@@ -24,7 +24,10 @@ export interface CaptureStructuredStepOutputInput {
   node: FlowNode;
   messageId: string;
   contextDocs: FlowContextDoc[];
-  messages: readonly Pick<SessionMessage, "role" | "content">[];
+  // stepNodeId and aiPayload, when present, let capture fall back to the values
+  // the step's own turns recorded (see gatheredValues).
+  messages: readonly (Pick<SessionMessage, "role" | "content"> &
+    Partial<Pick<SessionMessage, "stepNodeId" | "aiPayload">>)[];
   // Admin-configurable budget (ADR-027); shared with the gate and document
   // generation so structured extraction batches identically.
   budget?: ResolvedDocumentGenerationBudget;
@@ -36,6 +39,35 @@ export interface CaptureStructuredStepOutputInput {
   // has to re-render against it.
   changeRequests?: ApprovalChangeRequest[];
 }
+
+const normaliseKey = (value: string): string => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+const isBlank = (value: DocumentData[string] | undefined): boolean =>
+  value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+
+// Scalar field values the step's assistant turns recorded in contextGathered,
+// matched by field key or label; a later turn overrides an earlier one. Groups
+// are left to extraction: contextGathered holds strings only.
+const gatheredValues = (
+  input: CaptureStructuredStepOutputInput,
+  fields: TemplateField[],
+): Record<string, string> => {
+  const byName = new Map<string, TemplateField>();
+  for (const field of fields) {
+    if (field.type === "group") continue;
+    byName.set(normaliseKey(field.key), field);
+    byName.set(normaliseKey(field.label), field);
+  }
+  const values: Record<string, string> = {};
+  for (const message of input.messages) {
+    if (message.role !== "assistant" || message.stepNodeId !== input.node.id) continue;
+    for (const item of message.aiPayload?.contextGathered ?? []) {
+      const field = byName.get(normaliseKey(item.key ?? ""));
+      if (field && typeof item.value === "string" && item.value.trim() !== "") values[field.key] = item.value;
+    }
+  }
+  return values;
+};
 
 // Records a structured conversation's captured field values as a SessionStepOutput
 // — the same format-neutral record a document step persists — without generating
@@ -56,9 +88,23 @@ export class CaptureStructuredStepOutput {
       return this.persist(input, fields, {});
     }
 
+    // The step's own turns already recorded most fields (aiPayload.contextGathered);
+    // the extraction below re-derives them from the transcript and can come back
+    // blank for a field the turn plainly recorded (seen: a list of identifiers
+    // stated in the reply, its field captured as ""). Downstream steps read this record, so a
+    // blank here silently starves them. Extracted values still win; the turn's
+    // values fill blanks, and stand in if the extraction fails outright.
+    const gathered = gatheredValues(input, fields);
     const valuesResult = await this.resolveValues(input, config, fields);
-    if (valuesResult.error) return valuesResult;
-    return this.persist(input, fields, valuesResult.data);
+    if (valuesResult.error) {
+      if (Object.keys(gathered).length === 0) return valuesResult;
+      return this.persist(input, fields, gathered);
+    }
+    const values: DocumentData = { ...valuesResult.data };
+    for (const [key, value] of Object.entries(gathered)) {
+      if (isBlank(values[key])) values[key] = value;
+    }
+    return this.persist(input, fields, values);
   }
 
   private async resolveValues(
