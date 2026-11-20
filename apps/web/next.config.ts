@@ -32,7 +32,12 @@ const config: NextConfig = {
     "onnxruntime-node",
     "pino",
     "pino-pretty",
+    // Tracing (instrumentation.ts): required from apps/web at runtime, so each
+    // is a declared dependency of apps/web. The SDK patches `http` through
+    // require-in-the-middle, which must see the real module loader.
     "@opentelemetry/sdk-node",
+    "@opentelemetry/sdk-trace-node",
+    "@opentelemetry/exporter-trace-otlp-http",
     "@opentelemetry/instrumentation",
     "@opentelemetry/instrumentation-http",
     "@opentelemetry/instrumentation-express",
