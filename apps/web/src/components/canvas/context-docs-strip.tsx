@@ -55,7 +55,7 @@ export function ContextDocsStrip({ flowId, docs, onDocsChange }: ContextDocsStri
     }
 
     if (!CONTEXT_DOCS_ALLOWED_MIME_TYPES.includes(file.type as never)) {
-      setUploadError("Only PDF, DOCX, TXT, and Markdown files are supported.");
+      setUploadError("Only PDF, DOCX, XLSX, TXT and Markdown files are supported.");
       return;
     }
 
