@@ -87,6 +87,9 @@ export interface AiTurnPayload {
   // release, which reads as "not recorded" and never as a gap.
   missingInformation?: string[];
   retrievedChunkCount?: number;
+  // On an automated or MCP step's completion message: the request it sent, by
+  // field key (tool arguments for MCP), so the result card can show it.
+  stepRequest?: Record<string, unknown>;
 }
 
 export type DocumentStatus = "pending" | "complete" | "failed";

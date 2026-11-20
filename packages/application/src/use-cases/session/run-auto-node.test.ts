@@ -355,4 +355,55 @@ describe("RunAutoNode", () => {
     expect(result.data?.status).toBe("completed");
     expect(result.data?.data).toEqual({ vendor: "Mocked Co" });
   });
+
+  it("refuses to dispatch when a required input resolves blank, and records nothing", async () => {
+    const session = makeSession();
+    const sessions = makeSessions(session);
+    const executor = makeExecutor();
+    const useCase = new RunAutoNode(sessions, makeLanguageModel(), { n8n: executor, mock: executor }, makeStepOutputs());
+
+    const result = await useCase.execute({
+      session,
+      flow: makeFlow(),
+      node: makeNode({
+        ...baseConfig,
+        requestFields: [
+          ...baseConfig.requestFields,
+          { key: "regs", label: "Other registration numbers", type: "text", optional: false, raw: "Other registration numbers" },
+          { key: "note", label: "Note", type: "text", optional: true, raw: "Note" },
+        ],
+        requestFieldValues: { regs: { kind: "step_field", nodeId: "node-0", fieldKey: "regs_found" } },
+      }),
+      messages: makeMessages(),
+      userId: "user-1",
+      userRole: "user",
+    });
+
+    expect(result.error?.code).toBe("VALIDATION_FAILED");
+    expect(result.error?.message).toBe("Required inputs are blank: Other registration numbers.");
+    expect(executor.execute).not.toHaveBeenCalled();
+    expect(sessions.update).not.toHaveBeenCalled();
+  });
+
+  it("removes the pending entry again when the executor refuses the dispatch", async () => {
+    const session = makeSession({ pendingExecutions: { "corr-old": { nodeId: "node-0", status: "pending", sentAt: "2026-05-30T09:00:00.000Z" } } });
+    const sessions = makeSessions(session);
+    const refusing = { execute: vi.fn().mockResolvedValue(err(domainError("VALIDATION_FAILED", "Workflow refused"))) } as unknown as INodeExecutor;
+    const useCase = new RunAutoNode(sessions, makeLanguageModel(), { n8n: refusing, mock: refusing }, makeStepOutputs(), {
+      generateCorrelationId: () => "corr-new",
+      now: () => new Date("2026-05-30T10:00:00.000Z"),
+    });
+
+    const result = await useCase.execute({
+      session,
+      flow: makeFlow(),
+      node: makeNode(baseConfig),
+      messages: makeMessages(),
+      userId: "user-1",
+      userRole: "user",
+    });
+
+    expect(result.error?.message).toBe("Workflow refused");
+    expect(sessions.update).toHaveBeenLastCalledWith("sess-1", { pendingExecutions: session.pendingExecutions });
+  });
 });
