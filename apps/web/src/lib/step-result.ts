@@ -1,9 +1,10 @@
 import type { StepOutputField, TemplateField, ToolRecordCitation } from "@wayfinder/domain";
 
 // Automated (auto) and MCP steps report their outcome as one system line; these
-// prefixes are the ones the auto-step dispatch and ExecuteQueuedMcpCalls write.
-const COMPLETED_PREFIXES = ["Completed tool step:", "Completed automated step:"];
-const FAILED_PREFIXES = ["This tool step (", "This automated step ("];
+// prefixes are the ones the auto-step dispatch, agent-step-result.ts and
+// ExecuteQueuedMcpCalls write.
+const COMPLETED_PREFIXES = ["Completed agent step:", "Completed tool step:", "Completed automated step:"];
+const FAILED_PREFIXES = ["This agent step (", "This tool step (", "This automated step ("];
 
 export type StepOutcome = "completed" | "failed";
 

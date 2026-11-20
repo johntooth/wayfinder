@@ -17,8 +17,10 @@ const requestFields: TemplateField[] = [
 const at = (iso: string) => new Date(iso);
 
 describe("stepOutcomeOf", () => {
-  it("reads the tool and automated outcome lines and nothing else", () => {
+  it("reads the agent, tool and automated outcome lines and nothing else", () => {
     expect(stepOutcomeOf("Completed automated step: Supplier check.")).toBe("completed");
+    expect(stepOutcomeOf("Completed agent step: Stock check.")).toBe("completed");
+    expect(stepOutcomeOf("This agent step (Stock check) could not finish: timeout.")).toBe("failed");
     expect(stepOutcomeOf("Completed tool step: Registry lookup. Partial results.")).toBe("completed");
     expect(stepOutcomeOf("This automated step (Supplier check) could not be started: timeout.")).toBe("failed");
     expect(stepOutcomeOf("This tool step (Registry lookup) could not run: the source is unavailable.")).toBe("failed");

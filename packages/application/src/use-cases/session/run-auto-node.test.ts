@@ -145,7 +145,7 @@ describe("RunAutoNode", () => {
 
     expect(sessions.update).toHaveBeenCalledWith("sess-1", {
       pendingExecutions: {
-        "corr-123": { nodeId: "node-1", status: "pending", sentAt: "2026-05-30T10:00:00.000Z" },
+        "corr-123": { nodeId: "node-1", status: "pending", sentAt: "2026-05-30T10:00:00.000Z", request: { category: "IT Hardware" } },
       },
     });
   });
@@ -206,7 +206,7 @@ describe("RunAutoNode", () => {
     expect(sessions.update).toHaveBeenCalledWith("sess-1", {
       pendingExecutions: {
         "old-corr": { nodeId: "node-9", status: "pending", sentAt: "2026-05-01T00:00:00.000Z" },
-        "corr-123": { nodeId: "node-1", status: "pending", sentAt: "2026-05-30T10:00:00.000Z" },
+        "corr-123": { nodeId: "node-1", status: "pending", sentAt: "2026-05-30T10:00:00.000Z", request: { category: "IT Hardware" } },
       },
     });
   });
@@ -405,5 +405,74 @@ describe("RunAutoNode", () => {
 
     expect(result.error?.message).toBe("Workflow refused");
     expect(sessions.update).toHaveBeenLastCalledWith("sess-1", { pendingExecutions: session.pendingExecutions });
+  });
+
+  const AGENT_CARD = "https://agents.example.com/stock-check/.well-known/agent-card.json";
+
+  it("routes an agent step to the A2A executor and keeps the task it was given", async () => {
+    const session = makeSession();
+    // Reads see earlier writes, as the database does: the task is stored on the entry just recorded.
+    let stored: Session = session;
+    const sessions = {
+      ...makeSessions(session),
+      findById: vi.fn(async () => ok(stored)),
+      update: vi.fn(async (_id: string, patch: Partial<Session>) => {
+        stored = { ...stored, ...patch };
+        return ok(stored);
+      }),
+    } as unknown as ISessionRepository;
+    const n8nExecutor = makeExecutor();
+    const agentExecutor = makeExecutor();
+    const a2aTask = {
+      endpoint: "https://agents.example.com/stock-check/a2a",
+      protocolVersion: "1.0",
+      taskId: "task-9",
+      deadlineAt: "2026-01-01T00:10:00.000Z",
+    };
+    vi.mocked(agentExecutor.execute).mockResolvedValue(ok({ status: "pending", data: {}, a2aTask }));
+    const useCase = new RunAutoNode(
+      sessions,
+      makeLanguageModel(),
+      { n8n: n8nExecutor, mock: n8nExecutor, a2a: agentExecutor },
+      makeStepOutputs(),
+      { generateCorrelationId: () => "corr-agent", now: () => new Date() },
+    );
+
+    const result = await useCase.execute({
+      session,
+      flow: makeFlow(),
+      node: makeNode({ ...baseConfig, executor: "a2a", webhookUrl: "", agentId: AGENT_CARD, deadlineSeconds: 600 }),
+      messages: makeMessages(),
+      userId: "user-1",
+      userRole: "user",
+    });
+
+    expect(result.data?.status).toBe("pending");
+    expect(n8nExecutor.execute).not.toHaveBeenCalled();
+    const sent = vi.mocked(agentExecutor.execute).mock.calls[0]![0];
+    expect(sent.agentId).toBe(AGENT_CARD);
+    expect(sent.deadlineSeconds).toBe(600);
+    expect(sent.correlationId).toBe("corr-agent");
+    expect(stored.pendingExecutions["corr-agent"]).toMatchObject({ nodeId: "node-1", status: "pending", a2aTask });
+  });
+
+  it("refuses an agent step with no agent, or on an install without A2A agents", async () => {
+    const session = makeSession();
+    const executor = makeExecutor();
+    const withAgents = new RunAutoNode(makeSessions(session), makeLanguageModel(), { n8n: executor, mock: executor, a2a: executor }, makeStepOutputs());
+    const withoutAgents = new RunAutoNode(makeSessions(session), makeLanguageModel(), { n8n: executor, mock: executor }, makeStepOutputs());
+    const run = (useCase: RunAutoNode, agentId: string | null) =>
+      useCase.execute({
+        session,
+        flow: makeFlow(),
+        node: makeNode({ ...baseConfig, executor: "a2a", webhookUrl: "", agentId }),
+        messages: makeMessages(),
+        userId: "user-1",
+        userRole: "user",
+      });
+
+    expect((await run(withAgents, null)).error?.code).toBe("VALIDATION_FAILED");
+    expect((await run(withoutAgents, AGENT_CARD)).error?.code).toBe("VALIDATION_FAILED");
+    expect(executor.execute).not.toHaveBeenCalled();
   });
 });
