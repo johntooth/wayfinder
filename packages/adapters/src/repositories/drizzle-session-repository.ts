@@ -6,6 +6,7 @@ import {
   type ClaimTurnResult,
   type ISessionRepository,
   type NewSession,
+  type PendingA2aTask,
   type Result,
   type Session,
   type SessionListPage,
@@ -296,6 +297,33 @@ export class DrizzleSessionRepository implements ISessionRepository {
       return ok(rows.map(toSessionEntity));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to list terminal sessions.", cause));
+    }
+  }
+
+  // Steps waiting on an A2A agent's task, oldest session first, for the poll.
+  // Sessions that already ended are left out: nothing applies to them.
+  async listPendingA2aTasks(limit: number): Promise<Result<PendingA2aTask[]>> {
+    try {
+      const rows = await this.db
+        .select({ id: app_sessions.id, pending: app_sessions.pending_executions })
+        .from(app_sessions)
+        .where(
+          and(
+            eq(app_sessions.status, "active"),
+            sql`jsonb_path_exists(${app_sessions.pending_executions}, '$.*.a2aTask')`,
+          ),
+        )
+        .orderBy(app_sessions.updated_at)
+        .limit(limit);
+      return ok(
+        rows.flatMap((row) =>
+          Object.entries(row.pending ?? {}).flatMap(([correlationId, entry]) =>
+            entry.a2aTask ? [{ sessionId: row.id, correlationId, nodeId: entry.nodeId, task: entry.a2aTask }] : [],
+          ),
+        ),
+      );
+    } catch (cause) {
+      return err(domainError("INFRA_FAILURE", "Failed to list pending A2A tasks.", cause));
     }
   }
 

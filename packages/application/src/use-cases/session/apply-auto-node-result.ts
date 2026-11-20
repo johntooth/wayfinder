@@ -52,6 +52,8 @@ const withCitations = (
 export interface ApplyAutoNodeResultOutput {
   applied: boolean;
   advanced: boolean;
+  // What the dispatch recorded it sent, for the caller's result message.
+  request?: Record<string, string>;
 }
 
 const ignored: Result<ApplyAutoNodeResultOutput> = ok({ applied: false, advanced: false });
@@ -74,11 +76,12 @@ export class ApplyAutoNodeResult {
 
     const correlationId = this.resolveCorrelationId(session.pendingExecutions, input);
     if (!correlationId) return ignored;
+    const request = session.pendingExecutions[correlationId]?.request;
 
     if (input.status !== "completed") {
       const cleared = await this.commit(session.id, correlationId, {});
       if (cleared.error) return cleared;
-      return ok({ applied: true, advanced: false });
+      return ok({ applied: true, advanced: false, ...(request ? { request } : {}) });
     }
 
     await this.persistStepOutput(session.flowId, input);
@@ -89,7 +92,9 @@ export class ApplyAutoNodeResult {
       ?.execute({ session, completedNodeId: input.nodeId })
       .catch(() => undefined);
 
-    return this.advance(session.id, session.flowId, session.currentNodeId, input.nodeId, correlationId);
+    const advanced = await this.advance(session.id, session.flowId, session.currentNodeId, input.nodeId, correlationId);
+    if (advanced.error || !request) return advanced;
+    return ok({ ...advanced.data, request });
   }
 
   // The pending-executions blob is read-modify-written by concurrent auto/MCP

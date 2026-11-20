@@ -361,6 +361,18 @@ describe("ApplyAutoNodeResult", () => {
     expect(stepOutputs.create).not.toHaveBeenCalled();
   });
 
+  it("hands back the request the dispatch recorded, whether the step completed or failed", async () => {
+    const withRequest = (): PendingExecutions => ({
+      "corr-1": { ...pending()["corr-1"]!, request: { category: "IT Hardware" } },
+    });
+    const apply = (status: "completed" | "failed") =>
+      new ApplyAutoNodeResult(makeSessions(makeSession(withRequest())).repo, makeNodes(), makeEdges([edge("node-1", "node-2")]), makeStepOutputs())
+        .execute({ sessionId: "sess-1", correlationId: "corr-1", nodeId: "node-1", status, data: { vendor: "Acme" } });
+
+    expect((await apply("completed")).data).toEqual({ applied: true, advanced: true, request: { category: "IT Hardware" } });
+    expect((await apply("failed")).data).toEqual({ applied: true, advanced: false, request: { category: "IT Hardware" } });
+  });
+
   it("clears the pending entry without advancing on a failed status", async () => {
     const session = makeSession(pending());
     const { repo: sessions, updates } = makeSessions(session);

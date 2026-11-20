@@ -6,7 +6,6 @@ import {
   type Flow,
   type FlowNode,
   type ILanguageModel,
-  type INodeExecutor,
   type ISessionRepository,
   type ISessionStepOutputRepository,
   type NodeExecutionOutput,
@@ -17,6 +16,7 @@ import {
 import { accumulateInsights } from "../../services/accumulate-insights";
 import { resolveFieldValues } from "../../services/resolve-field-values";
 import { blankRequiredInputs } from "./required-inputs";
+import { autoNodeConfigProblem, autoNodeExecutorFor, type NodeExecutors } from "./auto-node-executor";
 
 export interface RunAutoNodeInput {
   session: Session;
@@ -42,12 +42,7 @@ export interface RunAutoNodeClock {
   now: () => Date;
 }
 
-// The node's `config.executor` selects which executor runs: `n8n` dispatches the
-// real (async) workflow, `mock` completes synchronously for testing.
-export interface NodeExecutors {
-  n8n: INodeExecutor;
-  mock: INodeExecutor;
-}
+export type { NodeExecutors } from "./auto-node-executor";
 
 const defaultClock: RunAutoNodeClock = {
   generateCorrelationId: () => globalThis.crypto.randomUUID(),
@@ -80,9 +75,8 @@ export class RunAutoNode {
   async execute(input: RunAutoNodeInput): Promise<Result<RunAutoNodeOutput>> {
     const config = input.node.config as unknown as AutoNodeConfig;
 
-    if (config.executor !== "mock" && !config.webhookUrl) {
-      return err(domainError("VALIDATION_FAILED", "Auto node has no n8n workflow configured."));
-    }
+    const configProblem = autoNodeConfigProblem(config, this.executors);
+    if (configProblem) return err(domainError("VALIDATION_FAILED", configProblem));
 
     const requestFields = config.requestFields ?? [];
     const priorOutputs = await this.sessionStepOutputs.listBySession(input.session.id);
@@ -112,12 +106,12 @@ export class RunAutoNode {
     const recorded = await this.sessions.update(input.session.id, {
       pendingExecutions: {
         ...input.session.pendingExecutions,
-        [correlationId]: { nodeId: input.node.id, status: "pending", sentAt },
+        [correlationId]: { nodeId: input.node.id, status: "pending", sentAt, request: fieldsResult.data },
       },
     });
     if (recorded.error) return recorded;
 
-    const executor = config.executor === "mock" ? this.executors.mock : this.executors.n8n;
+    const executor = autoNodeExecutorFor(config, this.executors);
     const executed = await executor.execute({
       nodeId: input.node.id,
       sessionId: input.session.id,
@@ -131,11 +125,28 @@ export class RunAutoNode {
       webhookUrl: config.webhookUrl,
       fields: fieldsResult.data,
       responseFields: config.responseFields ?? [],
+      agentId: config.agentId ?? undefined,
+      deadlineSeconds: config.deadlineSeconds,
     });
     if (executed.error) {
       // A refused dispatch will never be called back: leave no pending entry behind.
       await this.sessions.update(input.session.id, { pendingExecutions: input.session.pendingExecutions });
       return executed;
+    }
+
+    // An A2A agent answered with a task: keep it on the pending entry so the
+    // poll can ask after it.
+    const a2aTask = executed.data.a2aTask;
+    if (a2aTask) {
+      const latest = await this.sessions.findById(input.session.id);
+      const pending = latest.data?.pendingExecutions ?? recorded.data.pendingExecutions;
+      const entry = pending[correlationId];
+      if (entry) {
+        const stored = await this.sessions.update(input.session.id, {
+          pendingExecutions: { ...pending, [correlationId]: { ...entry, a2aTask } },
+        });
+        if (stored.error) return stored;
+      }
     }
 
     return ok({

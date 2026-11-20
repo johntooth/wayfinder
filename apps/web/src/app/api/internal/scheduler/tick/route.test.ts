@@ -24,7 +24,7 @@ const { container, execute, resumeStalled, pollWatches, setSecret, setFireResult
         SCHEDULER_BATCH_SIZE: 50,
       },
       repos: { schedules: {}, scheduleRuns: {}, unattendedRuns: {} },
-      services: { errorLogger: { log: vi.fn(async () => {}) } },
+      services: { errorLogger: { log: vi.fn(async () => {}) }, agentDirectory: { isConfigured: () => false } },
       useCases: { isFeatureEnabled: { execute: vi.fn(async () => ({ data: true })) } },
     },
     setSecret: (value: string | undefined): void => {
@@ -44,7 +44,11 @@ vi.mock("@wayfinder/application", () => ({
   ResumeStalledRuns: class {
     execute = resumeStalled;
   },
+  PollA2aTasks: class {
+    execute = vi.fn(async () => ({ data: { checked: 0, finished: 0, unreachable: 0 } }));
+  },
 }));
+vi.mock("@/lib/automation/agent-step-result", () => ({ applyAgentStepResult: vi.fn() }));
 vi.mock("@/lib/automation/unattended-runs", () => ({ kickUnattendedRun: vi.fn() }));
 vi.mock("@/lib/automation/event-watches", () => ({ buildPollDueWatches: () => ({ execute: pollWatches }) }));
 vi.mock("@wayfinder/adapters", () => ({ SystemClock: class {} }));
