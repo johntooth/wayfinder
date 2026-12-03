@@ -12,9 +12,11 @@ const formatTime = (iso: string | null): string => (iso ? `${iso.slice(0, 16).re
 // Who signed a session's documents, how (certificate, drawn or attested) and
 // when, and whether each certificate signature still validates (PRD §3). Re-checking runs the engine
 // against the document as it stands now.
-export function SignaturesPanel({ sessionId }: { sessionId: string }) {
+// Scoped to one document: a session can carry several signed documents, and
+// each card lists only the signatures on its own.
+export function SignaturesPanel({ sessionId, messageId }: { sessionId: string; messageId: string }) {
   const utils = trpc.useUtils();
-  const signatures = trpc.signatures.listForSession.useQuery({ sessionId });
+  const signatures = trpc.signatures.listForSession.useQuery({ sessionId, messageId });
   const revalidate = trpc.signatures.revalidate.useMutation({
     onSuccess: async () => {
       await utils.signatures.listForSession.invalidate({ sessionId });
@@ -62,7 +64,7 @@ export function SignaturesPanel({ sessionId }: { sessionId: string }) {
                     <p className="font-semibold text-[#1c1b19]">{entry.signedBy ?? "Not signed"}</p>
                     <p className="text-[#666055]">
                       {entry.stepName}
-                      {entry.method === "off_system" ? " · recorded off system" : ""}
+                      {entry.recordedOffSystem ? " · recorded off system" : ""}
                     </p>
                   </div>
                   <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${chip.className}`}>

@@ -12,7 +12,12 @@ import {
   type SignatureValidation,
   type SignerCertificate,
 } from "@wayfinder/domain";
-import { DRAWN_SIGNATURE_PATH_KEY, SIGNATURE_FIELD_KEY, STEP_KEY } from "../approvals/approval-record-keys";
+import {
+  DRAWN_SIGNATURE_PATH_KEY,
+  SIGNATURE_FIELD_KEY,
+  STEP_KEY,
+  SUBJECT_NODE_ID_KEY,
+} from "../approvals/approval-record-keys";
 import type { CertificateSigningDeps } from "./certificate-signing-deps";
 
 export interface SessionSignature {
@@ -28,6 +33,9 @@ export interface SessionSignature {
   timestampTime: string | null;
   level: string | null;
   validation: SignatureValidation | null;
+  // Someone else recorded the decision on the approver's behalf (ADR-055), so
+  // it must not read as though the approver signed in the app.
+  recordedOffSystem: boolean;
   rejectionReason: SignatureFailureReason | null;
 }
 
@@ -60,6 +68,7 @@ const certificateEntry = (approval: Approval): SignatureEntry => {
     level: record.level ?? null,
     validation: record.validation ?? null,
     rejectionReason: record.rejection?.reason ?? null,
+    recordedOffSystem: record.method === "off_system",
   };
 };
 
@@ -81,25 +90,46 @@ const slotEntry = (approval: Approval): SignatureEntry | null => {
     level: null,
     validation: null,
     rejectionReason: null,
+    recordedOffSystem: stepKey ? recordString(record, `${stepKey}.off_system_approved_on`) !== null : false,
   };
 };
+
+// The step whose document an approval signed: cached on the record when the
+// subject was resolved, or carried by a certificate attempt in flight.
+const subjectNodeOf = (approval: Approval): string | null =>
+  recordString(approval.recordSnapshot, SUBJECT_NODE_ID_KEY) ?? approval.digitalSignature?.pending?.subjectNodeId ?? null;
+
+export interface ListSessionSignaturesOptions {
+  // Narrows the list to the approvals that signed this document. A message from
+  // another session, or one that is not a step's document, lists nothing.
+  messageId?: string;
+}
 
 // Every signature on a session's documents — certificate, drawn or attested —
 // and every refused certificate attempt: what the Signatures panel shows (PRD §3).
 export class ListSessionSignatures {
   constructor(private readonly deps: CertificateSigningDeps) {}
 
-  async execute(sessionId: string): Promise<Result<SessionSignature[]>> {
+  async execute(sessionId: string, options: ListSessionSignaturesOptions = {}): Promise<Result<SessionSignature[]>> {
     const approvals = await this.deps.approvals.listBySession(sessionId);
     if (approvals.error) return approvals;
+    const subjectNodeId = options.messageId ? await this.documentStep(sessionId, options.messageId) : undefined;
+    if (subjectNodeId === null) return ok([]);
     const entries: SessionSignature[] = [];
     for (const approval of approvals.data) {
+      if (subjectNodeId && subjectNodeOf(approval) !== subjectNodeId) continue;
       const entry = approval.digitalSignature ? certificateEntry(approval) : slotEntry(approval);
       if (!entry) continue;
       const node = await this.deps.flowNodes.findById(approval.nodeId);
       entries.push({ ...entry, stepName: node.error ? "" : (node.data?.name ?? "") });
     }
     return ok(entries);
+  }
+
+  private async documentStep(sessionId: string, messageId: string): Promise<string | null> {
+    const message = await this.deps.sessionMessages.findById(messageId);
+    if (message.error || !message.data || message.data.sessionId !== sessionId) return null;
+    return message.data.stepNodeId;
   }
 }
 

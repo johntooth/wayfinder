@@ -154,8 +154,8 @@ export function DocumentCard({
           )}
         </div>
         {sessionId &&
-          showsSignaturesPanel({ hasSession: true, pdfStatus: document.pdf?.status ?? null, isSignedCopy }) && (
-            <SignaturesPanel sessionId={sessionId} />
+          showsSignaturesPanel({ pdfStatus: document.pdf?.status ?? null, isSignedCopy }) && (
+            <SignaturesPanel sessionId={sessionId} messageId={messageId} />
           )}
       </div>
 

@@ -58,19 +58,18 @@ describe("showsEditAffordance", () => {
 
 describe("showsSignaturesPanel", () => {
   it("shows the panel on a document frozen for certificate signing", () => {
-    expect(showsSignaturesPanel({ hasSession: true, pdfStatus: "frozen", isSignedCopy: false })).toBe(true);
+    expect(showsSignaturesPanel({ pdfStatus: "frozen", isSignedCopy: false })).toBe(true);
   });
 
   // A drawn or attested signature never freezes the PDF (ADR-068 §1), so the
   // signed copy under the approval decision is where it is shown.
   it("shows the panel on the signed copy under an approval, whatever its PDF", () => {
-    expect(showsSignaturesPanel({ hasSession: true, pdfStatus: "rendered", isSignedCopy: true })).toBe(true);
-    expect(showsSignaturesPanel({ hasSession: true, pdfStatus: null, isSignedCopy: true })).toBe(true);
+    expect(showsSignaturesPanel({ pdfStatus: "rendered", isSignedCopy: true })).toBe(true);
+    expect(showsSignaturesPanel({ pdfStatus: null, isSignedCopy: true })).toBe(true);
   });
 
-  it("leaves it off an ordinary document, and wherever the session is unknown", () => {
-    expect(showsSignaturesPanel({ hasSession: true, pdfStatus: "rendered", isSignedCopy: false })).toBe(false);
-    expect(showsSignaturesPanel({ hasSession: false, pdfStatus: "frozen", isSignedCopy: true })).toBe(false);
+  it("leaves it off an ordinary document", () => {
+    expect(showsSignaturesPanel({ pdfStatus: "rendered", isSignedCopy: false })).toBe(false);
   });
 });
 
