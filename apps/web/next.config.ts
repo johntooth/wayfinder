@@ -41,7 +41,7 @@ const config: NextConfig = {
     "@opentelemetry/instrumentation",
     "@opentelemetry/instrumentation-http",
     "@opentelemetry/instrumentation-express",
-    "@opentelemetry/instrumentation-pg",
+    "@opentelemetry/instrumentation-undici",
     "require-in-the-middle",
   ],
   webpack: (config, { isServer }) => {

@@ -1,4 +1,4 @@
-import { SpanKind, type Attributes } from "@opentelemetry/api";
+import { SpanKind, type Attributes, type Link } from "@opentelemetry/api";
 import type { ReadableSpan, SpanExporter, TimedEvent } from "@opentelemetry/sdk-trace-node";
 
 // Spans leave the process, so URLs are cut down before export. A
@@ -24,7 +24,16 @@ const FULL_URL_ATTRIBUTES = new Set(["http.url", "url.full"]);
 const PATH_ATTRIBUTES = new Set(["http.target", "url.path"]);
 const ABSOLUTE_URL = /^[a-z][a-z0-9+.-]*:\/\//i;
 
-export const withoutQuery = (value: string): string => value.split("?")[0] ?? value;
+// Paths that carry a credential as a segment rather than in the query. Better
+// Auth's password-reset link is /api/auth/reset-password/<token>; the token resets
+// the account's password until it expires. Matched anywhere in the text, so a
+// full URL and a span name are covered as well as a bare path.
+const SECRET_PATH_SEGMENTS: readonly RegExp[] = [/(\/api\/auth\/reset-password\/)[^/?#\s]+/g];
+
+const withoutSecretSegments = (value: string): string =>
+  SECRET_PATH_SEGMENTS.reduce((text, pattern) => text.replace(pattern, `$1${REDACTED}`), value);
+
+export const withoutQuery = (value: string): string => withoutSecretSegments(value.split("?")[0] ?? value);
 
 export const originOf = (value: string): string => {
   try {
@@ -66,6 +75,9 @@ const redactAttributes = (attributes: Attributes, keep: Keep): Attributes =>
 const redactEvent = (event: TimedEvent, keep: Keep): TimedEvent =>
   event.attributes ? { ...event, attributes: redactAttributes(event.attributes, keep) } : event;
 
+const redactLink = (link: Link, keep: Keep): Link =>
+  link.attributes ? { ...link, attributes: redactAttributes(link.attributes, keep) } : link;
+
 const redactSpan = (span: ReadableSpan): ReadableSpan => {
   const keep: Keep = span.kind === SpanKind.SERVER ? "path" : "origin";
   return {
@@ -77,7 +89,7 @@ const redactSpan = (span: ReadableSpan): ReadableSpan => {
     endTime: span.endTime,
     status: { code: span.status.code },
     attributes: redactAttributes(span.attributes, keep),
-    links: span.links,
+    links: span.links.map((link) => redactLink(link, keep)),
     events: span.events.map((event) => redactEvent(event, keep)),
     duration: span.duration,
     ended: span.ended,

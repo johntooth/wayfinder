@@ -9,7 +9,7 @@ const spanOf = (
   kind: SpanKind,
   name: string,
   attributes: Attributes,
-  extra: Partial<Pick<ReadableSpan, "events" | "status">> = {},
+  extra: Partial<Pick<ReadableSpan, "events" | "status" | "links">> = {},
 ): ReadableSpan =>
   ({
     name,
@@ -20,7 +20,7 @@ const spanOf = (
     endTime: [2, 0],
     duration: [1, 0],
     status: extra.status ?? { code: 0 },
-    links: [],
+    links: extra.links ?? [],
     events: extra.events ?? [],
     ended: true,
     droppedAttributesCount: 0,
@@ -88,6 +88,45 @@ describe("RedactingSpanExporter", () => {
       "next.span_name": "fetch PUT https://bucket.s3.amazonaws.com",
       "net.peer.name": "bucket.s3.amazonaws.com",
     });
+  });
+
+  // Better Auth's reset link carries its token in the path, not the query, and
+  // the token resets the account's password until it expires.
+  it("redacts the password-reset token wherever an incoming path is kept", () => {
+    const token = "Zx9Kq2Lr7Tn4Vb1Wc8Yd";
+    const exported = exportThrough(
+      spanOf(SpanKind.SERVER, `GET /api/auth/reset-password/${token}?callbackURL=/reset`, {
+        "http.target": `/api/auth/reset-password/${token}?callbackURL=/reset`,
+        "url.path": `/api/auth/reset-password/${token}`,
+        "url.full": `https://wayfinder.example/api/auth/reset-password/${token}?callbackURL=/reset`,
+        "next.span_name": `GET /api/auth/reset-password/${token}`,
+      }),
+    );
+
+    expect(exported.name).toBe("GET /api/auth/reset-password/[redacted]");
+    expect(exported.attributes).toEqual({
+      "http.target": "/api/auth/reset-password/[redacted]",
+      "url.path": "/api/auth/reset-password/[redacted]",
+      "url.full": "https://wayfinder.example/api/auth/reset-password/[redacted]",
+      "next.span_name": "GET /api/auth/reset-password/[redacted]",
+    });
+    expect(JSON.stringify(exported)).not.toContain(token);
+  });
+
+  it("leaves other paths under the auth route alone", () => {
+    const exported = exportThrough(spanOf(SpanKind.SERVER, "GET /api/auth/callback/oidc?code=abc", {}));
+
+    expect(exported.name).toBe("GET /api/auth/callback/oidc");
+  });
+
+  it("redacts URLs in a link's attributes too", () => {
+    const exported = exportThrough(
+      spanOf(SpanKind.CLIENT, "GET", {}, {
+        links: [{ context: spanContext, attributes: { "url.full": "https://host.example/private/key?sig=abc" } }],
+      }),
+    );
+
+    expect(exported.links).toEqual([{ context: spanContext, attributes: { "url.full": "https://host.example" } }]);
   });
 
   it("drops a query from a path in an internal span's name", () => {

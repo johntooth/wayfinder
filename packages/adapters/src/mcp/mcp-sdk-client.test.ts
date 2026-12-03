@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { context, propagation, trace } from "@opentelemetry/api";
+import { UndiciInstrumentation } from "@opentelemetry/instrumentation-undici";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import { domainError, err, ok } from "@wayfinder/domain";
 import type { IMcpServerSecretStore, McpServer, McpServerSecrets, McpToolSettings } from "@wayfinder/domain";
@@ -65,10 +66,13 @@ describe.each<FixtureMode>(["stateless", "stateful", "sse"])("McpSdkClient again
     expect(result.data).toMatchObject({ output: "echo: hi", structuredContent: null, pagesFetched: 1, citations: [] });
   });
 
-  // One trace from Wayfinder through to the MCP server it calls.
+  // One trace from Wayfinder through to the MCP server it calls. The MCP SDK
+  // uses Node's fetch, which the undici instrumentation started by
+  // startTelemetry covers like any other outgoing call.
   it("carries the active trace context on every request it sends", async () => {
     const provider = new NodeTracerProvider();
     provider.register();
+    const fetchInstrumentation = new UndiciInstrumentation();
     try {
       fixture = await startMcpFixture(mode);
       const server = serverFor(fixture, mode);
@@ -81,6 +85,7 @@ describe.each<FixtureMode>(["stateless", "stateful", "sse"])("McpSdkClient again
       expect(fixture.seenHeaders.length).toBeGreaterThan(0);
       for (const headers of fixture.seenHeaders) expect(headers.traceparent).toContain(traceId);
     } finally {
+      fetchInstrumentation.disable();
       await provider.shutdown();
       trace.disable();
       context.disable();
