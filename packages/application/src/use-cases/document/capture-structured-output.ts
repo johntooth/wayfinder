@@ -3,6 +3,7 @@ import {
   ok,
   type ApprovalChangeRequest,
   type ConversationalNodeConfig,
+  type DomainError,
   type FlowContextDoc,
   type FlowNode,
   type ILanguageModel,
@@ -38,6 +39,14 @@ export interface CaptureStructuredStepOutputInput {
   // by a change request has to re-capture against it, exactly as a document step
   // has to re-render against it.
   changeRequests?: ApprovalChangeRequest[];
+}
+
+export interface CaptureStructuredStepOutputResult {
+  output: SessionStepOutput;
+  // Set when the extraction failed and the record was saved from the values the
+  // step's own turns recorded instead: the record may be partial, and the
+  // failure is the caller's to report.
+  extractionError: DomainError | null;
 }
 
 const normaliseKey = (value: string): string => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -81,11 +90,11 @@ export class CaptureStructuredStepOutput {
 
   async execute(
     input: CaptureStructuredStepOutputInput,
-  ): Promise<Result<SessionStepOutput>> {
+  ): Promise<Result<CaptureStructuredStepOutputResult>> {
     const config = input.node.config as unknown as ConversationalNodeConfig;
     const fields = nodeFieldSet(config);
     if (fields.length === 0) {
-      return this.persist(input, fields, {});
+      return this.persist(input, fields, {}, null);
     }
 
     // The step's own turns already recorded most fields (aiPayload.contextGathered);
@@ -98,13 +107,13 @@ export class CaptureStructuredStepOutput {
     const valuesResult = await this.resolveValues(input, config, fields);
     if (valuesResult.error) {
       if (Object.keys(gathered).length === 0) return valuesResult;
-      return this.persist(input, fields, gathered);
+      return this.persist(input, fields, gathered, valuesResult.error);
     }
     const values: DocumentData = { ...valuesResult.data };
     for (const [key, value] of Object.entries(gathered)) {
       if (isBlank(values[key])) values[key] = value;
     }
-    return this.persist(input, fields, values);
+    return this.persist(input, fields, values, null);
   }
 
   private async resolveValues(
@@ -137,13 +146,16 @@ export class CaptureStructuredStepOutput {
     input: CaptureStructuredStepOutputInput,
     fields: TemplateField[],
     values: DocumentData,
-  ): Promise<Result<SessionStepOutput>> {
-    return this.sessionStepOutputs.create({
+    extractionError: DomainError | null,
+  ): Promise<Result<CaptureStructuredStepOutputResult>> {
+    const created = await this.sessionStepOutputs.create({
       sessionId: input.sessionId,
       flowId: input.flowId,
       nodeId: input.node.id,
       messageId: input.messageId,
       fields: buildStepOutputFields(fields, values),
     });
+    if (created.error) return created;
+    return ok({ output: created.data, extractionError });
   }
 }

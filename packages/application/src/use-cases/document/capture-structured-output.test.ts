@@ -74,6 +74,7 @@ describe("CaptureStructuredStepOutput", () => {
     const result = await useCase.execute({ ...baseInput, node: makeNode(structuredConfig) });
 
     expect(result.error).toBeUndefined();
+    expect(result.data?.extractionError).toBeNull();
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({
       sessionId: "session-1",
@@ -158,6 +159,9 @@ describe("CaptureStructuredStepOutput", () => {
 
     expect(result.error).toBeUndefined();
     expect(created[0]!.fields.map((field) => field.value)).toEqual(["Approved", ""]);
+    // The record is a partial stand-in; the caller must still be able to report
+    // the extraction that failed.
+    expect(result.data?.extractionError?.code).toBe("INFRA_FAILURE");
   });
 
   it("propagates an extraction failure", async () => {
