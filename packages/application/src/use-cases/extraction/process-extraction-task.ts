@@ -37,6 +37,14 @@ const sourceLabel = (document: ExtractionDocument): string => {
   return name.replace(/\.[^.]+$/, "");
 };
 
+// A file's path is chosen by whoever uploaded it and is read by the model as
+// part of its instructions, so it goes in as one quoted line of bounded length.
+const PROMPT_NAME_MAX_CHARS = 200;
+const promptName = (treePath: string): string => {
+  const singleLine = treePath.replace(/[\u0000-\u001f\u007f"]+/g, " ").replace(/\s+/g, " ").trim();
+  return `"${singleLine.slice(0, PROMPT_NAME_MAX_CHARS)}"`;
+};
+
 export interface ProcessExtractionTaskInput {
   document: ExtractionDocument;
   schema: ExtractionSchema;
@@ -150,20 +158,31 @@ export class ProcessExtractionTask {
       return { label: record.data.label || document.filename, note: "", multiFile: false };
     }
 
-    const documents = await this.runs.listDocuments(document.runId);
-    if (documents.error) return alone;
-    const siblings = new Set(record.data.sourceDocumentIds);
-    const names = documents.data
-      .filter((candidate) => siblings.has(candidate.id))
-      .map((candidate) => (candidate.id === document.id ? `${candidate.treePath} (this file)` : candidate.treePath));
+    const siblings = await this.recordDocuments(record.data.sourceDocumentIds);
+    if (!siblings) return alone;
+    const names = siblings.map((candidate) =>
+      candidate.id === document.id ? `${promptName(candidate.treePath)} (this file)` : promptName(candidate.treePath),
+    );
     const note = [
       `${names.length} files make up this record: ${names.join("; ")}.`,
-      `You are reading only "${document.treePath}". Each file is extracted on its own and the answers are combined: for most fields the most confident answer is kept; for narrative fields every file's answer is kept, each under its file's name.`,
+      `You are reading only ${promptName(document.treePath)}. Each file is extracted on its own and the answers are combined: for most fields the most confident answer is kept; for narrative fields every file's answer is kept, each under its file's name.`,
       "Answer from this file. Where it says nothing about a field, return an empty value with confidence 0 so another file's answer is used.",
       "In a narrative field, write only what this file says. Never say that something is absent from this file, or that a reader should check another file: the other files' answers sit beside yours.",
       "Never report one of these files as missing or not provided, and do not judge consistency between files you cannot see.",
     ].join(" ");
     return { label: record.data.label || document.filename, note, multiFile: true };
+  }
+
+  // Fetched by id: a record holds a handful of files, while the run can hold
+  // thousands, and this runs once per file.
+  private async recordDocuments(documentIds: string[]): Promise<ExtractionDocument[] | null> {
+    const documents: ExtractionDocument[] = [];
+    for (const documentId of documentIds) {
+      const found = await this.runs.getDocument(documentId);
+      if (found.error) return null;
+      if (found.data) documents.push(found.data);
+    }
+    return documents;
   }
 
   private async mergeIntoRecord(

@@ -47,4 +47,29 @@ describe("runFacts", () => {
     expect(facts).toContain("  - Met with conditions: 1 (Acme)");
     expect(facts).toContain("  - Met: 0");
   });
+
+  // An option whose own name contains a separator word was split apart and
+  // counted as "another answer", and the narrative quoted that count.
+  it("counts a multiple-choice option whose name contains \"and\" as that option", () => {
+    const fields = [field("units", "Units", ["Research and Development", "Sales", "Operations"], true)];
+    const records = [
+      record("Acme", { units: "Research and Development and Sales" }),
+      record("Globex", { units: "research and development; Operations" }),
+      record("Initech", { units: "Sales, Marketing" }),
+    ];
+
+    const facts = runFacts(fields, records);
+
+    expect(facts).toContain("  - Research and Development: 2 (Acme; Globex)");
+    expect(facts).toContain("  - Sales: 2 (Acme; Initech)");
+    expect(facts).toContain("  - Operations: 1 (Globex)");
+    expect(facts).toContain("  - another answer: 1 (Initech)");
+  });
+
+  it("does not match an option inside a longer word", () => {
+    const facts = runFacts([field("regions", "Regions", ["East"], true)], [record("Acme", { regions: "Eastern Europe" })]);
+
+    expect(facts).toContain("  - East: 0");
+    expect(facts).toContain("  - another answer: 1 (Acme)");
+  });
 });

@@ -4,10 +4,32 @@ import type { ExtractionField, ExtractionRecord } from "@wayfinder/domain";
 // by a few, or a count that disagrees with the names listed after it). The
 // narrative is given these counts, computed here, and told to use them rather than count.
 
-// A multiple-choice answer is stored as text ("North, South"); it is split on the
-// separators models use for a list.
-const answerParts = (value: string, multiple: boolean): string[] =>
-  (multiple ? value.split(/,|;|\band\b|\n/) : [value]).map((part) => part.trim().toLowerCase()).filter(Boolean);
+// A multiple-choice answer is stored as text ("North, South"). Each option is
+// matched as a whole phrase, longest first, so an option whose own name holds a
+// separator ("Research and Development") is not split apart. What is left once
+// the matches and the separators between them are removed is another answer.
+const escapeForRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SEPARATORS = /,|;|\n|\band\b/g;
+
+const matchOptions = (value: string, options: string[], multiple: boolean): { matched: string[]; other: boolean } => {
+  const answer = value.trim().toLowerCase();
+  if (answer.length === 0) return { matched: [], other: false };
+  if (!multiple) {
+    const matched = options.filter((option) => option.toLowerCase() === answer);
+    return { matched, other: matched.length === 0 };
+  }
+
+  let remaining = answer;
+  const matched: string[] = [];
+  for (const option of [...options].sort((first, second) => second.length - first.length)) {
+    const phrase = new RegExp(`(^|[^a-z0-9])${escapeForRegExp(option.toLowerCase())}(?=$|[^a-z0-9])`);
+    if (!phrase.test(remaining)) continue;
+    matched.push(option);
+    remaining = remaining.replace(phrase, "$1,");
+  }
+  const other = remaining.replace(SEPARATORS, " ").trim().length > 0;
+  return { matched: options.filter((option) => matched.includes(option)), other };
+};
 
 const optionCounts = (field: ExtractionField, records: ExtractionRecord[]): string[] => {
   const options = field.field.options ?? [];
@@ -16,10 +38,9 @@ const optionCounts = (field: ExtractionField, records: ExtractionRecord[]): stri
   const other: string[] = [];
   for (const record of records) {
     const value = record.fields.find((candidate) => candidate.key === field.field.key)?.value ?? "";
-    const parts = answerParts(value, multiple);
-    const matched = options.filter((option) => parts.includes(option.toLowerCase()));
-    for (const option of matched) namesByOption.get(option)!.push(record.label);
-    if (parts.length > 0 && matched.length === 0) other.push(record.label);
+    const answer = matchOptions(value, options, multiple);
+    for (const option of answer.matched) namesByOption.get(option)!.push(record.label);
+    if (answer.other) other.push(record.label);
   }
   const lines = options.map((option) => {
     const names = namesByOption.get(option)!;
