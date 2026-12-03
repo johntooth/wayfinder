@@ -189,8 +189,6 @@ import {
   TtlCache,
   createDatabase,
   createPostgresSessionEventBus,
-  seedAdmin,
-  seedRoles,
   withOptionalLangfuse,
   withQuotaEnforcement,
   withUsageTracking,
@@ -209,7 +207,8 @@ import { buildPeopleDirectory } from "./container-people-directory";
 import { entraEnvCredentials, m365EnvCredentials } from "./container-app-registrations";
 import { buildSmtpEnvConfig } from "./container-smtp";
 import { createCachedPermissionResolver } from "./cached-permission-resolver";
-import { resolveOidc } from "./container-oidc";
+import { resolveOidcSignIn } from "./container-oidc";
+import { startBackgroundInitialisation } from "./container-startup";
 import {
   resolveAuthMethod,
   buildAuthRuntime,
@@ -234,7 +233,7 @@ const build = () => {
   const env = serverEnv();
   const db = createDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
   const logger = new PinoLogger(env.NODE_ENV !== "production");
-  const oidc = resolveOidc(env);
+  const oidcSignIn = resolveOidcSignIn(env, logger);
 
   const { permissionCache, sessionRevocations, resolveCachedSession, revokeSessionsForUser } =
     buildSessionAuth({
@@ -530,17 +529,13 @@ const build = () => {
     entraAuthority: env.ENTRA_AUTHORITY,
     credentialAccounts: createCredentialAccountProbe(db),
   });
-  objectStorage.initialise().catch((error: unknown) => {
-    logger.warn("MinIO initialisation failed — object storage unavailable until the server restarts", { error });
-  });
-
-  // Promote the seeded admin and seed the system roles once, post-migration.
-  // Idempotent; both safely no-op on re-run and never overwrite admin edits.
-  void (async () => {
-    await seedAdmin(users, env.ADMIN_SEED_EMAIL);
-    await seedRoles(roles, featureFlagRoles);
-  })().catch((error: unknown) => {
-    logger.warn("Role/admin seeding failed — will retry on next server start", { error });
+  startBackgroundInitialisation({
+    objectStorage,
+    users,
+    roles,
+    featureFlagRoles,
+    adminSeedEmail: env.ADMIN_SEED_EMAIL,
+    logger,
   });
 
   const authMethod: AuthMethod = resolveAuthMethod(env.AUTH_METHOD);
@@ -564,7 +559,7 @@ const build = () => {
     baseURL: env.BETTER_AUTH_URL,
     adminSeedEmail: env.ADMIN_SEED_EMAIL,
     entraAuthority: env.ENTRA_AUTHORITY,
-    oidc: oidc.signIn,
+    oidc: oidcSignIn.provider,
     sessionRevocations,
   });
 
@@ -637,8 +632,7 @@ const build = () => {
     env,
     db,
     getAuth,
-    oidcSignInEnabled: oidc.signIn !== null,
-    oidcDisplayName: env.OIDC_DISPLAY_NAME ?? "SSO",
+    oidcSignIn,
     pkiCertAdapter,
     logger,
     objectStorage,

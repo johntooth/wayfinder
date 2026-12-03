@@ -11,8 +11,13 @@ describe("oidcSignInErrorMessage", () => {
     expect(message).toMatch(/administrator/i);
   });
 
-  it("explains a refused link the same way", () => {
-    expect(oidcSignInErrorMessage("oidc", "account_not_linked")).toMatch(/administrator/i);
+  // OIDC is not trusted to link by email, so Better Auth refuses the link when
+  // the provider has not verified the address; the account itself exists.
+  it("tells someone whose address the provider has not verified to verify it", () => {
+    const message = oidcSignInErrorMessage("oidc", "account_not_linked");
+
+    expect(message).toMatch(/not verified your email address/i);
+    expect(message).not.toMatch(/no Wayfinder account/i);
   });
 
   // The code comes from the URL, so it is never shown; an unknown one gets a

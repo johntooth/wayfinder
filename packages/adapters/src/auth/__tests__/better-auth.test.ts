@@ -179,6 +179,7 @@ describe("createAuth OIDC sign-in", () => {
     issuer: "https://login.example.com",
     clientId: "client",
     clientSecret: "secret",
+    scopes: ["openid", "email", "profile"],
   };
 
   interface InspectableOptions {
@@ -197,12 +198,13 @@ describe("createAuth OIDC sign-in", () => {
     expect(genericOAuth?.options?.config?.[0]?.disableSignUp).toBe(true);
   });
 
-  // Trusted, so a first OIDC sign-in links to the admin-made account with
-  // the same email; the account-create hook then removes its password.
-  it("trusts the OIDC provider for linking when it is configured", () => {
+  // Not trusted: Better Auth then links an OIDC sign-in to the admin-made
+  // account only when the provider asserts email_verified. A trusted provider
+  // links on any address its users can type, which is an account takeover.
+  it("does not trust the OIDC provider to link unverified addresses", () => {
     const options = optionsOf(createAuth(database, { ...baseConfig, oidc }));
 
-    expect(options?.account?.accountLinking?.trustedProviders).toContain("oidc");
+    expect(options?.account?.accountLinking?.trustedProviders).toEqual(["microsoft"]);
   });
 
   it("offers no OIDC sign-in and trusts no OIDC identity when it is not configured", () => {

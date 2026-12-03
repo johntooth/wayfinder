@@ -10,9 +10,12 @@ export const OIDC_ERROR_CALLBACK_URL = `/login?${OIDC_SSO_PARAM}=oidc`;
 const NO_ACCOUNT =
   "There is no Wayfinder account for your email address yet. Ask an administrator to create one, then sign in again.";
 
+const UNVERIFIED_EMAIL =
+  "Your sign-in provider has not verified your email address, so it cannot be matched to your Wayfinder account. Verify it with your provider, then sign in again.";
+
 const MESSAGES: Record<string, string> = {
   signup_disabled: NO_ACCOUNT,
-  account_not_linked: NO_ACCOUNT,
+  account_not_linked: UNVERIFIED_EMAIL,
 };
 
 const FALLBACK = "Single sign-on did not complete. Try again, or ask an administrator if it keeps failing.";
