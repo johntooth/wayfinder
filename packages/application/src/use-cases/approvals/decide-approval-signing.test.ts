@@ -229,6 +229,20 @@ describe("DecideApproval — subject document still generating", () => {
     expect(result.error).toBeUndefined();
   });
 
+  // A failed generation leaves the previous version as the newest document, so
+  // approving would sign that.
+  it("refuses to approve when the step's latest document failed to generate", async () => {
+    const { sut, approvals, drawnSignatures, messages, approvalId } = await seed({ method: "drawn" });
+    drawnSignatures.rows.set("manager-1", drawing("manager-1"));
+    await messages.create({ sessionId: "session-1", role: "assistant", content: "Drafted.", stepNodeId: "node-draft", documentStatus: "failed" });
+
+    const result = await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "approved" });
+
+    expect(result.error?.code).toBe("VALIDATION_FAILED");
+    expect(result.error?.message).toMatch(/could not be generated/i);
+    expect(approvals.rows.get(approvalId)!.status).toBe("pending");
+  });
+
   it("still lets the approver request changes while it generates", async () => {
     const { sut, messages, approvalId } = await seed({ method: "drawn" });
     await messages.create({ sessionId: "session-1", role: "assistant", content: "Drafted.", stepNodeId: "node-draft", documentStatus: "pending" });

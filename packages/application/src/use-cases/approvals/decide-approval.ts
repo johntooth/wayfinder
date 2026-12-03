@@ -40,6 +40,7 @@ import {
 } from "./approval-record-keys";
 import type { ResolveApprovalSubject } from "./resolve-approval-subject";
 import { loneSignatureSlot } from "./signature-slot";
+import { subjectDocumentReady } from "./subject-document";
 import { decisionSigningGate, type DecisionSigningDeps } from "./decision-signing-gate";
 import { DecisionRouting, flowNodesOf, type DecisionEffect } from "./decision-routing";
 
@@ -142,9 +143,6 @@ interface ResolvedSubject {
 // Records an approver's decision. Approve snapshots the step outputs and advances
 // the session; reject / changes-requested surface the comment and hold. The
 // outcome is projected onto the node's step-output metadata for reporting.
-export const SUBJECT_DOCUMENT_PENDING_MESSAGE =
-  "The document is still being generated. Try again in a moment.";
-
 export class DecideApproval {
   private readonly routing: DecisionRouting;
 
@@ -198,8 +196,9 @@ export class DecideApproval {
       this.recordedDeciderId(approval, input),
       input.offSystem ? approval.approverEmail : null,
     );
-    if (input.decision === "approved" && (await this.subjectDocumentPending(approval.sessionId, subject.nodeId))) {
-      return err(domainError("VALIDATION_FAILED", SUBJECT_DOCUMENT_PENDING_MESSAGE));
+    if (input.decision === "approved") {
+      const ready = await subjectDocumentReady(this.messages, approval.sessionId, subject.nodeId);
+      if (ready.error) return ready;
     }
     const signing = await decisionSigningGate(this.signing, approval, input, subject.signatureFieldKey);
     if (signing.error) return signing;
@@ -426,19 +425,6 @@ export class DecideApproval {
       email: result.data.email,
       role: result.data.role,
     };
-  }
-
-  // Proceed returns before the completed step's document is generated, so an
-  // approval can arrive first. Approving then would sign nothing, so it waits;
-  // a change request or rejection needs no document and still goes through.
-  private async subjectDocumentPending(sessionId: string, subjectNodeId: string | null): Promise<boolean> {
-    if (!subjectNodeId || !this.messages) return false;
-    const listed = await this.messages.listBySession(sessionId);
-    if (listed.error) return false;
-    const milestone = [...listed.data]
-      .reverse()
-      .find((message) => message.role === "assistant" && message.stepNodeId === subjectNodeId);
-    return milestone?.documentStatus === "pending";
   }
 
   private async resolveSubject(approval: Approval): Promise<ResolvedSubject> {
