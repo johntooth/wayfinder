@@ -196,6 +196,7 @@ export const documentRouter = router({
 
       const view = buildStepResult({
         content: message.content,
+        stepOutcome: message.aiPayload?.stepOutcome,
         messageCreatedAt: message.createdAt,
         stepRequest: message.aiPayload?.stepRequest,
         requestFields: config.requestFields ?? [],

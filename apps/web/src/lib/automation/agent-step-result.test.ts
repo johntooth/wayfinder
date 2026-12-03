@@ -28,9 +28,7 @@ const makeContainer = (nextNode: { id: string; type: string }, applied = { appli
     repos: {
       flowNodes: { findById: vi.fn(async (id: string) => ({ data: nodes[id] ?? null })) },
       sessions: { findById: vi.fn(async () => ({ data: { id: "sess-1", origin: "manual", currentNodeId: nextNode.id } })) },
-      sessionMessages: { create: vi.fn(async (_message: Record<string, unknown>) => ({ data: { seq: 7 } })) },
     },
-    services: { sessionEvents: { publish: vi.fn(async () => undefined) } },
     useCases: { applyAutoNodeResult: { execute: vi.fn(async () => ({ data: applied })) } },
   };
 };
@@ -45,18 +43,19 @@ describe("applyAgentStepResult", () => {
     prepareConversationalStep.mockReset();
   });
 
-  it("records the agent's fields as gathered context, so the steps that follow can read them", async () => {
+  it("applies the result through the shared use case, which records it in the chat", async () => {
     const container = makeContainer(evaluateNode);
 
-    await run(container, "completed", { in_stock: "No", ref: "", extra: "ignored" });
+    await run(container, "completed", { in_stock: "No" }, "Two left.");
 
-    const created = container.repos.sessionMessages.create.mock.calls[0]![0] as {
-      content: string;
-      aiPayload: { contextGathered: { key: string; value: string }[] };
-    };
-    expect(created.content).toBe("Completed agent step: Stock check.");
-    expect(created.aiPayload.contextGathered).toEqual([{ key: "Stock check: Item is in stock", value: "No" }]);
-    expect(container.services.sessionEvents.publish).toHaveBeenCalledWith("sess-1", { type: "message.created", seq: 7 });
+    expect(container.useCases.applyAutoNodeResult.execute).toHaveBeenCalledWith({
+      sessionId: "sess-1",
+      correlationId: "corr-1",
+      nodeId: agentNode.id,
+      status: "completed",
+      data: { in_stock: "No" },
+      message: "Two left.",
+    });
   });
 
   it("opens a conversational next step and hands a step the driver runs to the driver", async () => {
@@ -68,35 +67,17 @@ describe("applyAgentStepResult", () => {
     expect(kickUnattendedRun).toHaveBeenCalledWith(expect.anything(), { sessionId: "sess-1" });
   });
 
-  it("reports a failure in the chat without context and without moving on", async () => {
-    const container = makeContainer(evaluateNode, { applied: true, advanced: false });
+  it("does not move on after a failure", async () => {
+    await run(makeContainer(evaluateNode, { applied: true, advanced: false }), "failed", {}, "timeout");
 
-    await run(container, "failed", {}, "The agent did not finish before the step's deadline.");
-
-    const created = container.repos.sessionMessages.create.mock.calls[0]![0] as { content: string; aiPayload: unknown };
-    expect(created.content).toContain("could not finish: The agent did not finish before the step's deadline.");
-    expect(created.aiPayload).toBeNull();
     expect(prepareConversationalStep).not.toHaveBeenCalled();
-  });
-
-  it("puts what the agent was sent on its outcome message, a failure included, for the result card", async () => {
-    const request = { respondent_reg: "67 890 123 456" };
-    const completed = makeContainer(evaluateNode, { applied: true, advanced: true, request } as never);
-    await run(completed, "completed", { in_stock: "No" });
-    const done = completed.repos.sessionMessages.create.mock.calls[0]![0] as { aiPayload: { stepRequest: unknown; contextGathered: unknown[] } };
-    expect(done.aiPayload.stepRequest).toEqual(request);
-    expect(done.aiPayload.contextGathered).toHaveLength(1);
-
-    const failed = makeContainer(evaluateNode, { applied: true, advanced: false, request } as never);
-    await run(failed, "failed", {}, "timeout");
-    const refused = failed.repos.sessionMessages.create.mock.calls[0]![0] as { aiPayload: { stepRequest: unknown; contextGathered: unknown[] } };
-    expect(refused.aiPayload).toMatchObject({ stepRequest: request, contextGathered: [] });
+    expect(kickUnattendedRun).not.toHaveBeenCalled();
   });
 
   it("does nothing more for a stale or repeated result", async () => {
     const container = makeContainer(evaluateNode, { applied: false, advanced: false });
 
     expect(await run(container, "completed", { in_stock: "Yes" })).toEqual({ applied: false, advanced: false });
-    expect(container.repos.sessionMessages.create).not.toHaveBeenCalled();
+    expect(container.repos.sessions.findById).not.toHaveBeenCalled();
   });
 });

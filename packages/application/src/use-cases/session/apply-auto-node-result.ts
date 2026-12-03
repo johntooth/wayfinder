@@ -1,9 +1,8 @@
 import {
   citationsForValue,
-  domainError,
-  err,
   ok,
   type AutoNodeConfig,
+  type FlowNode,
   type IFlowEdgeRepository,
   type IFlowNodeRepository,
   type ISessionRepository,
@@ -12,10 +11,11 @@ import {
   type PendingExecutions,
   type Result,
   type Session,
-  type SessionUpdate,
   type StepOutputField,
   type ToolRecordCitation,
 } from "@wayfinder/domain";
+import { recordAutoStepOutcome, type AutoStepOutcomeMessages } from "./auto-step-outcome";
+import { updatePendingExecutions, withoutEntry, type SessionExtras } from "./pending-executions";
 import { coerceStructuredFields, coerceVerbatimFields } from "../document/structured-fields";
 import type { ISessionCompleteNotifier } from "../notifications/notify-on-session-complete";
 import type { ISessionStepCompleteNotifier } from "../notifications/notify-on-step-complete";
@@ -52,8 +52,6 @@ const withCitations = (
 export interface ApplyAutoNodeResultOutput {
   applied: boolean;
   advanced: boolean;
-  // What the dispatch recorded it sent, for the caller's result message.
-  request?: Record<string, string>;
 }
 
 const ignored: Result<ApplyAutoNodeResultOutput> = ok({ applied: false, advanced: false });
@@ -66,6 +64,7 @@ export class ApplyAutoNodeResult {
     private readonly sessionStepOutputs: ISessionStepOutputRepository,
     private readonly sessionCompleteNotifier?: ISessionCompleteNotifier,
     private readonly sessionStepCompleteNotifier?: ISessionStepCompleteNotifier,
+    private readonly outcomeMessages?: AutoStepOutcomeMessages,
   ) {}
 
   async execute(input: ApplyAutoNodeResultInput): Promise<Result<ApplyAutoNodeResultOutput>> {
@@ -77,14 +76,35 @@ export class ApplyAutoNodeResult {
     const correlationId = this.resolveCorrelationId(session.pendingExecutions, input);
     if (!correlationId) return ignored;
     const request = session.pendingExecutions[correlationId]?.request;
+    const nodeResult = await this.flowNodes.findById(input.nodeId);
+    const node = nodeResult.error ? null : nodeResult.data;
 
+    const applied = await this.applyResult(session, correlationId, input, node);
+    if (applied.error || !node || node.type !== "auto" || !this.outcomeMessages) return applied;
+    await recordAutoStepOutcome(this.outcomeMessages, {
+      sessionId: session.id,
+      node,
+      status: input.status === "completed" ? "completed" : "failed",
+      data: input.data,
+      message: input.message,
+      request,
+    });
+    return applied;
+  }
+
+  private async applyResult(
+    session: Session,
+    correlationId: string,
+    input: ApplyAutoNodeResultInput,
+    node: FlowNode | null,
+  ): Promise<Result<ApplyAutoNodeResultOutput>> {
     if (input.status !== "completed") {
-      const cleared = await this.commit(session.id, correlationId, {});
+      const cleared = await this.commit(session.id, correlationId);
       if (cleared.error) return cleared;
-      return ok({ applied: true, advanced: false, ...(request ? { request } : {}) });
+      return ok({ applied: true, advanced: false });
     }
 
-    await this.persistStepOutput(session.flowId, input);
+    if (node) await this.persistStepOutput(session.flowId, input, node);
 
     // The auto node's execution has succeeded, so the step is complete here
     // regardless of whether the session then advances or parks at a fork.
@@ -92,40 +112,11 @@ export class ApplyAutoNodeResult {
       ?.execute({ session, completedNodeId: input.nodeId })
       .catch(() => undefined);
 
-    const advanced = await this.advance(session.id, session.flowId, session.currentNodeId, input.nodeId, correlationId);
-    if (advanced.error || !request) return advanced;
-    return ok({ ...advanced.data, request });
+    return this.advance(session.id, session.flowId, session.currentNodeId, input.nodeId, correlationId);
   }
 
-  // The pending-executions blob is read-modify-written by concurrent auto/MCP
-  // callbacks, so this write is optimistically versioned and reloads once on a
-  // lost race (scaling wall #3). Each attempt re-reads the session, so `remaining`
-  // is recomputed from the latest blob rather than a stale snapshot.
-  private async commit(
-    sessionId: string,
-    correlationId: string,
-    extra: Pick<SessionUpdate, "status" | "currentNodeId" | "graphCheckpoint">,
-  ): Promise<Result<Session>> {
-    let lastError = domainError("CONFLICT", "Session was modified concurrently.");
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const sessionResult = await this.sessions.findById(sessionId);
-      if (sessionResult.error) return sessionResult;
-      if (!sessionResult.data) return err(domainError("NOT_FOUND", "Session not found."));
-      const session = sessionResult.data;
-
-      const remaining = { ...session.pendingExecutions };
-      delete remaining[correlationId];
-
-      const updated = await this.sessions.update(sessionId, {
-        ...extra,
-        pendingExecutions: remaining,
-        expectedVersion: session.version,
-      });
-      if (!updated.error) return updated;
-      if (updated.error.code !== "CONFLICT") return updated;
-      lastError = updated.error;
-    }
-    return err(lastError);
+  private commit(sessionId: string, correlationId: string, extras: SessionExtras = {}): Promise<Result<Session>> {
+    return updatePendingExecutions(this.sessions, sessionId, withoutEntry(correlationId), extras);
   }
 
   private resolveCorrelationId(
@@ -142,11 +133,8 @@ export class ApplyAutoNodeResult {
 
   // Best-effort: a persist failure must not block the session from advancing,
   // mirroring the existing best-effort step-output capture in GenerateDocument.
-  private async persistStepOutput(flowId: string, input: ApplyAutoNodeResultInput): Promise<void> {
-    const nodeResult = await this.flowNodes.findById(input.nodeId);
-    if (nodeResult.error || !nodeResult.data) return;
-
-    const config = nodeResult.data.config as unknown as AutoNodeConfig;
+  private async persistStepOutput(flowId: string, input: ApplyAutoNodeResultInput, node: FlowNode): Promise<void> {
+    const config = node.config as unknown as AutoNodeConfig;
     const responseFields = config.responseFields ?? [];
     const fields = input.verbatim
       ? coerceVerbatimFields(responseFields, input.data)
@@ -185,7 +173,7 @@ export class ApplyAutoNodeResult {
     // An auto callback cannot make an AI branch choice, so a fork is left at the
     // current node (observable via the cleared pending map) rather than guessed.
     if (outgoing.length > 1) {
-      const cleared = await this.commit(sessionId, correlationId, {});
+      const cleared = await this.commit(sessionId, correlationId);
       if (cleared.error) return cleared;
       return ok({ applied: true, advanced: false });
     }

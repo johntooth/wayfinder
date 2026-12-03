@@ -23,7 +23,10 @@ export interface PendingA2aTask {
 }
 
 export interface PendingA2aTaskSource {
+  // Up to `limit` waiting tasks, those asked about least recently (or never) first.
   listPendingA2aTasks(limit: number): Promise<Result<PendingA2aTask[]>>;
+  // Records when a still-waiting task was last asked about (A2aTaskHandle.lastPolledAt).
+  markA2aTaskPolled(sessionId: string, correlationId: string, polledAt: string): Promise<Result<void>>;
 }
 
 export interface IA2aTaskClient {

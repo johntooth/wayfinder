@@ -45,6 +45,8 @@ export interface A2aTaskHandle {
   taskId: string;
   // ISO time after which the task is cancelled and the step fails.
   deadlineAt: string;
+  // ISO time the poll last asked about the task; absent until it first does.
+  lastPolledAt?: string;
 }
 
 export type PendingExecutions = Record<string, PendingExecution>;

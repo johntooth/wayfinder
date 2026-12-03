@@ -16,6 +16,7 @@ import {
 import { accumulateInsights } from "../../services/accumulate-insights";
 import { resolveFieldValues } from "../../services/resolve-field-values";
 import { blankRequiredInputs } from "./required-inputs";
+import { updatePendingExecutions, withoutEntry } from "./pending-executions";
 import { autoNodeConfigProblem, autoNodeExecutorFor, type NodeExecutors } from "./auto-node-executor";
 
 export interface RunAutoNodeInput {
@@ -103,12 +104,10 @@ export class RunAutoNode {
     const correlationId = this.clock.generateCorrelationId();
     const sentAt = this.clock.now().toISOString();
 
-    const recorded = await this.sessions.update(input.session.id, {
-      pendingExecutions: {
-        ...input.session.pendingExecutions,
-        [correlationId]: { nodeId: input.node.id, status: "pending", sentAt, request: fieldsResult.data },
-      },
-    });
+    const recorded = await updatePendingExecutions(this.sessions, input.session.id, (pending) => ({
+      ...pending,
+      [correlationId]: { nodeId: input.node.id, status: "pending", sentAt, request: fieldsResult.data },
+    }));
     if (recorded.error) return recorded;
 
     const executor = autoNodeExecutorFor(config, this.executors);
@@ -130,22 +129,22 @@ export class RunAutoNode {
     });
     if (executed.error) {
       // A refused dispatch will never be called back: leave no pending entry behind.
-      await this.sessions.update(input.session.id, { pendingExecutions: input.session.pendingExecutions });
+      await updatePendingExecutions(this.sessions, input.session.id, withoutEntry(correlationId));
       return executed;
     }
 
     // An A2A agent answered with a task: keep it on the pending entry so the
-    // poll can ask after it.
+    // poll can ask after it. An entry the poll cannot see would wait forever, so
+    // if the task cannot be stored the step fails now instead.
     const a2aTask = executed.data.a2aTask;
     if (a2aTask) {
-      const latest = await this.sessions.findById(input.session.id);
-      const pending = latest.data?.pendingExecutions ?? recorded.data.pendingExecutions;
-      const entry = pending[correlationId];
-      if (entry) {
-        const stored = await this.sessions.update(input.session.id, {
-          pendingExecutions: { ...pending, [correlationId]: { ...entry, a2aTask } },
-        });
-        if (stored.error) return stored;
+      const stored = await updatePendingExecutions(this.sessions, input.session.id, (pending) => {
+        const entry = pending[correlationId];
+        return entry ? { ...pending, [correlationId]: { ...entry, a2aTask } } : pending;
+      });
+      if (stored.error) {
+        await updatePendingExecutions(this.sessions, input.session.id, withoutEntry(correlationId));
+        return stored;
       }
     }
 

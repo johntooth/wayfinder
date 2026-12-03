@@ -34,9 +34,9 @@ const pollEventWatches = async (container: Container): Promise<void> => {
 };
 
 // Agent steps wait on an A2A task; each tick asks after the waiting ones and
-// applies those that finished (or ran past their wait limit).
+// applies those that finished (or ran past their wait limit). It runs even with
+// no agents listed: a task whose agent was removed then fails instead of waiting forever.
 const pollA2aTasks = async (container: Container): Promise<void> => {
-  if (!container.services.agentDirectory.isConfigured()) return;
   const polled = await new PollA2aTasks({
     source: container.repos.sessions,
     client: container.services.a2aTaskClient,

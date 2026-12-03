@@ -55,8 +55,8 @@ class JsonRpcError extends Error {
 }
 
 // Fetches and reads the Agent Cards this install is configured with. An agent's
-// JSON-RPC endpoint must share its card's origin, so the bearer token is only
-// ever sent to the hosts an administrator listed.
+// JSON-RPC endpoint must share its card's origin, and no request follows a
+// redirect, so the bearer token is only ever sent to the hosts an administrator listed.
 export class A2aAgentCards {
   constructor(
     private readonly config: A2aConfig | null,
@@ -87,6 +87,7 @@ export class A2aAgentCards {
     try {
       const response = await this.fetchFn(cardUrl, {
         headers: headersFor(this.config),
+        redirect: "error",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (!response.ok) return err(domainError("INFRA_FAILURE", `The agent's card returned ${response.status}.`));
@@ -110,6 +111,7 @@ export class A2aAgentCards {
       method: "POST",
       headers: headersFor(this.config, target.protocolVersion),
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      redirect: "error",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!response.ok) throw new JsonRpcError(`The agent returned ${response.status}.`, null);

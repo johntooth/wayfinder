@@ -199,3 +199,13 @@ describe("A2aTaskClient", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 });
+
+describe("A2aAgentCards redirects", () => {
+  it("refuses to follow a redirect, so the token can only ever reach a listed origin", async () => {
+    const fetchFn = fakeFetch(() => ({ result: { task: { id: "task-1", status: { state: "TASK_STATE_SUBMITTED" } } } }));
+    await new A2aNodeExecutor(new A2aAgentCards(config, fetchFn as unknown as typeof fetch)).execute(stepInput(CARD_V1));
+
+    expect(fetchFn.mock.calls.length).toBeGreaterThan(1);
+    for (const [, init] of fetchFn.mock.calls) expect(init?.redirect).toBe("error");
+  });
+});

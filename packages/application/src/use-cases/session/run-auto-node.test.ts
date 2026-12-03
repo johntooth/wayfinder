@@ -78,6 +78,23 @@ const makeSessions = (session: Session): ISessionRepository =>
     update: vi.fn().mockImplementation(async (_id, patch) => ok({ ...session, ...patch })),
   }) as unknown as ISessionRepository;
 
+// Reads see earlier writes, as the database does, and `between` lets a test add
+// what a concurrent writer records while the dispatch is out.
+const makeStatefulSessions = (session: Session) => {
+  const state = { stored: session };
+  const repo = {
+    ...makeSessions(session),
+    findById: vi.fn(async () => ok(state.stored)),
+    update: vi.fn(async (_id: string, patch: Partial<Session>) => {
+      state.stored = { ...state.stored, ...patch };
+      return ok(state.stored);
+    }),
+  } as unknown as ISessionRepository;
+  return { repo, state };
+};
+
+const concurrentEntry = { nodeId: "node-7", status: "pending" as const, sentAt: "2026-05-30T10:00:01.000Z" };
+
 const makeLanguageModel = (): ILanguageModel => ({
   provider: "anthropic",
   generateObject: vi.fn().mockResolvedValue(ok({ object: { category: "IT Hardware" }, usage })),
@@ -385,10 +402,15 @@ describe("RunAutoNode", () => {
     expect(sessions.update).not.toHaveBeenCalled();
   });
 
-  it("removes the pending entry again when the executor refuses the dispatch", async () => {
+  it("removes only its own pending entry when the executor refuses, keeping one recorded meanwhile", async () => {
     const session = makeSession({ pendingExecutions: { "corr-old": { nodeId: "node-0", status: "pending", sentAt: "2026-05-30T09:00:00.000Z" } } });
-    const sessions = makeSessions(session);
-    const refusing = { execute: vi.fn().mockResolvedValue(err(domainError("VALIDATION_FAILED", "Workflow refused"))) } as unknown as INodeExecutor;
+    const { repo: sessions, state } = makeStatefulSessions(session);
+    const refusing = {
+      execute: vi.fn(async () => {
+        state.stored = { ...state.stored, pendingExecutions: { ...state.stored.pendingExecutions, "corr-other": concurrentEntry } };
+        return err(domainError("VALIDATION_FAILED", "Workflow refused"));
+      }),
+    } as unknown as INodeExecutor;
     const useCase = new RunAutoNode(sessions, makeLanguageModel(), { n8n: refusing, mock: refusing }, makeStepOutputs(), {
       generateCorrelationId: () => "corr-new",
       now: () => new Date("2026-05-30T10:00:00.000Z"),
@@ -404,23 +426,39 @@ describe("RunAutoNode", () => {
     });
 
     expect(result.error?.message).toBe("Workflow refused");
-    expect(sessions.update).toHaveBeenLastCalledWith("sess-1", { pendingExecutions: session.pendingExecutions });
+    expect(state.stored.pendingExecutions).toEqual({ "corr-old": session.pendingExecutions["corr-old"], "corr-other": concurrentEntry });
+  });
+
+  it("writes the pending entry against the session version it read, retrying once on a lost race", async () => {
+    const session = makeSession({ version: 4 } as Partial<Session>);
+    const sessions = makeSessions(session);
+    vi.mocked(sessions.update)
+      .mockResolvedValueOnce(err(domainError("CONFLICT", "Session was modified concurrently.")))
+      .mockImplementation(async (_id, patch) => ok({ ...session, ...patch }));
+    const useCase = new RunAutoNode(sessions, makeLanguageModel(), { n8n: makeExecutor(), mock: makeExecutor() }, makeStepOutputs(), {
+      generateCorrelationId: () => "corr-123",
+      now: () => new Date("2026-05-30T10:00:00.000Z"),
+    });
+
+    const result = await useCase.execute({
+      session,
+      flow: makeFlow(),
+      node: makeNode(baseConfig),
+      messages: makeMessages(),
+      userId: "user-1",
+      userRole: "user",
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(sessions.update).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(sessions.update).mock.calls[0]![1]).toMatchObject({ expectedVersion: 4 });
   });
 
   const AGENT_CARD = "https://agents.example.com/stock-check/.well-known/agent-card.json";
 
   it("routes an agent step to the A2A executor and keeps the task it was given", async () => {
     const session = makeSession();
-    // Reads see earlier writes, as the database does: the task is stored on the entry just recorded.
-    let stored: Session = session;
-    const sessions = {
-      ...makeSessions(session),
-      findById: vi.fn(async () => ok(stored)),
-      update: vi.fn(async (_id: string, patch: Partial<Session>) => {
-        stored = { ...stored, ...patch };
-        return ok(stored);
-      }),
-    } as unknown as ISessionRepository;
+    const { repo: sessions, state } = makeStatefulSessions(session);
     const n8nExecutor = makeExecutor();
     const agentExecutor = makeExecutor();
     const a2aTask = {
@@ -429,7 +467,10 @@ describe("RunAutoNode", () => {
       taskId: "task-9",
       deadlineAt: "2026-01-01T00:10:00.000Z",
     };
-    vi.mocked(agentExecutor.execute).mockResolvedValue(ok({ status: "pending", data: {}, a2aTask }));
+    vi.mocked(agentExecutor.execute).mockImplementation(async () => {
+      state.stored = { ...state.stored, pendingExecutions: { ...state.stored.pendingExecutions, "corr-other": concurrentEntry } };
+      return ok({ status: "pending", data: {}, a2aTask });
+    });
     const useCase = new RunAutoNode(
       sessions,
       makeLanguageModel(),
@@ -453,7 +494,38 @@ describe("RunAutoNode", () => {
     expect(sent.agentId).toBe(AGENT_CARD);
     expect(sent.deadlineSeconds).toBe(600);
     expect(sent.correlationId).toBe("corr-agent");
-    expect(stored.pendingExecutions["corr-agent"]).toMatchObject({ nodeId: "node-1", status: "pending", a2aTask });
+    expect(state.stored.pendingExecutions["corr-agent"]).toMatchObject({ nodeId: "node-1", status: "pending", a2aTask });
+    expect(state.stored.pendingExecutions["corr-other"]).toEqual(concurrentEntry);
+  });
+
+  it("drops the pending entry and reports the failure when the agent's task cannot be stored", async () => {
+    const session = makeSession();
+    const { repo: sessions, state } = makeStatefulSessions(session);
+    const agentExecutor = makeExecutor();
+    vi.mocked(agentExecutor.execute).mockImplementation(async () => {
+      vi.mocked(sessions.update).mockResolvedValueOnce(err(domainError("INFRA_FAILURE", "db down")));
+      return ok({
+        status: "pending",
+        data: {},
+        a2aTask: { endpoint: "https://agents.example.com/a2a", protocolVersion: "1.0", taskId: "task-9", deadlineAt: "2026-01-01T00:10:00.000Z" },
+      });
+    });
+    const useCase = new RunAutoNode(sessions, makeLanguageModel(), { n8n: makeExecutor(), mock: makeExecutor(), a2a: agentExecutor }, makeStepOutputs(), {
+      generateCorrelationId: () => "corr-agent",
+      now: () => new Date(),
+    });
+
+    const result = await useCase.execute({
+      session,
+      flow: makeFlow(),
+      node: makeNode({ ...baseConfig, executor: "a2a", webhookUrl: "", agentId: AGENT_CARD }),
+      messages: makeMessages(),
+      userId: "user-1",
+      userRole: "user",
+    });
+
+    expect(result.error?.message).toBe("db down");
+    expect(state.stored.pendingExecutions["corr-agent"]).toBeUndefined();
   });
 
   it("refuses an agent step with no agent, or on an install without A2A agents", async () => {

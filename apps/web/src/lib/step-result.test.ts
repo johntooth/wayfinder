@@ -17,10 +17,13 @@ const requestFields: TemplateField[] = [
 const at = (iso: string) => new Date(iso);
 
 describe("stepOutcomeOf", () => {
-  it("reads the agent, tool and automated outcome lines and nothing else", () => {
+  it("takes the outcome the message records, whatever its wording", () => {
+    expect(stepOutcomeOf("Something reworded entirely.", "completed")).toBe("completed");
+    expect(stepOutcomeOf("Completed automated step: Supplier check.", "failed")).toBe("failed");
+  });
+
+  it("falls back to the tool and automated outcome lines on messages written before the outcome was recorded", () => {
     expect(stepOutcomeOf("Completed automated step: Supplier check.")).toBe("completed");
-    expect(stepOutcomeOf("Completed agent step: Stock check.")).toBe("completed");
-    expect(stepOutcomeOf("This agent step (Stock check) could not finish: timeout.")).toBe("failed");
     expect(stepOutcomeOf("Completed tool step: Registry lookup. Partial results.")).toBe("completed");
     expect(stepOutcomeOf("This automated step (Supplier check) could not be started: timeout.")).toBe("failed");
     expect(stepOutcomeOf("This tool step (Registry lookup) could not run: the source is unavailable.")).toBe("failed");
@@ -92,5 +95,18 @@ describe("buildStepResult", () => {
     expect(
       buildStepResult({ content: "Waiting on the source for step: X.", messageCreatedAt: new Date(), stepRequest: undefined, requestFields: [], outputs: [] }),
     ).toBeNull();
+  });
+
+  it("builds the card from the outcome the message records", () => {
+    const view = buildStepResult({
+      content: "Completed automated step: Supplier check.",
+      stepOutcome: "failed",
+      messageCreatedAt: new Date(),
+      stepRequest: undefined,
+      requestFields: [],
+      outputs: [],
+    });
+
+    expect(view?.outcome).toBe("failed");
   });
 });

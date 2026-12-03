@@ -753,7 +753,7 @@ const build = () => {
       syncFlowDraft: new SyncFlowDraft(flows, flowNodes, flowEdges, flowVersions),
       ...extraction.useCases,
       runAutoNode: new RunAutoNode(sessions, llm, nodeExecutors, sessionStepOutputs),
-      applyAutoNodeResult: new ApplyAutoNodeResult(sessions, flowNodes, flowEdges, sessionStepOutputs, notifyOnSessionComplete, notifyOnStepComplete),
+      applyAutoNodeResult: new ApplyAutoNodeResult(sessions, flowNodes, flowEdges, sessionStepOutputs, notifyOnSessionComplete, notifyOnStepComplete, { sessionMessages, sessionEvents }),
       scheduleNodeEvent: new ScheduleNodeEvent(schedules, clock, llm),
       advanceScheduledNode: new AdvanceScheduledNode(sessions, flowEdges, notifyOnSessionComplete, notifyOnStepComplete),
       notifyOnSessionComplete,

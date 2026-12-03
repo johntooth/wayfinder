@@ -1,14 +1,14 @@
 import type { StepOutputField, TemplateField, ToolRecordCitation } from "@wayfinder/domain";
 
-// Automated (auto) and MCP steps report their outcome as one system line; these
-// prefixes are the ones the auto-step dispatch, agent-step-result.ts and
-// ExecuteQueuedMcpCalls write.
-const COMPLETED_PREFIXES = ["Completed agent step:", "Completed tool step:", "Completed automated step:"];
-const FAILED_PREFIXES = ["This agent step (", "This tool step (", "This automated step ("];
+// Messages written before 0.46.0 carry no recorded outcome; for those the
+// outcome is read from the wording the auto-step dispatch and the MCP worker used.
+const COMPLETED_PREFIXES = ["Completed tool step:", "Completed automated step:"];
+const FAILED_PREFIXES = ["This tool step (", "This automated step ("];
 
 export type StepOutcome = "completed" | "failed";
 
-export const stepOutcomeOf = (content: string): StepOutcome | null => {
+export const stepOutcomeOf = (content: string, recorded?: StepOutcome): StepOutcome | null => {
+  if (recorded) return recorded;
   if (COMPLETED_PREFIXES.some((prefix) => content.startsWith(prefix))) return "completed";
   if (FAILED_PREFIXES.some((prefix) => content.startsWith(prefix))) return "failed";
   return null;
@@ -32,6 +32,7 @@ export interface StepResultView {
 
 export interface BuildStepResultInput {
   content: string;
+  stepOutcome?: StepOutcome;
   messageCreatedAt: Date;
   stepRequest: Record<string, unknown> | undefined;
   requestFields: TemplateField[];
@@ -57,7 +58,7 @@ const outputFor = (input: BuildStepResultInput): StepOutputField[] => {
 };
 
 export const buildStepResult = (input: BuildStepResultInput): StepResultView | null => {
-  const outcome = stepOutcomeOf(input.content);
+  const outcome = stepOutcomeOf(input.content, input.stepOutcome);
   if (!outcome) return null;
 
   const labels = new Map(input.requestFields.map((field) => [field.key, field.label]));

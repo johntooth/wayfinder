@@ -87,6 +87,27 @@ export const buildHeartbeatTurnStatement = (sessionId: string, turnId: string): 
     AND ${app_sessions.active_turn_id} = ${turnId}
 `;
 
+// Records when the poll last asked about an entry's A2A task. A single-path
+// jsonb_set leaves every other entry alone, and touches neither updated_at (the
+// session lists' order) nor the version (no versioned writer loses a race to a poll).
+export const buildMarkA2aTaskPolledStatement = (sessionId: string, correlationId: string, polledAt: string): SQL => sql`
+  UPDATE ${app_sessions}
+  SET ${sql.identifier("pending_executions")} = jsonb_set(
+    ${app_sessions.pending_executions},
+    ARRAY[${correlationId}, 'a2aTask', 'lastPolledAt']::text[],
+    to_jsonb(${polledAt}::text)
+  )
+  WHERE ${app_sessions.id} = ${sessionId}
+    AND ${app_sessions.pending_executions} -> ${correlationId} ? 'a2aTask'
+`;
+
+// Oldest last-asked task first; a never-asked task ('') before any asked one.
+export const pendingA2aTasksOrder: SQL = sql`(
+  SELECT min(coalesce(entry.value -> 'a2aTask' ->> 'lastPolledAt', ''))
+  FROM jsonb_each(${app_sessions.pending_executions}) AS entry
+  WHERE entry.value ? 'a2aTask'
+) ASC`;
+
 // Release the lease, guarded on turn id for the same reason: a late release from
 // a superseded turn must not wipe the current holder's claim.
 export const buildReleaseTurnStatement = (sessionId: string, turnId: string): SQL => sql`
@@ -300,8 +321,8 @@ export class DrizzleSessionRepository implements ISessionRepository {
     }
   }
 
-  // Steps waiting on an A2A agent's task, oldest session first, for the poll.
-  // Sessions that already ended are left out: nothing applies to them.
+  // Steps waiting on an A2A agent's task, least recently asked about first, for
+  // the poll. Sessions that already ended are left out: nothing applies to them.
   async listPendingA2aTasks(limit: number): Promise<Result<PendingA2aTask[]>> {
     try {
       const rows = await this.db
@@ -313,17 +334,26 @@ export class DrizzleSessionRepository implements ISessionRepository {
             sql`jsonb_path_exists(${app_sessions.pending_executions}, '$.*.a2aTask')`,
           ),
         )
-        .orderBy(app_sessions.updated_at)
+        .orderBy(pendingA2aTasksOrder, app_sessions.updated_at)
         .limit(limit);
-      return ok(
-        rows.flatMap((row) =>
-          Object.entries(row.pending ?? {}).flatMap(([correlationId, entry]) =>
-            entry.a2aTask ? [{ sessionId: row.id, correlationId, nodeId: entry.nodeId, task: entry.a2aTask }] : [],
-          ),
+      const tasks = rows.flatMap((row) =>
+        Object.entries(row.pending ?? {}).flatMap(([correlationId, entry]) =>
+          entry.a2aTask ? [{ sessionId: row.id, correlationId, nodeId: entry.nodeId, task: entry.a2aTask }] : [],
         ),
       );
+      const lastPolled = (task: PendingA2aTask) => task.task.lastPolledAt ?? "";
+      return ok(tasks.sort((first, second) => lastPolled(first).localeCompare(lastPolled(second))).slice(0, limit));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to list pending A2A tasks.", cause));
+    }
+  }
+
+  async markA2aTaskPolled(sessionId: string, correlationId: string, polledAt: string): Promise<Result<void>> {
+    try {
+      await this.db.execute(buildMarkA2aTaskPolledStatement(sessionId, correlationId, polledAt));
+      return ok(undefined);
+    } catch (cause) {
+      return err(domainError("INFRA_FAILURE", "Failed to record the A2A poll.", cause));
     }
   }
 

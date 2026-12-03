@@ -524,7 +524,7 @@ export function MessageFeed({
               {node && automationView === "card" && node.type === "email" && (
                 <EmailSentCard messageId={msg.id} stepName={node.name} />
               )}
-              {node && isResultStepType(node.type) && msg.role === "system" && stepOutcomeOf(msg.content) && (
+              {node && isResultStepType(node.type) && msg.role === "system" && stepOutcomeOf(msg.content, msg.aiPayload?.stepOutcome) && (
                 <StepResultCard messageId={msg.id} stepName={node.name} nodeType={node.type as "auto" | "mcp"} />
               )}
               {isAdvancingMsg && node && node.type !== "ai_task" && !isNeverDone && isStructuredNode && (

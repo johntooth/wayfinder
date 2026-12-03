@@ -11,19 +11,20 @@ const pendingTask = (taskId: string, deadlineAt = "2026-01-01T01:00:00.000Z"): P
 
 const setUp = (pending: PendingA2aTask[], outcomes: Record<string, ReturnType<typeof ok<A2aTaskOutcome>> | ReturnType<typeof err>>) => {
   const applied: A2aStepResult[] = [];
+  const markA2aTaskPolled = vi.fn(async () => ok(undefined));
   const client: IA2aTaskClient = {
     getTask: vi.fn(async (handle) => outcomes[handle.taskId]!),
     cancelTask: vi.fn(async () => undefined),
   };
   const poll = new PollA2aTasks({
-    source: { listPendingA2aTasks: vi.fn(async () => ok(pending)) },
+    source: { listPendingA2aTasks: vi.fn(async () => ok(pending)), markA2aTaskPolled },
     client,
     apply: async (result) => {
       applied.push(result);
     },
     now: () => new Date("2026-01-01T00:30:00.000Z"),
   });
-  return { poll, client, applied };
+  return { poll, client, applied, markA2aTaskPolled };
 };
 
 describe("PollA2aTasks", () => {
@@ -60,5 +61,19 @@ describe("PollA2aTasks", () => {
 
     expect((await poll.execute({ limit: 20 })).data).toEqual({ checked: 1, finished: 0, unreachable: 1 });
     expect(applied).toEqual([]);
+  });
+
+  it("records when each still-waiting task was asked, so the next poll starts with the others", async () => {
+    const { poll, markA2aTaskPolled } = setUp([pendingTask("busy"), pendingTask("away"), pendingTask("done")], {
+      busy: ok({ status: "running" }),
+      away: err(domainError("INFRA_FAILURE", "unreachable")),
+      done: ok({ status: "completed", data: {} }),
+    });
+
+    await poll.execute({ limit: 20 });
+
+    expect(markA2aTaskPolled).toHaveBeenCalledTimes(2);
+    expect(markA2aTaskPolled).toHaveBeenCalledWith("sess-busy", "corr-busy", "2026-01-01T00:30:00.000Z");
+    expect(markA2aTaskPolled).toHaveBeenCalledWith("sess-away", "corr-away", "2026-01-01T00:30:00.000Z");
   });
 });
