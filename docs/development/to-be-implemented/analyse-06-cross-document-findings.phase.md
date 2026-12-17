@@ -1,10 +1,10 @@
-# Phase — Analyse Node: Computed Cross-Document Findings
+# Phase — A6 Computed Cross-Document Findings
 
 - **Status**: Awaiting review
-- **Target version**: 0.52.0 (bump: MINOR — schema change)
+- **Target version**: next MINOR at build, planned 0.54.0 (bump: MINOR — schema change)
 - **PRD**: `docs/development/prd/analyse-node.prd.md`
 - **ADRs**: ADR-074 (findings are computed; the model explains them), ADR-073
-- **Sequence**: phase 3 of 8; depends on phase 2 (`analyse-node-rule-verdicts.phase.md`)
+- **Sequence**: thread A6 of `_delivery-plan-analyse-then-handoffs.md`; after A5
 
 ## 1. Problem
 
@@ -17,10 +17,11 @@ document at a time, and models miscount when asked to tally them.
 - The model words each finding from the numbers it is given.
 - Each finding stores its records, evidence, computed basis and coverage.
 - Rule failures that cluster are reported as patterns referencing the underlying verdicts.
+- A findings section in the analyse result, with numbers and record links.
 
 ## 3. Non-goals
 
-- Analysis across a case's contributions (exercised in the joins phase).
+- Analysis across a case's contributions (H6).
 
 ## 4. Approach
 
@@ -34,7 +35,7 @@ receives `computed_basis` only and returns a statement.
 - `packages/domain/src/entities/finding.ts` (new) — `Finding`, detection functions, refusal rule
 - `packages/application/src/use-cases/extraction/run-findings-stage.ts` (new)
 - `packages/adapters/src/db/schema/wayfinder.ts` — `app_extraction_findings`; findings repository
-- `apps/web` — findings section of the analyse result, with numbers and record links
+- `apps/web` — findings section of the analyse result
 
 ## 6. Implementation steps (test-first per CLAUDE.md)
 

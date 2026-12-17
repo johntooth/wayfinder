@@ -3,7 +3,7 @@
 - **Status**: Draft
 - **Date**: 2026-12-17
 - **Author**: Claude Code, drafted for the repo owner's review
-- **Target version**: 0.50.0–0.52.0 (bump: MINOR per phase — see `docs/guides/versioning.md`)
+- **Target version**: MINOR per thread, planned 0.49.0–0.54.0 (threads A1–A6 of `to-be-implemented/_delivery-plan-analyse-then-handoffs.md`; see `docs/guides/versioning.md`)
 
 ## 1. Problem
 
@@ -80,6 +80,7 @@ verify by re-reading the sources.
 - ADR-072 — the analyse node waits on an extraction run; the session never batches.
 - ADR-073 — evidence anchors and labelled checks.
 - ADR-074 — findings are computed; the model explains them.
+- ADR-071 — references resolve at publish and at load (thread A1; the document set relies on it).
 - Assumes `060-analysis-is-an-extraction-run-mode.adr.md`, `033-extraction-flows.adr.md`, ADR-053,
   `015-flow-versioning-snapshots.adr.md`.
 
@@ -95,13 +96,16 @@ verify by re-reading the sources.
 - [ ] A fixture with a planted pattern yields a finding spanning exactly the planted records, with the same result on re-run.
 - [ ] Publishing a version that changes only rules re-runs `adjudicate` onward and skips `extract` for unchanged documents.
 - [ ] The estimate includes every stage.
+- [ ] A session-linked run is not swept by run retention while its session exists.
 
 ## 11. Out of scope / future work
 
-- Analysis across a whole case's contributions (enabled by the handoff PRD's joins; exercised there).
+- Analysis across a whole case's contributions is not in the Analyse track; it ships with Handoffs
+  as thread H6, after the joins (H4).
 - Documents carrying a sensitivity label before being sent to a hosted model.
 
 ## 12. Risks / open questions
 
 - The batch worker shared with standalone extraction flows gains a session-run branch.
 - Near-duplicate clustering parameters need fixture tuning.
+- Session-linked runs are kept as long as their session, so storage grows with analysed sessions.
