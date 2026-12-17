@@ -29,6 +29,21 @@ export interface AnalyseRule {
 // versioned with the flow like every other node's. Every member is optional
 // because the config is stored as jsonb and a node is created before it is
 // filled in; read each through its accessor, never directly.
+// What to look for across the documents once each has its verdicts (ADR-074 §2).
+// Absent means the step looks for no findings and declares no `findings` stage.
+export interface FindingsConfig {
+  // The share of documents (0..1) a pattern or a relationship must reach.
+  threshold?: number;
+  // The fewest documents a finding may be drawn from.
+  minimumDocuments?: number;
+  // A numeric field that rises or falls across documents ordered by another field.
+  trends?: { fieldKey: string; orderByKey: string }[];
+  // Two rules that fail together.
+  relationships?: { firstRuleId: string; secondRuleId: string }[];
+  // Numeric fields in which a document far from the rest is reported.
+  outlierFieldKeys?: string[];
+}
+
 export interface AnalyseNodeConfig {
   // Earlier steps whose uploads are analysed. Absent or empty means every file
   // uploaded in the session. Resolved against the flow graph at publish.
@@ -40,6 +55,7 @@ export interface AnalyseNodeConfig {
   instruction?: string;
   // Confidence under which a verdict is listed for review, 0..1.
   reviewThreshold?: number;
+  findings?: FindingsConfig;
 }
 
 export const DEFAULT_REVIEW_THRESHOLD = 0.7;
@@ -52,7 +68,11 @@ const RULE_ID_PATTERN = /^[a-z][a-z0-9_]*$/;
 
 export const analyseRulesOf = (config: AnalyseNodeConfig): AnalyseRule[] => config.rules ?? [];
 
-export const analyseDocumentStepsOf = (config: AnalyseNodeConfig): string[] => config.documentSteps ?? [];
+export const findingsOf = (config: AnalyseNodeConfig): FindingsConfig | null =>
+  config.findings ?? null;
+
+export const analyseDocumentStepsOf = (config: AnalyseNodeConfig): string[] =>
+  config.documentSteps ?? [];
 
 export const reviewThresholdOf = (config: AnalyseNodeConfig): number => {
   const threshold = config.reviewThreshold;
@@ -77,40 +97,124 @@ export const verdictFieldFor = (rule: AnalyseRule): TemplateField => ({
 
 const validateRules = (rules: AnalyseRule[], fieldKeys: Set<string>): Result<AnalyseRule[]> => {
   if (rules.length === 0) {
-    return err(domainError("VALIDATION_FAILED", "An analyse step needs at least one rule to judge documents against."));
+    return err(
+      domainError(
+        "VALIDATION_FAILED",
+        "An analyse step needs at least one rule to judge documents against.",
+      ),
+    );
   }
   const seen = new Set<string>();
   for (const rule of rules) {
     if (!RULE_ID_PATTERN.test(rule.id)) {
       return err(
-        domainError("VALIDATION_FAILED", `Rule id "${rule.id}" must be lowercase letters, digits and underscores, starting with a letter.`),
+        domainError(
+          "VALIDATION_FAILED",
+          `Rule id "${rule.id}" must be lowercase letters, digits and underscores, starting with a letter.`,
+        ),
       );
     }
     if (rule.description.trim().length === 0) {
-      return err(domainError("VALIDATION_FAILED", `Rule "${rule.id}" needs a description saying what it checks.`));
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          `Rule "${rule.id}" needs a description saying what it checks.`,
+        ),
+      );
     }
     if (seen.has(rule.id)) {
       return err(domainError("VALIDATION_FAILED", `Rule id "${rule.id}" is used more than once.`));
     }
     if (rule.id === DOCUMENTS_ANALYSED_KEY || rule.id === NEEDS_REVIEW_KEY) {
-      return err(domainError("VALIDATION_FAILED", `Rule id "${rule.id}" is reserved for a count the step reports.`));
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          `Rule id "${rule.id}" is reserved for a count the step reports.`,
+        ),
+      );
     }
     if (fieldKeys.has(rule.id)) {
-      return err(domainError("VALIDATION_FAILED", `Rule id "${rule.id}" is also the key of an extracted field.`));
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          `Rule id "${rule.id}" is also the key of an extracted field.`,
+        ),
+      );
     }
     seen.add(rule.id);
   }
   return ok(rules);
 };
 
+const validateFindings = (
+  config: AnalyseNodeConfig,
+  fieldKeys: Set<string>,
+  ruleIds: Set<string>,
+): Result<void> => {
+  const findings = findingsOf(config);
+  if (!findings) return ok(undefined);
+  const refuse = (message: string) => err(domainError("VALIDATION_FAILED", message));
+
+  if (findings.threshold !== undefined && !(findings.threshold > 0 && findings.threshold <= 1)) {
+    return refuse("The findings threshold must be above 0 and at most 1.");
+  }
+  if (
+    findings.minimumDocuments !== undefined &&
+    !(Number.isInteger(findings.minimumDocuments) && findings.minimumDocuments >= 2)
+  ) {
+    return refuse("Findings need at least two documents to be drawn from.");
+  }
+  for (const trend of findings.trends ?? []) {
+    for (const key of [trend.fieldKey, trend.orderByKey]) {
+      if (!fieldKeys.has(key))
+        return refuse(`The trend refers to "${key}", which is not a field this step extracts.`);
+    }
+    if (trend.fieldKey === trend.orderByKey)
+      return refuse("A trend cannot order a field by itself.");
+  }
+  for (const relationship of findings.relationships ?? []) {
+    for (const id of [relationship.firstRuleId, relationship.secondRuleId]) {
+      if (!ruleIds.has(id))
+        return refuse(`The relationship refers to "${id}", which is not one of this step's rules.`);
+    }
+    if (relationship.firstRuleId === relationship.secondRuleId)
+      return refuse("A relationship needs two different rules, not a rule with itself.");
+  }
+  for (const key of findings.outlierFieldKeys ?? []) {
+    if (!fieldKeys.has(key))
+      return refuse(
+        `The outlier check refers to "${key}", which is not a field this step extracts.`,
+      );
+  }
+  return ok(undefined);
+};
+
 // What the step writes to its step output when its run settles: two counts and
 // one tally per rule. These are what a later step can reference and what an
 // approval named on this step shows its approver.
 export const analyseOutputFields = (config: AnalyseNodeConfig): TemplateField[] => [
-  { key: DOCUMENTS_ANALYSED_KEY, label: "Documents analysed", type: "number", optional: false, raw: DOCUMENTS_ANALYSED_KEY },
-  { key: NEEDS_REVIEW_KEY, label: "Verdicts needing review", type: "number", optional: false, raw: NEEDS_REVIEW_KEY },
+  {
+    key: DOCUMENTS_ANALYSED_KEY,
+    label: "Documents analysed",
+    type: "number",
+    optional: false,
+    raw: DOCUMENTS_ANALYSED_KEY,
+  },
+  {
+    key: NEEDS_REVIEW_KEY,
+    label: "Verdicts needing review",
+    type: "number",
+    optional: false,
+    raw: NEEDS_REVIEW_KEY,
+  },
   ...analyseRulesOf(config).map(
-    (rule): TemplateField => ({ key: rule.id, label: rule.description, type: "text", optional: false, raw: rule.id }),
+    (rule): TemplateField => ({
+      key: rule.id,
+      label: rule.description,
+      type: "text",
+      optional: false,
+      raw: rule.id,
+    }),
   ),
 ];
 
@@ -121,7 +225,12 @@ export const analyseOutputFields = (config: AnalyseNodeConfig): TemplateField[] 
 export const analyseExtractionSchema = (config: AnalyseNodeConfig): Result<ExtractionSchema> => {
   const drafts = config.fields ?? [];
   if (drafts.length === 0) {
-    return err(domainError("VALIDATION_FAILED", "An analyse step needs at least one field to pull from each document."));
+    return err(
+      domainError(
+        "VALIDATION_FAILED",
+        "An analyse step needs at least one field to pull from each document.",
+      ),
+    );
   }
 
   const fields: ExtractionField[] = [];
@@ -131,8 +240,11 @@ export const analyseExtractionSchema = (config: AnalyseNodeConfig): Result<Extra
     fields.push(built.data);
   }
 
-  const rules = validateRules(analyseRulesOf(config), new Set(fields.map((field) => field.field.key)));
+  const fieldKeys = new Set(fields.map((field) => field.field.key));
+  const rules = validateRules(analyseRulesOf(config), fieldKeys);
   if (rules.error) return rules;
+  const findings = validateFindings(config, fieldKeys, new Set(rules.data.map((rule) => rule.id)));
+  if (findings.error) return findings;
 
   return ok({
     fields,

@@ -15,7 +15,14 @@ import { RunAnalyseNode } from "./run-analyse-node";
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 10, minute));
 
 const config: AnalyseNodeConfig = {
-  fields: [{ label: "Supplier", annotation: "Supplier (text)", instruction: "Legal name.", doneWhen: null }],
+  fields: [
+    {
+      label: "Supplier",
+      annotation: "Supplier (text)",
+      instruction: "Legal name.",
+      doneWhen: null,
+    },
+  ],
   rules: [{ id: "has_insurance", description: "Holds insurance.", severity: "high" }],
   instruction: "Read the tender.",
 };
@@ -33,21 +40,22 @@ const node = (overrides: Partial<AnalyseNodeConfig> = {}): FlowNode => ({
   updatedAt: at(0),
 });
 
-const session = (overrides: Partial<Session> = {}): Session => ({
-  id: "session-1",
-  flowId: "flow-1",
-  userId: "user-1",
-  status: "active",
-  title: "Tender review",
-  currentNodeId: "node-analyse",
-  graphCheckpoint: null,
-  pendingExecutions: {},
-  flowVersionId: "version-1",
-  version: 3,
-  createdAt: at(0),
-  updatedAt: at(0),
-  ...overrides,
-} as Session);
+const session = (overrides: Partial<Session> = {}): Session =>
+  ({
+    id: "session-1",
+    flowId: "flow-1",
+    userId: "user-1",
+    status: "active",
+    title: "Tender review",
+    currentNodeId: "node-analyse",
+    graphCheckpoint: null,
+    pendingExecutions: {},
+    flowVersionId: "version-1",
+    version: 3,
+    createdAt: at(0),
+    updatedAt: at(0),
+    ...overrides,
+  }) as Session;
 
 const upload = (id: string, minute: number): SessionUpload => ({
   id,
@@ -63,7 +71,16 @@ const upload = (id: string, minute: number): SessionUpload => ({
 });
 
 const message = (stepNodeId: string, minute: number): SessionMessage =>
-  ({ id: `m${minute}`, sessionId: "session-1", role: "user", content: "x", confidence: null, stepNodeId, document: null, createdAt: at(minute) }) as SessionMessage;
+  ({
+    id: `m${minute}`,
+    sessionId: "session-1",
+    role: "user",
+    content: "x",
+    confidence: null,
+    stepNodeId,
+    document: null,
+    createdAt: at(minute),
+  }) as SessionMessage;
 
 const run: ExtractionRun = {
   id: "run-1",
@@ -82,7 +99,9 @@ const run: ExtractionRun = {
   nodeId: "node-analyse",
 };
 
-const build = (options: { current?: Session; uploads?: SessionUpload[]; startError?: boolean } = {}) => {
+const build = (
+  options: { current?: Session; uploads?: SessionUpload[]; startError?: boolean } = {},
+) => {
   let stored = options.current ?? session();
   const sessions = {
     findById: vi.fn(async () => ok(stored)),
@@ -91,7 +110,9 @@ const build = (options: { current?: Session; uploads?: SessionUpload[]; startErr
       return ok(stored);
     }),
   };
-  const sessionUploads = { listBySession: vi.fn(async () => ok(options.uploads ?? [upload("u1", 5), upload("u2", 6)])) };
+  const sessionUploads = {
+    listBySession: vi.fn(async () => ok(options.uploads ?? [upload("u1", 5), upload("u2", 6)])),
+  };
   const startSessionRun = {
     execute: vi.fn(async () =>
       options.startError ? err(domainError("VALIDATION_FAILED", "too big")) : ok(run),
@@ -137,13 +158,28 @@ describe("RunAnalyseNode", () => {
         model: "model-1",
         stages: ["extract", "adjudicate", "summary"],
         documents: [
-          { filename: "u1.pdf", treePath: "u1.pdf", storageKey: "session/session-1/u1.pdf", mimeType: "application/pdf" },
-          { filename: "u2.pdf", treePath: "u2.pdf", storageKey: "session/session-1/u2.pdf", mimeType: "application/pdf" },
+          {
+            filename: "u1.pdf",
+            treePath: "u1.pdf",
+            storageKey: "session/session-1/u1.pdf",
+            mimeType: "application/pdf",
+          },
+          {
+            filename: "u2.pdf",
+            treePath: "u2.pdf",
+            storageKey: "session/session-1/u2.pdf",
+            mimeType: "application/pdf",
+          },
         ],
       }),
     );
     expect(deps.getSession().pendingExecutions).toEqual({
-      "run-1": { nodeId: "node-analyse", status: "pending", sentAt: at(40).toISOString(), extractionRunId: "run-1" },
+      "run-1": {
+        nodeId: "node-analyse",
+        status: "pending",
+        sentAt: at(40).toISOString(),
+        extractionRunId: "run-1",
+      },
     });
   });
 
@@ -151,9 +187,22 @@ describe("RunAnalyseNode", () => {
     const deps = build();
     await deps.useCase.execute(input());
 
-    const call = deps.startSessionRun.execute.mock.calls[0] as unknown as [{ stagePromptDigests: Record<string, string> }];
+    const call = deps.startSessionRun.execute.mock.calls[0] as unknown as [
+      { stagePromptDigests: Record<string, string> },
+    ];
     expect(call[0].stagePromptDigests.extract).toMatch(/^[0-9a-f]{64}$/);
     expect(call[0].stagePromptDigests.adjudicate).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("declares a findings stage, with its own prompt digest, only when the step asks for findings", async () => {
+    const deps = build();
+    await deps.useCase.execute(input({ node: node({ findings: {} }) }));
+
+    const call = deps.startSessionRun.execute.mock.calls[0] as unknown as [
+      { stages: string[]; stagePromptDigests: Record<string, string> },
+    ];
+    expect(call[0].stages).toEqual(["extract", "adjudicate", "findings", "summary"]);
+    expect(call[0].stagePromptDigests.findings).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("analyses only the uploads of the steps the node names", async () => {
@@ -162,7 +211,9 @@ describe("RunAnalyseNode", () => {
 
     await deps.useCase.execute(input({ node: node({ documentSteps: ["review"] }), messages }));
 
-    const call = deps.startSessionRun.execute.mock.calls[0] as unknown as [{ documents: Array<{ filename: string }> }];
+    const call = deps.startSessionRun.execute.mock.calls[0] as unknown as [
+      { documents: Array<{ filename: string }> },
+    ];
     expect(call[0].documents.map((document) => document.filename)).toEqual(["review-file.pdf"]);
   });
 
@@ -187,7 +238,12 @@ describe("RunAnalyseNode", () => {
   it("does not start a second run when the step is already waiting on one", async () => {
     const waiting = session({
       pendingExecutions: {
-        "run-0": { nodeId: "node-analyse", status: "pending", sentAt: at(1).toISOString(), extractionRunId: "run-0" },
+        "run-0": {
+          nodeId: "node-analyse",
+          status: "pending",
+          sentAt: at(1).toISOString(),
+          extractionRunId: "run-0",
+        },
       },
     });
     const deps = build({ current: waiting });

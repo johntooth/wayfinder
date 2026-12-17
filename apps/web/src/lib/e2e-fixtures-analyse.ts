@@ -1,5 +1,5 @@
 import { GetAnalyseResult, WriteEvidenceTable } from "@wayfinder/application";
-import { XlsxWriter } from "@wayfinder/adapters";
+import { DrizzleFindingRepository, XlsxWriter } from "@wayfinder/adapters";
 import { declareRunStages } from "@wayfinder/domain";
 import type { Container } from "./container";
 import { unwrap } from "./e2e-fixtures";
@@ -179,7 +179,11 @@ export const seedAnalyseSession = async (
   const settled = unwrap(await container.repos.extractionRuns.getRun(run.id), "read analyse run");
   unwrap(
     await new WriteEvidenceTable(
-      new GetAnalyseResult(container.repos.extractionRuns, container.repos.flowVersions),
+      new GetAnalyseResult(
+        container.repos.extractionRuns,
+        container.repos.flowVersions,
+        new DrizzleFindingRepository(container.db),
+      ),
       new XlsxWriter(),
       container.objectStorage,
     ).write(settled),

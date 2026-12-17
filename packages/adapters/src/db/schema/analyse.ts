@@ -1,4 +1,5 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import type { FieldSourceRef, FindingBasis, FindingCoverage } from "@wayfinder/domain";
 import { sql } from "drizzle-orm";
 import { app_extraction_runs } from "./wayfinder";
 
@@ -9,7 +10,9 @@ import { app_extraction_runs } from "./wayfinder";
 export const app_extraction_stage_receipts = pgTable(
   "app_extraction_stage_receipts",
   {
-    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
     run_id: uuid("run_id")
       .notNull()
       .references(() => app_extraction_runs.id, { onDelete: "cascade" }),
@@ -36,5 +39,31 @@ export const app_extraction_stage_receipts = pgTable(
       t.stage,
       t.stage_config_digest,
     ),
+  }),
+);
+
+// What holds across the documents of one run (ADR-074). Every figure a finding
+// states is in `computed_basis`; the statement is wording over it. Rows go with
+// their run, and the stage replaces a run's set rather than adding to it.
+export const app_extraction_findings = pgTable(
+  "app_extraction_findings",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    run_id: uuid("run_id")
+      .notNull()
+      .references(() => app_extraction_runs.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["pattern", "trend", "relationship", "outlier"] }).notNull(),
+    statement: text("statement").notNull(),
+    record_ids: uuid("record_ids").array().notNull(),
+    evidence: jsonb("evidence").$type<FieldSourceRef[]>().notNull(),
+    computed_basis: jsonb("computed_basis").$type<FindingBasis>().notNull(),
+    coverage: jsonb("coverage").$type<FindingCoverage>().notNull(),
+    created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    by_run: index("app_extraction_findings_run_id_idx").on(t.run_id),
   }),
 );

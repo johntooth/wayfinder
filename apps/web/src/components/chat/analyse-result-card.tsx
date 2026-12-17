@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogCloseButton, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { trpc } from "@/trpc/client";
 import { AnalyseEvidenceTable } from "./analyse-evidence-table";
+import { AnalyseFindingsSection } from "./analyse-findings-section";
 import { reviewCount } from "./analyse-evidence-model";
 
 interface AnalyseResultCardProps {
@@ -64,7 +65,8 @@ export function AnalyseResultCard({ sessionId, nodeId, stepName, canCorrect }: A
             <DialogTitle>{stepName}</DialogTitle>
             <DialogCloseButton />
           </DialogHeader>
-          <DialogBody className="min-h-0 flex-1 overflow-y-auto">
+          <DialogBody className="min-h-0 flex-1 space-y-5 overflow-y-auto">
+            {result && <AnalyseFindingsSection result={result} />}
             {result && <AnalyseEvidenceTable sessionId={sessionId} nodeId={nodeId} result={result} canCorrect={canCorrect} />}
           </DialogBody>
         </DialogContent>
