@@ -102,10 +102,10 @@ export const buildMarkA2aTaskPolledStatement = (sessionId: string, correlationId
     AND ${app_sessions.pending_executions} -> ${correlationId} ? 'a2aTask'
 `;
 
-// Oldest last-asked task first; a never-asked task ('') before any asked one.
 // Sessions parked on an analyse run (ADR-072 §1): some pending entry names one.
 export const hasPendingExtractionRun: SQL = sql`jsonb_path_exists(${app_sessions.pending_executions}, '$.*.extractionRunId')`;
 
+// Oldest last-asked task first; a never-asked task ('') before any asked one.
 export const pendingA2aTasksOrder: SQL = sql`(
   SELECT min(coalesce(entry.value -> 'a2aTask' ->> 'lastPolledAt', ''))
   FROM jsonb_each(${app_sessions.pending_executions}) AS entry
