@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Mail, Sparkles } from "lucide-react";
+import { FileSearch, Mail, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NodeTypeBadge, STEP_TYPE_ACCENT } from "./node-styles";
 
@@ -13,13 +13,15 @@ export interface AutomationNodeData {
   [key: string]: unknown;
 }
 
-// Canvas cards for the two unattended step types (ADR-065). Dashed like the
+const ICON_BY_TYPE = { ai_task: Sparkles, email: Mail, analyse: FileSearch } as const;
+
+// Canvas cards for the unattended step types (ADR-065, ADR-072). Dashed like the
 // other no-conversation steps, so a run's hands-off stretch reads at a glance.
-function AutomationNode({ data, selected, stepType }: NodeProps & { stepType: "ai_task" | "email" }) {
+function AutomationNode({ data, selected, stepType }: NodeProps & { stepType: "ai_task" | "email" | "analyse" }) {
   const nodeData = data as AutomationNodeData;
   const name = nodeData.name.trim() || "Untitled step";
   const displayName = nodeData.stepNumber ? `${nodeData.stepNumber}. ${name}` : name;
-  const Icon = stepType === "ai_task" ? Sparkles : Mail;
+  const Icon = ICON_BY_TYPE[stepType];
   const accent = STEP_TYPE_ACCENT[stepType];
 
   return (
@@ -60,4 +62,8 @@ export function AiTaskNode(props: NodeProps) {
 
 export function EmailNode(props: NodeProps) {
   return <AutomationNode {...props} stepType="email" />;
+}
+
+export function AnalyseNode(props: NodeProps) {
+  return <AutomationNode {...props} stepType="analyse" />;
 }

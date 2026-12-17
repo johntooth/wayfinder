@@ -34,6 +34,12 @@ const gatheredContext = (outcome: AutoStepOutcome): AiTurnPayload["contextGather
 };
 
 const contentOf = (outcome: AutoStepOutcome): string => {
+  if (outcome.node.type === "analyse") {
+    if (outcome.status === "completed") {
+      return `Completed analysis: ${outcome.node.name}.${outcome.message ? ` ${outcome.message}` : ""}`;
+    }
+    return `This analysis (${outcome.node.name}) could not finish: ${outcome.message ?? "the analysis reported a failure"}.`;
+  }
   if (outcome.status === "completed") {
     return `Completed automated step: ${outcome.node.name}.${outcome.message ? ` ${outcome.message}` : ""}`;
   }

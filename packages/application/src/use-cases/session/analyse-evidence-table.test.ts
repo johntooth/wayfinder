@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { evidenceTableSheets } from "./analyse-evidence-table";
+import type { AnalyseResult, AnalyseVerdictView } from "./analyse-result";
+
+const verdict = (overrides: Partial<AnalyseVerdictView> = {}): AnalyseVerdictView => ({
+  ruleId: "has_insurance",
+  description: "Holds insurance.",
+  severity: "high",
+  verdict: "pass",
+  confidence: 0.92,
+  rationale: "The schedule lists a policy.",
+  sourceRef: {
+    documentId: "doc-1",
+    locator: "Section 3",
+    quote: "Public liability cover of $20m",
+    anchorLevel: "span",
+    start: 10,
+    end: 40,
+    check: "holds",
+  },
+  humanCorrected: false,
+  needsReview: false,
+  ...overrides,
+});
+
+const resultWith = (verdicts: AnalyseVerdictView[], excluded: AnalyseResult["excluded"] = []): AnalyseResult => ({
+  run: { id: "run-1", status: "complete", flowVersionId: "v1", stages: [], modelStamp: null, doneCount: 1, failedCount: 0, unreadableCount: 0 },
+  rules: [{ id: "has_insurance", description: "Holds insurance.", severity: "high" }],
+  reviewThreshold: 0.7,
+  documents: [{ recordId: "rec-1", documentId: "doc-1", filename: "contract.pdf", extracted: [], verdicts }],
+  excluded,
+});
+
+describe("evidenceTableSheets", () => {
+  it("writes one row per rule per document with its evidence and check label", () => {
+    const [evidence] = evidenceTableSheets(resultWith([verdict()]));
+
+    expect(evidence!.rows).toEqual([
+      {
+        document: "contract.pdf",
+        rule: "Holds insurance.",
+        severity: "high",
+        verdict: "pass",
+        confidence: "92",
+        evidence: "Public liability cover of $20m",
+        location: "Section 3",
+        check: "holds",
+        review: "no",
+        corrected: "no",
+        original: "",
+        rationale: "The schedule lists a policy.",
+      },
+    ]);
+  });
+
+  it("labels a verdict with no passage as unchecked", () => {
+    const [evidence] = evidenceTableSheets(resultWith([verdict({ sourceRef: undefined, verdict: "na" })]));
+
+    expect(evidence!.rows[0]).toMatchObject({ evidence: "", location: "", check: "unchecked", verdict: "na" });
+  });
+
+  it("shows the AI's original verdict beside a corrected one", () => {
+    const [evidence] = evidenceTableSheets(
+      resultWith([verdict({ verdict: "fail", humanCorrected: true, previous: { value: "pass" } })]),
+    );
+
+    expect(evidence!.rows[0]).toMatchObject({ verdict: "fail", corrected: "yes", original: "pass" });
+  });
+
+  it("flags a verdict that needs review", () => {
+    const [evidence] = evidenceTableSheets(resultWith([verdict({ needsReview: true })]));
+
+    expect(evidence!.rows[0]).toMatchObject({ review: "yes" });
+  });
+
+  it("writes an empty verdict as blank rather than a made-up one", () => {
+    const [evidence] = evidenceTableSheets(resultWith([verdict({ verdict: null })]));
+
+    expect(evidence!.rows[0]).toMatchObject({ verdict: "" });
+  });
+
+  it("lists documents that were not analysed on their own sheet", () => {
+    const sheets = evidenceTableSheets(
+      resultWith([verdict()], [{ documentId: "doc-2", filename: "scan.pdf", status: "unreadable", error: "No text found." }]),
+    );
+
+    expect(sheets[1]).toMatchObject({
+      name: "Not analysed",
+      rows: [{ document: "scan.pdf", reason: "No text found." }],
+    });
+  });
+
+  it("omits the not-analysed sheet when every document was analysed", () => {
+    expect(evidenceTableSheets(resultWith([verdict()]))).toHaveLength(1);
+  });
+});

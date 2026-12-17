@@ -101,9 +101,17 @@ const build = (options: { run?: ExtractionRun | null; records?: ExtractionRecord
     listBySession: vi.fn(async () => ok([stepOutput()])),
     updateFields: vi.fn(async () => ok(stepOutput())),
   };
+  const evidenceTable = { write: vi.fn(async () => ok(undefined)) };
   return {
     get: new GetAnalyseResult(runs as never, flowVersions as never),
-    override: new OverrideVerdict(runs as never, flowVersions as never, editRecordField as never, sessionStepOutputs as never),
+    override: new OverrideVerdict(
+      runs as never,
+      flowVersions as never,
+      editRecordField as never,
+      sessionStepOutputs as never,
+      evidenceTable as never,
+    ),
+    evidenceTable,
     runs,
     editRecordField,
     sessionStepOutputs,
@@ -207,6 +215,22 @@ describe("OverrideVerdict", () => {
       "out-1",
       expect.arrayContaining([expect.objectContaining({ key: "has_abn", value: "pass 1, fail 0, partial 0, na 0" })]),
     );
+  });
+
+  it("rewrites the evidence table so the download shows the correction", async () => {
+    const deps = build();
+    await deps.override.execute(input);
+
+    expect(deps.evidenceTable.write).toHaveBeenCalledWith(expect.objectContaining({ id: "run-1" }));
+  });
+
+  it("still records the correction when the evidence table cannot be rewritten", async () => {
+    const deps = build();
+    deps.evidenceTable.write.mockResolvedValueOnce(err(domainError("INFRASTRUCTURE_ERROR", "bucket down")));
+
+    const result = await deps.override.execute(input);
+
+    expect(result.error).toBeUndefined();
   });
 
   it("refuses a word that is not a verdict", async () => {

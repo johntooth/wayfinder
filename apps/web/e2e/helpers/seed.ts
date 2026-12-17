@@ -42,6 +42,7 @@ export const SEED_FIXTURE_KEYS = [
   'extractionFlowId',
   'extractionRunId',
   'automationFlowId',
+  'analyseSessionId',
 ] as const;
 
 export type SeedFixtures = Record<(typeof SEED_FIXTURE_KEYS)[number], string>;

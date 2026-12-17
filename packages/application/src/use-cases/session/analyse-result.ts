@@ -22,6 +22,7 @@ import {
   type Verdict,
 } from "@wayfinder/domain";
 import type { EditRecordField } from "../extraction/edit-record-field";
+import type { WriteEvidenceTable } from "./write-evidence-table";
 import { buildAnalyseStepOutput } from "./analyse-step-output";
 
 export interface AnalyseVerdictView {
@@ -102,11 +103,15 @@ export class GetAnalyseResult {
   async execute(step: AnalyseStepRef): Promise<Result<AnalyseResult>> {
     const run = await findRun(this.runs, step);
     if (run.error) return run;
-    const config = await configOf(this.flowVersions, run.data);
+    return this.forRun(run.data);
+  }
+
+  async forRun(run: ExtractionRun): Promise<Result<AnalyseResult>> {
+    const config = await configOf(this.flowVersions, run);
     if (config.error) return config;
-    const records = await this.runs.listRecords(run.data.id);
+    const records = await this.runs.listRecords(run.id);
     if (records.error) return records;
-    const documents = await this.runs.listDocuments(run.data.id);
+    const documents = await this.runs.listDocuments(run.id);
     if (documents.error) return documents;
 
     const rules = analyseRulesOf(config.data);
@@ -135,14 +140,14 @@ export class GetAnalyseResult {
 
     return ok({
       run: {
-        id: run.data.id,
-        status: run.data.status,
-        flowVersionId: run.data.flowVersionId,
-        stages: run.data.stages,
-        modelStamp: run.data.modelStamp,
-        doneCount: run.data.doneCount,
-        failedCount: run.data.failedCount,
-        unreadableCount: run.data.unreadableCount,
+        id: run.id,
+        status: run.status,
+        flowVersionId: run.flowVersionId,
+        stages: run.stages,
+        modelStamp: run.modelStamp,
+        doneCount: run.doneCount,
+        failedCount: run.failedCount,
+        unreadableCount: run.unreadableCount,
       },
       rules,
       reviewThreshold: threshold,
@@ -192,6 +197,7 @@ export class OverrideVerdict {
     private readonly flowVersions: Pick<IFlowVersionRepository, "getById">,
     private readonly editRecordField: Pick<EditRecordField, "execute">,
     private readonly sessionStepOutputs: Pick<ISessionStepOutputRepository, "listBySession" | "updateFields">,
+    private readonly evidenceTable?: Pick<WriteEvidenceTable, "write">,
   ) {}
 
   async execute(input: OverrideVerdictInput): Promise<Result<void>> {
@@ -226,7 +232,12 @@ export class OverrideVerdict {
     });
     if (edited.error) return edited;
 
-    return this.refreshStepOutput(input, run.data, config.data);
+    const refreshed = await this.refreshStepOutput(input, run.data, config.data);
+    if (refreshed.error) return refreshed;
+    // The correction is already recorded; a table that cannot be rewritten now is
+    // rewritten by the next correction or fetched stale, never a failed correction.
+    await this.evidenceTable?.write(run.data);
+    return ok(undefined);
   }
 
   private async refreshStepOutput(

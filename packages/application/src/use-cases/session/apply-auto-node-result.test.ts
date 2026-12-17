@@ -558,4 +558,39 @@ describe("ApplyAutoNodeResult outcome message", () => {
 
     expect(outcome.create).not.toHaveBeenCalled();
   });
+
+  it("records an analyse step's result in the chat so its result card has a message to sit under", async () => {
+    const outcome = makeOutcomeMessages();
+
+    await apply(
+      outcome,
+      { status: "completed", message: "3 documents analysed." },
+      nodesReturning({ ...autoNode, type: "analyse", name: "Review contracts", config: {} } as FlowNode),
+    );
+
+    expect(outcome.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: "Completed analysis: Review contracts. 3 documents analysed.",
+        stepNodeId: "node-1",
+        aiPayload: expect.objectContaining({ contextGathered: [], stepOutcome: "completed" }),
+      }),
+    );
+  });
+
+  it("says an analysis could not finish in its own words", async () => {
+    const outcome = makeOutcomeMessages();
+
+    await apply(
+      outcome,
+      { status: "failed", message: "2 documents could not be analysed" },
+      nodesReturning({ ...autoNode, type: "analyse", name: "Review contracts", config: {} } as FlowNode),
+    );
+
+    expect(outcome.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: "This analysis (Review contracts) could not finish: 2 documents could not be analysed.",
+        aiPayload: expect.objectContaining({ stepOutcome: "failed" }),
+      }),
+    );
+  });
 });

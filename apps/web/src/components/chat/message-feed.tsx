@@ -12,6 +12,7 @@ import { DocumentCard } from "./document-card";
 import { AiTaskOutputCard } from "./ai-task-output-card";
 import { EmailSentCard } from "./email-sent-card";
 import { StepResultCard } from "./step-result-card";
+import { AnalyseResultCard } from "./analyse-result-card";
 import { isResultStepType, stepOutcomeOf } from "@/lib/step-result";
 import { AiTaskReviewPrompt } from "./ai-task-review-prompt";
 import { AutomationStepPending } from "./automation-step-pending";
@@ -526,6 +527,14 @@ export function MessageFeed({
               )}
               {node && isResultStepType(node.type) && msg.role === "system" && stepOutcomeOf(msg.content, msg.aiPayload?.stepOutcome) && (
                 <StepResultCard messageId={msg.id} stepName={node.name} nodeType={node.type as "auto" | "mcp"} />
+              )}
+              {node && sessionId && node.type === "analyse" && msg.role === "system" && stepOutcomeOf(msg.content, msg.aiPayload?.stepOutcome) === "completed" && (
+                <AnalyseResultCard
+                  sessionId={sessionId}
+                  nodeId={node.id}
+                  stepName={node.name}
+                  canCorrect={Boolean(canEditDocuments)}
+                />
               )}
               {isAdvancingMsg && node && node.type !== "ai_task" && !isNeverDone && isStructuredNode && (
                 <RecordCard

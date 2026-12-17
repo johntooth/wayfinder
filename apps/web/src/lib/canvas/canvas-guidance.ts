@@ -323,6 +323,7 @@ const FLOW_NODE_TYPE_BY_CANVAS_TYPE: Record<string, FlowNodeType> = {
   mcpNode: "mcp",
   aiTaskNode: "ai_task",
   emailNode: "email",
+  analyseNode: "analyse",
 };
 
 /**

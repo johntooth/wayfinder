@@ -14,7 +14,8 @@ const node = (config: Record<string, unknown>): FlowSnapshotNode => ({
 
 describe("analyseSessionRunSupport", () => {
   const adjudicate = { handle: vi.fn(async () => ok({ done: 2, failed: 0, skipped: 0 })) };
-  const support = analyseSessionRunSupport(adjudicate as never);
+  const evidenceTable = { handle: vi.fn(async () => ok({ done: 1, failed: 0, skipped: 0 })) };
+  const support = analyseSessionRunSupport(adjudicate as never, evidenceTable as never);
 
   it("reads a step's extraction schema from its fields", () => {
     const schema = support.resolveSchema(
@@ -36,5 +37,10 @@ describe("analyseSessionRunSupport", () => {
     expect(stage.estimateCalls(7)).toBe(7);
     expect(await stage.run({ id: "run-1" } as ExtractionRun)).toEqual(ok({ done: 2, failed: 0, skipped: 0 }));
     expect(adjudicate.handle).toHaveBeenCalledWith({ id: "run-1" });
+  });
+
+  it("writes the evidence table as the summary stage's work", async () => {
+    expect(await support.summary!({ id: "run-1" } as ExtractionRun)).toEqual(ok({ done: 1, failed: 0, skipped: 0 }));
+    expect(evidenceTable.handle).toHaveBeenCalledWith({ id: "run-1" });
   });
 });
