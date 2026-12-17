@@ -63,6 +63,22 @@ export function ApprovalSeparationSettings({
         Checked when an approver is chosen and again when they decide. A small pool of approvers can
         leave a flow with nobody allowed to approve. Test runs skip these rules.
       </p>
+      <label className="flex flex-col gap-1 text-[13px] text-[#1c1b19]">
+        Require a sign-in within the last (minutes)
+        <input
+          type="number"
+          min={1}
+          step={1}
+          inputMode="numeric"
+          className="w-28 rounded-[8px] border border-[#e7e3db] px-2 py-1 text-[13px]"
+          value={values.requireRecentSignInMinutes}
+          onChange={(event) => set("requireRecentSignInMinutes", event.target.value)}
+        />
+      </label>
+      <p className="text-[12px] text-[#666055]">
+        Leave blank to ask for nothing. An approver whose sign-in is older is sent to sign in again,
+        then returned here. A certificate signature counts as signing in. Test runs skip this.
+      </p>
     </fieldset>
   );
 }

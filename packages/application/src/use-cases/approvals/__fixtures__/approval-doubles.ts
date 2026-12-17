@@ -387,6 +387,10 @@ export class InMemorySessions implements ISessionRepository {
   }
 }
 
+// A version store with no versions: every session runs on the live rows, as one
+// started before versioning does.
+export const unversioned = { getById: async () => ok(null) };
+
 export class InMemoryFlowEdges implements IFlowEdgeRepository {
   rows: FlowEdge[] = [];
   async create(): Promise<Result<FlowEdge>> {

@@ -216,6 +216,7 @@ export const approvalRouter = router({
       const result = await ctx.container.useCases.getDecisionChecks.execute({
         approvalId: input.approvalId,
         viewerUserId: ctx.userId,
+        authSessionId: ctx.authSessionId,
         isAdmin: ctx.isAdmin,
       });
       if (result.error) throw toTrpcError(result.error);
@@ -271,6 +272,7 @@ export const approvalRouter = router({
         routeBack: input.routeBack,
         isAdmin: ctx.isAdmin,
         impersonatorId: ctx.impersonatorId,
+        authSessionId: ctx.authSessionId,
       });
       if (result.error) throw toTrpcError(result.error);
       publishSessionUpdated(ctx, result.data.approval.sessionId);
