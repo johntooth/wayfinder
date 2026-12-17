@@ -112,6 +112,7 @@ it — and carry the approved summary into the phase doc when step 1 generates i
    - If it does qualify: extend the existing spec for that capability rather than adding a file, and obey the policy's non-negotiable rules — no `test.skip()` on a self-probed condition, no `isVisible()` for control flow, no environment-variable gates.
    - **Do not run the e2e suite.** CI runs it — `.github/workflows/e2e.yml` fires on every pull request and push to `main` and `release/**`, sharded, against a full stack. A local run needs Postgres, Redis, MinIO and a built app, and only duplicates that. Run `/e2e` or `/e2e-cc-web` only if the user explicitly asks for a local run.
 5. On completion:
+   - **Temporary fork override:** do not bump versions; docs go to `implemented/<release line>/unversioned/`. See the override at the top of **Versioning** in `CLAUDE.md`. Remove this line when that override is remediated.
    - Move phase doc to `implemented/<release line>/v[version]/`. The release line comes from
      the **Release Branching** section of `CLAUDE.md`, not from the version number: the
      `Next release line` value when the base branch is `main`, the current release branch's own

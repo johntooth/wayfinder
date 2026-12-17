@@ -74,9 +74,12 @@ cannot show its text.
 
 ### 5. Retention follows the decision
 
-The retention guard (`apply-retention-policies.ts`) gains one rule: a session listed in a
-decided lineage is not swept before the session that holds the decision. It sits beside the
-existing per-session legal holds (`app_legal_holds`) and needs no new hold rows.
+The retention sweep (`apply-retention-policies.ts`) already excludes the sessions under a legal
+hold from every session-scoped target. It also excludes every session named in a decided
+lineage that spans at least one handoff, the deciding session included: messages,
+observations, audit rows and session runs (ADR-072 §7) are kept as long as the decision, so
+the final approver in a chain of flows can trace the request within the system. A decision
+in a session with no handoffs keeps today's retention. No new hold rows are needed.
 
 ### 6. The lineage view respects access
 
@@ -86,7 +89,8 @@ Users with audit permission see everything, as with the audit log today.
 
 ## Consequences
 
-- Contributing sessions can be kept longer than their own retention policy would allow.
+- Sessions in a decided lineage that spans a handoff are kept indefinitely, overriding their
+  own retention policy.
 - Carried documents duplicate storage.
 - Columns: `app_session_uploads.sha256`, `app_session_uploads.handed_off_from_upload_id`;
   everything else is jsonb on existing columns.

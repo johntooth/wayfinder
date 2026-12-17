@@ -79,6 +79,13 @@ The run records the model identifier and a digest of each stage's prompt alongsi
 `estimate-run-fit` sizes every stage with the same code that builds its requests, so the
 estimate cannot drift from the run's spend.
 
+### 7. A session run lives as long as its session
+
+The `app_extraction_runs` retention target skips rows whose `session_id` is set, so evidence
+behind a session's analyse step is never swept while the session exists. If the session is
+deleted, `session_id` is set null and the run falls back to the run policy. Sessions in a
+decided lineage are protected further by ADR-077 §5.
+
 ## Alternatives considered
 
 - **A separate evaluation aggregate.** Rejected per ADR-060.
@@ -89,6 +96,8 @@ estimate cannot drift from the run's spend.
 ## Consequences
 
 - The batch worker that standalone extraction flows use gains a session-run branch.
-- An analyse node in an endpoint flow can analyse every contribution's documents (ADR-076).
+- An analyse node in an endpoint flow can analyse every contribution's documents (ADR-076),
+  delivered in thread H6.
+- Session runs are kept longer than standalone runs.
 - Schema: two nullable columns and a `stages`/stamp column on `app_extraction_runs`, one new
   `app_extraction_stage_receipts` table.

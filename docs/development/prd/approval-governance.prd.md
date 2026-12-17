@@ -3,7 +3,7 @@
 - **Status**: Draft
 - **Date**: 2026-12-17
 - **Author**: Claude Code, drafted for the repo owner's review
-- **Target version**: 0.56.0 (bump: MINOR)
+- **Version**: not bumped on the fork; set when sent upstream (MINOR per thread). Threads: `to-be-implemented/_delivery-plan-analyse-then-handoffs.md`
 
 ## 1. Problem
 
@@ -79,4 +79,6 @@ None. Config lives in `app_flow_nodes.config` jsonb.
 ## 12. Risks / open questions
 
 - Small approver pools can block a flow when rules are on; assignment-time checks surface this early.
-- The step-up check was not confirmed during planning; it can be dropped without affecting the rest.
+- Delivery is split: `notRequester`, `notParticipant`, `distinctFromNodes` and same-session re-checks
+  ship after Analyse (A7); recent sign-in follows (A8, confirmed 2026-12-17); `distinctInCase` and
+  re-checks through lineage ship after Handoffs (H8), because they need cases.
