@@ -33,6 +33,7 @@ export * from "./flow-import-rewrite";
 export * from "./extraction-schema";
 export * from "./extraction-draft-document";
 export * from "./field-provenance";
+export * from "./evidence-anchor";
 export * from "./verbatim-handling";
 export * from "./extraction-record";
 export * from "./confidence-threshold";

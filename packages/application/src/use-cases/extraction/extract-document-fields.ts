@@ -4,6 +4,7 @@ import {
   err,
   mergeFieldResults,
   ok,
+  anchorSourceRef,
   verifyVerbatim,
   type ExtractionField,
   type ExtractionFieldResult,
@@ -119,7 +120,8 @@ const resolveSourceRef = (
 // the quote against *that* document's text. A claim that fails is refused
 // silently — the value is left unstamped, which already reads as `processed` —
 // while the reference itself is kept, because the locator may well be right even
-// where the quote was mis-transcribed.
+// where the quote was mis-transcribed — and it is stored labelled `check: "fails"`
+// so a reader can tell (ADR-073 §3).
 //
 // Only `verbatim` is stamped. `processed` is what absence already means, so
 // writing it would add a member to every composed row to say what its omission
@@ -129,6 +131,7 @@ const annotateProvenance = (
   result: ExtractionFieldResult,
   field: ExtractionField,
   textByDocumentId: Map<string, string>,
+  wholeTextByDocumentId: Map<string, string>,
   sourceRef: FieldSourceRef | undefined,
 ): ExtractionFieldResult => {
   // Blank is the floor's own definition of blank, so a whitespace-only value the
@@ -145,7 +148,12 @@ const annotateProvenance = (
       field: field.field,
     });
   if (verified) annotated.provenance = "verbatim";
-  if (sourceRef) annotated.sourceRef = sourceRef;
+  // Anchored against the whole document, not the part the model read: offsets
+  // into a part would point nowhere in the document, and a quote that is unique
+  // within one part may repeat elsewhere (ADR-073 §2).
+  if (sourceRef) {
+    annotated.sourceRef = anchorSourceRef(sourceRef, wholeTextByDocumentId.get(sourceRef.documentId) ?? "");
+  }
   return annotated;
 };
 
@@ -311,14 +319,14 @@ export const extractDocumentFields = async (
   const roomChars = roomTokens * DOCUMENT_GENERATION_CHARS_PER_TOKEN;
   const wholeSection = buildDocumentsSection(input.documentTexts, documentLabels(input.documentTexts));
   if (wholeSection.length <= roomChars) {
-    return extractPart(languageModel, input, system, input.documentTexts, null);
+    return extractPart(languageModel, input, system, input.documentTexts, null, input.documentTexts);
   }
 
   const parts = planParts(input.documentTexts, roomChars);
   let merged: ExtractionFieldResult[] = [];
   for (const [offset, documentTexts] of parts.entries()) {
     const part = { index: offset + 1, total: parts.length };
-    const extracted = await extractPart(languageModel, input, system, documentTexts, part);
+    const extracted = await extractPart(languageModel, input, system, documentTexts, part, input.documentTexts);
     if (extracted.error) return extracted;
     merged = mergeFieldResults(merged, labelWithPart(extracted.data, part));
   }
@@ -334,6 +342,7 @@ const extractPart = async (
   system: string,
   documentTexts: RecordDocumentText[],
   part: DocumentPart | null,
+  wholeDocumentTexts: RecordDocumentText[],
 ): Promise<Result<ExtractionFieldResult[]>> => {
   const keys = input.fields.map((field) => field.field.key);
   const labelByDocumentId = documentLabels(documentTexts);
@@ -365,6 +374,9 @@ const extractPart = async (
     documentTexts.map((document) => [document.documentId, document.text]),
   );
   const documentIdByLabel = invert(labelByDocumentId);
+  const wholeTextByDocumentId = new Map(
+    wholeDocumentTexts.map((document) => [document.documentId, document.text]),
+  );
 
   const results = input.fields.map((field): ExtractionFieldResult => {
     const scored = object[field.field.key];
@@ -386,6 +398,7 @@ const extractPart = async (
       floored,
       field,
       textByDocumentId,
+      wholeTextByDocumentId,
       resolveSourceRef(scored.sourceRef, documentIdByLabel),
     );
   });
