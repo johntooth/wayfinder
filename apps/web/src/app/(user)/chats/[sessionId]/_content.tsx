@@ -220,6 +220,9 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
         }
       : null,
     consultingSources: stepActivity && stepActivity.nodeId === currentNodeId ? stepActivity.sources : null,
+    analysisRunning: Object.values(sessionData?.session.pendingExecutions ?? {}).some(
+      (entry) => entry.nodeId === currentNodeId && entry.extractionRunId !== undefined,
+    ),
   });
   const currentNodeConfig = currentNode?.config as Record<string, unknown> | undefined;
   const isDocumentTemplateStep =

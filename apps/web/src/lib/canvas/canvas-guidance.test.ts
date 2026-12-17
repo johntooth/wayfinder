@@ -474,4 +474,15 @@ describe("findReferenceIssues", () => {
       ),
     ).toEqual([]);
   });
+
+  it("checks an analyse step's document steps like any other reference", () => {
+    const analyse = step("b", 0, 0, {
+      type: "analyseNode",
+      data: { name: "Review contracts", config: { documentSteps: ["gone"] } },
+    });
+
+    expect(findReferenceIssues([analyse], [], [])).toEqual([
+      expect.objectContaining({ code: "input_missing", nodeId: "b", nodeName: "Review contracts" }),
+    ]);
+  });
 });

@@ -18,9 +18,13 @@ export const automationStepState = (input: {
   pendingReview: PendingReview | null;
   // The MCP servers the task is consulting right now, when it says so.
   consultingSources?: readonly string[] | null;
+  // The session is parked on an analysis run (ADR-072); a step that failed is
+  // not, so the composer is not held for something that will never finish.
+  analysisRunning?: boolean;
 }): AutomationStepState => {
   if (input.sessionStatus !== "active") return null;
   if (input.nodeType === "email") return { message: "Sending email…" };
+  if (input.nodeType === "analyse") return input.analysisRunning ? { message: "Analysing documents…" } : null;
   if (input.nodeType !== "ai_task") return null;
   const review = input.pendingReview;
   if (!review && input.consultingSources) {
