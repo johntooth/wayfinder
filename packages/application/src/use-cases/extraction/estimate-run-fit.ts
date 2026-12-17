@@ -5,6 +5,7 @@ import type {
   ExtractionSchema,
   FlowContextDoc,
   RunFitEstimate,
+  RunStageName,
 } from "@wayfinder/domain";
 import { DOCUMENT_GENERATION_CHARS_PER_TOKEN } from "@wayfinder/shared";
 import {
@@ -18,6 +19,12 @@ export interface EstimateRunFitInput {
   documents: ExtractionDraftDocument[];
   budget: ExtractionPromptBudget;
   summaryRecordCap: number;
+  // A session run's declared stages. With it the estimate also says how many
+  // model calls each stage makes, so a stage cannot be left out of the figure.
+  stages?: readonly RunStageName[];
+  // How many calls each stage other than extract and summary makes, from the
+  // code that builds that stage's requests.
+  otherStageCalls?: Partial<Record<RunStageName, (documentCount: number) => number>>;
 }
 
 const contextChars = (contextDocs: FlowContextDoc[]): number =>
@@ -50,6 +57,21 @@ const summaryCoverage = (
   return documentCount > cap ? { read: cap, total: documentCount } : null;
 };
 
+const callsByStage = (
+  input: EstimateRunFitInput,
+  documentsToSplit: DocumentSplitEstimate[],
+): Partial<Record<RunStageName, number>> | undefined => {
+  if (!input.stages) return undefined;
+  const extraParts = documentsToSplit.reduce((total, split) => total + split.parts - 1, 0);
+  const calls: Partial<Record<RunStageName, number>> = {};
+  for (const stage of input.stages) {
+    if (stage === "extract") calls.extract = input.documents.length + extraParts;
+    else if (stage === "summary") calls.summary = 1;
+    else calls[stage] = input.otherStageCalls?.[stage]?.(input.documents.length) ?? 0;
+  }
+  return calls;
+};
+
 // Sizes a run from the staged documents' recorded text lengths before anything
 // is sent to a model (issue #335), using the same sizing the extraction call
 // itself applies.
@@ -63,11 +85,16 @@ export const estimateRunFit = (input: EstimateRunFitInput): RunFitEstimate => {
   });
   const blocking = roomTokens < MIN_DOCUMENT_TOKENS_PER_PART;
 
+  const documentsToSplit = blocking
+    ? []
+    : splitEstimates(input.documents, roomTokens * DOCUMENT_GENERATION_CHARS_PER_TOKEN);
+
   return {
     blocking,
-    documentsToSplit: blocking ? [] : splitEstimates(input.documents, roomTokens * DOCUMENT_GENERATION_CHARS_PER_TOKEN),
+    documentsToSplit,
     unknownSizeCount: input.documents.filter((document) => document.textLength === null).length,
     contextTruncated: contextChars(input.schema.output.contextDocs) > input.budget.contextBudgetChars,
     summaryCoverage: summaryCoverage(input.schema, input.documents.length, input.summaryRecordCap),
+    ...(input.stages ? { callsByStage: callsByStage(input, documentsToSplit) } : {}),
   };
 };

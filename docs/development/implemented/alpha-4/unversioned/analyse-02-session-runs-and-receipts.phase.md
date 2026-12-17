@@ -1,6 +1,6 @@
 # Phase — A2 Session-Linked Extraction Runs, Stages and Receipts
 
-- **Status**: Awaiting review
+- **Status**: Implemented
 - **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — schema change)
 - **PRD**: `docs/development/prd/analyse-node.prd.md`
 - **ADRs**: ADR-072 (analyse node waits on an extraction run) §1, §3–§7
@@ -86,3 +86,24 @@ No destructive or blocking statements, so no `-- data-impact:` declaration is re
 
 - The batch worker is shared with standalone extraction flows.
 - Session runs are kept as long as their session; storage grows with analysed sessions.
+
+## 11. Change summary (approved)
+
+Approved as part of the delivery plan's approved change summary (§8 of `_delivery-plan-analyse-then-handoffs.md`).
+
+An extraction run can now be owned by a guided session's analyse node, declare its stages, remember
+what it has already done, and stay while its session does.
+
+- **Business rules changing**
+  - A run created for a session carries the session, node, declared stages (`extract` always, then
+    `adjudicate`, `findings`, `summary` where the node asks) and the model stamp it ran under.
+  - A stage unit (document, stage) whose document hash, stage config digest and model match an earlier
+    receipt is skipped and counted, not redone.
+  - The estimate covers every declared stage, not only extract.
+  - `app_extraction_runs` retention never sweeps a row whose `session_id` is set.
+  - A stage that fails lets later stages run and marks them `ranAfterFailed`.
+- **UI** — none.
+- **Database & migration** — `0065_session_runs_and_stage_receipts`: four nullable columns and an index on
+  `app_extraction_runs`; new `app_extraction_stage_receipts`. Additive, so no `-- data-impact:` line.
+- **Out of scope** — the analyse node itself, adjudicate/findings handlers, and the editor.
+- **Version** — upstream bump: MINOR (schema change). Not bumped on the fork.

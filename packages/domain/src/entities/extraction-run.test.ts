@@ -5,6 +5,7 @@ import {
   hasReachedPreviewBoundary,
   isAnalysisRun,
   isRunActive,
+  isSessionRun,
   isTerminalRun,
   processedCount,
   runCompleteness,
@@ -189,5 +190,17 @@ describe("an analysis run", () => {
 
   it("can be cancelled, which is how turning the toggle off stops it", () => {
     expect(isTerminalRun(analysisRun({ status: "cancelled" }))).toBe(true);
+  });
+});
+
+describe("isSessionRun", () => {
+  it("is true only for a run linked to both a session and a node", () => {
+    expect(isSessionRun(buildRun({ sessionId: "session-1", nodeId: "node-1" }))).toBe(true);
+    expect(isSessionRun(buildRun({ sessionId: "session-1", nodeId: null }))).toBe(false);
+    expect(isSessionRun(buildRun())).toBe(false);
+  });
+
+  it("is false once the session is deleted and the link set null", () => {
+    expect(isSessionRun(buildRun({ sessionId: null, nodeId: "node-1" }))).toBe(false);
   });
 });

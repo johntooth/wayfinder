@@ -1,6 +1,8 @@
 import {
   err,
   mergeFieldResults,
+  ok,
+  receiptMatches,
   statusAfterFailure,
   type DocumentOutcome,
   type ExtractionDocument,
@@ -12,9 +14,12 @@ import {
   type IExtractionRunRepository,
   type ILanguageModel,
   type IObjectStorage,
+  type IStageReceiptRepository,
   type MergeOptions,
   type Result,
+  type StageReceiptKey,
 } from "@wayfinder/domain";
+import { digestOf, sha256Hex } from "../../services/digest";
 import { extractDocumentFields } from "./extract-document-fields";
 
 // A weakly-readable document has no text layer (e.g. a scanned PDF); it is
@@ -45,9 +50,33 @@ const promptName = (treePath: string): string => {
   return `"${singleLine.slice(0, PROMPT_NAME_MAX_CHARS)}"`;
 };
 
+// What a session run adds to a document's work: the digest of the stage's config
+// and the model, which together with the document's content hash decide whether
+// a receipt lets the unit be skipped (ADR-072 §4).
+export interface SessionRunContext {
+  stageConfigDigest: string;
+  model: string;
+}
+
 export interface ProcessExtractionTaskInput {
   document: ExtractionDocument;
   schema: ExtractionSchema;
+  sessionRun?: SessionRunContext;
+}
+
+export interface ProcessedDocument {
+  run: ExtractionRun;
+  // The unit was not run because a receipt matched; its earlier output was
+  // carried over instead.
+  skipped: boolean;
+}
+
+// What extracting one document's bytes ended in. `completed` is true only when
+// fields were extracted and attached, which is the only outcome worth a receipt.
+interface Extracted {
+  run: ExtractionRun;
+  completed: boolean;
+  outputDigest: string | null;
 }
 
 // A coarse, server-side per-call cost used only to advance the run's cost
@@ -76,29 +105,127 @@ export class ProcessExtractionTask {
     private readonly extractor: IDocumentExtractor,
     private readonly languageModel: ILanguageModel,
     private readonly options: ProcessExtractionTaskOptions = {},
+    // Present only where session runs are wired; a standalone run never reads it.
+    private readonly receipts?: IStageReceiptRepository,
   ) {}
 
   async execute(input: ProcessExtractionTaskInput): Promise<Result<ExtractionRun>> {
+    const processed = await this.processDocument(input);
+    if (processed.error) return processed;
+    return ok(processed.data.run);
+  }
+
+  // A session run first asks whether this exact document has already been
+  // extracted under this config and model, and if so reuses that output. The
+  // engine tallies skipped units from the flag; everything else it reads from
+  // the database counts at drain.
+  async processDocument(input: ProcessExtractionTaskInput): Promise<Result<ProcessedDocument>> {
     const { document } = input;
 
     const bytes = await this.storage.get(document.storageKey);
     if (bytes.error) {
-      return this.settleFailure(document, "Could not read the stored document.");
+      const settled = await this.settleFailure(document, "Could not read the stored document.");
+      if (settled.error) return settled;
+      return ok({ run: settled.data, skipped: false });
     }
 
+    const receiptKey = await this.receiptKeyFor(input, bytes.data);
+    if (receiptKey) {
+      const reused = await this.reuseEarlierOutput(input, receiptKey);
+      if (reused.error) return reused;
+      if (reused.data) return ok({ run: reused.data, skipped: true });
+    }
+
+    const extracted = await this.extractFromBytes(input, bytes.data);
+    if (extracted.error) return extracted;
+    if (receiptKey && extracted.data.completed) {
+      await this.receipts?.record({
+        ...receiptKey,
+        runId: document.runId,
+        documentId: document.id,
+        outputDigest: extracted.data.outputDigest,
+      });
+    }
+    return ok({ run: extracted.data.run, skipped: false });
+  }
+
+  private async receiptKeyFor(
+    input: ProcessExtractionTaskInput,
+    bytes: Buffer,
+  ): Promise<StageReceiptKey | null> {
+    if (!input.sessionRun || !this.receipts) return null;
+    return {
+      sourceSha256: await sha256Hex(bytes),
+      stage: "extract",
+      stageConfigDigest: input.sessionRun.stageConfigDigest,
+      model: input.sessionRun.model,
+    };
+  }
+
+  // Only a document that is the whole of its record can be reused: a record
+  // built from several files holds fields merged across them, and copying that
+  // onto one file's record would attribute its siblings' answers to it.
+  private async reuseEarlierOutput(
+    input: ProcessExtractionTaskInput,
+    key: StageReceiptKey,
+  ): Promise<Result<ExtractionRun | null>> {
+    const { document } = input;
+    if (!document.recordId || !this.receipts) return ok(null);
+
+    const found = await this.receipts.findMatching(key);
+    if (found.error) return found;
+    if (!found.data || !receiptMatches(found.data, key)) return ok(null);
+
+    const earlier = await this.earlierFields(found.data.documentId);
+    if (!earlier) return ok(null);
+
+    const current = await this.recordContext(document);
+    if (current.multiFile) return ok(null);
+
+    const merged = await this.mergeIntoRecord(document.recordId, earlier, {});
+    if (merged.error) return merged;
+
+    const settled = await this.runs.settleDocument(document.id, { status: "complete", error: null }, 0);
+    if (settled.error) return settled;
+    await this.receipts.record({
+      ...key,
+      runId: document.runId,
+      documentId: document.id,
+      outputDigest: await digestOf(earlier),
+    });
+    return ok(settled.data);
+  }
+
+  private async earlierFields(documentId: string): Promise<ExtractionFieldResult[] | null> {
+    const earlierDocument = await this.runs.getDocument(documentId);
+    if (earlierDocument.error || !earlierDocument.data?.recordId) return null;
+    const record = await this.runs.getRecord(earlierDocument.data.recordId);
+    if (record.error || !record.data) return null;
+    if (record.data.sourceDocumentIds.length !== 1 || record.data.fields.length === 0) return null;
+    return record.data.fields;
+  }
+
+  private async extractFromBytes(
+    input: ProcessExtractionTaskInput,
+    bytes: Buffer,
+  ): Promise<Result<Extracted>> {
+    const { document } = input;
+
     const extracted = await this.extractor.extract({
-      buffer: bytes.data,
+      buffer: bytes,
       mimeType: document.mimeType,
       filename: document.filename,
     });
     const text = extracted.error ? "" : extracted.data;
 
     if (!isReadableText(text)) {
-      return this.runs.settleDocument(
+      const settled = await this.runs.settleDocument(
         document.id,
         { status: "unreadable", error: "No readable text — the document may be a scanned image." },
         0,
       );
+      if (settled.error) return settled;
+      return ok({ run: settled.data, completed: false, outputDigest: null });
     }
 
     return this.extractAndAttach(input, text);
@@ -107,7 +234,7 @@ export class ProcessExtractionTask {
   private async extractAndAttach(
     input: ProcessExtractionTaskInput,
     text: string,
-  ): Promise<Result<ExtractionRun>> {
+  ): Promise<Result<Extracted>> {
     const { document, schema } = input;
 
     const context = await this.recordContext(document);
@@ -126,7 +253,9 @@ export class ProcessExtractionTask {
         await this.runs.settleDocument(document.id, { status: "pending", error: null }, 0);
         return err(fields.error);
       }
-      return this.settleFailure(document, fields.error.message);
+      const failed = await this.settleFailure(document, fields.error.message);
+      if (failed.error) return failed;
+      return ok({ run: failed.data, completed: false, outputDigest: null });
     }
 
     if (document.recordId) {
@@ -138,11 +267,13 @@ export class ProcessExtractionTask {
       if (merge.error) return merge;
     }
 
-    return this.runs.settleDocument(
+    const settled = await this.runs.settleDocument(
       document.id,
       { status: "complete", error: null },
       this.options.costPerCallUsd ?? DEFAULT_COST_PER_CALL_USD,
     );
+    if (settled.error) return settled;
+    return ok({ run: settled.data, completed: true, outputDigest: await digestOf(fields.data) });
   }
 
   // Each file of a many-files record is extracted alone and the answers merged by
