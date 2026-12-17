@@ -13,7 +13,9 @@ const canonical = (value: unknown): unknown => {
   if (typeof value !== "object" || value === null) return value;
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
-      .sort(([first], [second]) => first.localeCompare(second))
+      // Code-unit order: localeCompare depends on the runtime's collation data,
+      // and a digest that shifts with it would stop earlier receipts matching.
+      .sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0))
       .map(([key, entry]) => [key, canonical(entry)]),
   );
 };
