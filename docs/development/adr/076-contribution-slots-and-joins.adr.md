@@ -89,6 +89,6 @@ endpoint's approval decides `changes_requested` with that target:
 ## Consequences
 
 - One mechanism covers fan-in and wait-for-result.
-- A partial unique index on `app_session_handoffs`, added in the joins phase after the table
+- A partial unique index on `app_session_handoffs`, added in thread H4 after the table
   may hold rows (declared `-- data-impact: preserved`).
 - Branch rules gain slot-status conditions.
