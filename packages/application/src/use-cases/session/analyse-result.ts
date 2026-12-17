@@ -12,8 +12,10 @@ import {
   type ExtractionDocument,
   type ExtractionFieldResult,
   type ExtractionRun,
+  type Finding,
   type FieldSourceRef,
   type IExtractionRunRepository,
+  type IFindingRepository,
   type IFlowVersionRepository,
   type ISessionStepOutputRepository,
   type PreviousFieldFinding,
@@ -55,12 +57,24 @@ export interface AnalyseExcludedDocument {
 }
 
 export interface AnalyseResult {
-  run: Pick<ExtractionRun, "id" | "status" | "flowVersionId" | "stages" | "modelStamp" | "doneCount" | "failedCount" | "unreadableCount">;
+  run: Pick<
+    ExtractionRun,
+    | "id"
+    | "status"
+    | "flowVersionId"
+    | "stages"
+    | "modelStamp"
+    | "doneCount"
+    | "failedCount"
+    | "unreadableCount"
+  >;
   rules: AnalyseRule[];
   reviewThreshold: number;
   documents: AnalyseDocumentView[];
   // Coverage: the documents that were not analysed, and why.
   excluded: AnalyseExcludedDocument[];
+  // What holds across documents, computed rather than judged (ADR-074).
+  findings: Finding[];
 }
 
 export interface AnalyseStepRef {
@@ -78,7 +92,8 @@ const configOf = async (
   const version = await flowVersions.getById(run.flowVersionId);
   if (version.error) return version;
   const node = version.data?.snapshot.nodes.find((candidate) => candidate.id === run.nodeId);
-  if (!node) return err(domainError("NOT_FOUND", "The step this run serves is not in its pinned version."));
+  if (!node)
+    return err(domainError("NOT_FOUND", "The step this run serves is not in its pinned version."));
   return ok(node.config as AnalyseNodeConfig);
 };
 
@@ -96,8 +111,12 @@ const findRun = async (
 // they answer, the run that produced them, and which documents were left out.
 export class GetAnalyseResult {
   constructor(
-    private readonly runs: Pick<IExtractionRunRepository, "findSessionRun" | "listRecords" | "listDocuments">,
+    private readonly runs: Pick<
+      IExtractionRunRepository,
+      "findSessionRun" | "listRecords" | "listDocuments"
+    >,
     private readonly flowVersions: Pick<IFlowVersionRepository, "getById">,
+    private readonly findings: Pick<IFindingRepository, "listByRun">,
   ) {}
 
   async execute(step: AnalyseStepRef): Promise<Result<AnalyseResult>> {
@@ -113,6 +132,8 @@ export class GetAnalyseResult {
     if (records.error) return records;
     const documents = await this.runs.listDocuments(run.id);
     if (documents.error) return documents;
+    const findings = await this.findings.listByRun(run.id);
+    if (findings.error) return findings;
 
     const rules = analyseRulesOf(config.data);
     const threshold = reviewThresholdOf(config.data);
@@ -160,10 +181,15 @@ export class GetAnalyseResult {
           status: document.status,
           error: document.error,
         })),
+      findings: findings.data,
     });
   }
 
-  private viewOf(rule: AnalyseRule, field: ExtractionFieldResult, threshold: number): AnalyseVerdictView {
+  private viewOf(
+    rule: AnalyseRule,
+    field: ExtractionFieldResult,
+    threshold: number,
+  ): AnalyseVerdictView {
     return {
       ruleId: rule.id,
       description: rule.description,
@@ -196,25 +222,40 @@ export class OverrideVerdict {
     private readonly runs: Pick<IExtractionRunRepository, "findSessionRun" | "listRecords">,
     private readonly flowVersions: Pick<IFlowVersionRepository, "getById">,
     private readonly editRecordField: Pick<EditRecordField, "execute">,
-    private readonly sessionStepOutputs: Pick<ISessionStepOutputRepository, "listBySession" | "updateFields">,
+    private readonly sessionStepOutputs: Pick<
+      ISessionStepOutputRepository,
+      "listBySession" | "updateFields"
+    >,
     private readonly evidenceTable?: Pick<WriteEvidenceTable, "write">,
   ) {}
 
   async execute(input: OverrideVerdictInput): Promise<Result<void>> {
     const verdict = parseVerdict(input.verdict);
     if (!verdict) {
-      return err(domainError("VALIDATION_FAILED", `"${input.verdict}" is not a verdict. Use pass, fail, partial or na.`));
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          `"${input.verdict}" is not a verdict. Use pass, fail, partial or na.`,
+        ),
+      );
     }
 
     const run = await findRun(this.runs, input);
     if (run.error) return run;
     if (!isTerminalRun(run.data)) {
-      return err(domainError("VALIDATION_FAILED", "The analysis is still running; verdicts can be corrected once it finishes."));
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          "The analysis is still running; verdicts can be corrected once it finishes.",
+        ),
+      );
     }
     const config = await configOf(this.flowVersions, run.data);
     if (config.error) return config;
     if (!analyseRulesOf(config.data).some((rule) => rule.id === input.ruleId)) {
-      return err(domainError("VALIDATION_FAILED", `"${input.ruleId}" is not one of this step's rules.`));
+      return err(
+        domainError("VALIDATION_FAILED", `"${input.ruleId}" is not one of this step's rules.`),
+      );
     }
 
     const before = await this.runs.listRecords(run.data.id);
@@ -255,7 +296,10 @@ export class OverrideVerdict {
       .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())[0];
     if (!latest) return ok(undefined);
 
-    const refreshed = await this.sessionStepOutputs.updateFields(latest.id, buildAnalyseStepOutput(config, records.data).fields);
+    const refreshed = await this.sessionStepOutputs.updateFields(
+      latest.id,
+      buildAnalyseStepOutput(config, records.data).fields,
+    );
     return refreshed.error ? refreshed : ok(undefined);
   }
 }

@@ -470,6 +470,13 @@
       "when": 1797505954432,
       "tag": "0065_session_runs_and_stage_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797508293071,
+      "tag": "0066_extraction_findings",
+      "breakpoints": true
     }
   ]
 }

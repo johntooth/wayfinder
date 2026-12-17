@@ -22,3 +22,4 @@ export * from "./session-run-stages";
 export * from "./reverify-run-evidence";
 export * from "./adjudicate-run";
 export * from "./analyse-session-run-support";
+export * from "./run-findings-stage";
