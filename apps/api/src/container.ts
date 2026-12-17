@@ -18,7 +18,9 @@ import {
   NotifyOnSessionComplete,
   NotifyOnStepComplete,
   PingJob,
+  GetAnalyseResult,
   ProcessExtractionTask,
+  WriteEvidenceTable,
   analyseSessionRunSupport,
   RegisterJob,
   TrackUsage,
@@ -62,6 +64,7 @@ import {
   DrizzleFlowVersionRepository,
   DocumentExtractorService,
   DocxGenerator,
+  XlsxWriter,
   ExtractionWorker,
   LanguageModelAdapter,
   S3ObjectStorageAdapter,
@@ -356,6 +359,7 @@ export const buildContainer = (env: Env) => {
       new AdjudicateRun(extractionRuns, flowVersions, objectStorage, documentExtractor, llm, stageReceipts, {
         resolvePromptBudget,
       }),
+      new WriteEvidenceTable(new GetAnalyseResult(extractionRuns, flowVersions), new XlsxWriter(), objectStorage),
     ),
   );
   const extractionWorkers = env.EXTRACTION_WORKER_ENABLED

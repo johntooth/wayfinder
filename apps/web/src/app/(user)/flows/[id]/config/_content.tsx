@@ -65,8 +65,7 @@ import { FlowConfigHeader } from "./_flow-config-header";
 import { useBranchRules } from "./_use-branch-rules";
 import { usePriorStepViews } from "./_use-prior-step-views";
 import { useStepFeatureFlags } from "./_use-step-feature-flags";
-import { AUTOMATION_NODE_TYPES, AutomationStepEditor } from "./_automation-step-editor";
-import type { AutomationStepType } from "@/components/canvas/automation-step-modal";
+import { AUTOMATION_NODE_TYPES, AutomationStepEditor, type EditableStepType } from "./_automation-step-editor";
 import { agentConfigFromValues, configValuesForNode } from "./_node-config-values";
 
 // What the template endpoints return on success. Shared by the direct upload and
@@ -440,7 +439,7 @@ function CanvasInner({ flowId }: { flowId: string }) {
   // The AI task / Email editor persists the node itself; this mirrors what
   // handleConfigSave does once the write has landed.
   const handleAutomationStepSaved = useCallback(
-    (name: string, type: AutomationStepType, config: Record<string, unknown>) => {
+    (name: string, type: EditableStepType, config: Record<string, unknown>) => {
       if (!editingNodeId) return;
       setRfNodes((nds) =>
         followRenameOnCanvas(nds, editingNodeId, name).map((n) =>

@@ -45,6 +45,18 @@ describe("automationStepState", () => {
     });
   });
 
+  it("shows an analyse step as reading documents while its run is waited on", () => {
+    expect(
+      automationStepState({ nodeType: "analyse", sessionStatus: "active", pendingReview: null, analysisRunning: true }),
+    ).toEqual({ message: "Analysing documents…" });
+  });
+
+  it("shows nothing for an analyse step that is not waiting on a run, such as one that failed", () => {
+    expect(
+      automationStepState({ nodeType: "analyse", sessionStatus: "active", pendingReview: null, analysisRunning: false }),
+    ).toBeNull();
+  });
+
   it("is nothing on any other step, or once the session has stopped", () => {
     expect(automationStepState({ nodeType: "conversational", sessionStatus: "active", pendingReview: null })).toBeNull();
     expect(automationStepState({ nodeType: "ai_task", sessionStatus: "completed", pendingReview: null })).toBeNull();

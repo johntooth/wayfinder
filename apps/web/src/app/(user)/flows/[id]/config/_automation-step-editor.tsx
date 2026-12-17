@@ -4,13 +4,19 @@ import { useMemo, useState } from "react";
 import type { Node } from "@xyflow/react";
 import { flowStepKeys, type PriorStepField } from "@wayfinder/domain";
 import { toast } from "sonner";
+import { AnalyseStepModal, type AnalyseDocumentStepOption } from "@/components/canvas/analyse-step-modal";
 import { AutomationStepModal, type AutomationStepType } from "@/components/canvas/automation-step-modal";
 import type { DocumentStepOption } from "@/components/canvas/email-config-form";
 import { trpc } from "@/trpc/client";
 
-export const AUTOMATION_NODE_TYPES: Record<string, AutomationStepType> = {
+// The step types edited by their own dialog and saved by this component: the two
+// unattended automation steps and the analyse step.
+export type EditableStepType = AutomationStepType | "analyse";
+
+export const AUTOMATION_NODE_TYPES: Record<string, EditableStepType> = {
   aiTaskNode: "ai_task",
   emailNode: "email",
+  analyseNode: "analyse",
 };
 
 const FLAG_FOR: Record<AutomationStepType, string> = { ai_task: "ai_task_node", email: "email_node" };
@@ -22,7 +28,7 @@ interface AutomationStepEditorProps {
   rfNodes: Node[];
   stepNumbers: Map<string, string>;
   priorStepFields: PriorStepField[];
-  onSaved: (name: string, type: AutomationStepType, config: Record<string, unknown>) => void;
+  onSaved: (name: string, type: EditableStepType, config: Record<string, unknown>) => void;
   onDelete?: () => void;
   onClose: () => void;
 }
@@ -43,9 +49,10 @@ export function AutomationStepEditor({
   const type = node ? AUTOMATION_NODE_TYPES[node.type ?? ""] : undefined;
   const [isSaving, setIsSaving] = useState(false);
   const updateNode = trpc.flow.node.update.useMutation();
+  const flaggedType = type === "ai_task" || type === "email" ? type : undefined;
   const flagEnabled = trpc.featureFlag.isEnabledForMe.useQuery(
-    { key: type ? FLAG_FOR[type] : "ai_task_node" },
-    { enabled: open && Boolean(type) },
+    { key: flaggedType ? FLAG_FOR[flaggedType] : "ai_task_node" },
+    { enabled: open && Boolean(flaggedType) },
   );
   const allowedDomains = trpc.settings.getAllowedEmailDomains.useQuery(undefined, {
     enabled: open && type === "email",
@@ -65,6 +72,18 @@ export function AutomationStepEditor({
         stepLabel: `${stepNumbers.get(candidate.id) ?? ""}. ${(candidate.data as { name?: string }).name ?? "Step"}`,
       }));
   }, [priorStepFields, rfNodes, stepNumbers]);
+
+  // Every other step may have collected the uploads an analyse step reads.
+  const analyseDocumentSteps = useMemo<AnalyseDocumentStepOption[]>(
+    () =>
+      rfNodes
+        .filter((candidate) => candidate.id !== node?.id)
+        .map((candidate) => ({
+          nodeId: candidate.id,
+          stepLabel: `${stepNumbers.get(candidate.id) ?? ""}. ${(candidate.data as { name?: string }).name ?? "Step"}`,
+        })),
+    [node?.id, rfNodes, stepNumbers],
+  );
 
   const stepKeys = useMemo(
     () =>
@@ -88,6 +107,21 @@ export function AutomationStepEditor({
       setIsSaving(false);
     }
   };
+
+  if (type === "analyse") {
+    return (
+      <AnalyseStepModal
+        open={open}
+        initialName={data.name ?? ""}
+        initialConfig={data.config ?? {}}
+        documentSteps={analyseDocumentSteps}
+        isSaving={isSaving}
+        onSave={(name, config) => void handleSave(name, config)}
+        onDelete={onDelete}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <AutomationStepModal

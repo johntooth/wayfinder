@@ -13,6 +13,8 @@ import {
   type RunStage,
   type RunStatus,
   type RunStatusCounts,
+  type Result,
+  type StageCounts,
 } from "@wayfinder/domain";
 import { AdvanceBatchRuns } from "./advance-batch-runs";
 import type { ProcessExtractionTask, ProcessExtractionTaskInput } from "./process-extraction-task";
@@ -68,6 +70,7 @@ interface Setup {
   stages?: RunStage[];
   withSessionSupport?: boolean;
   handlers?: Parameters<typeof makeEngine>[0]["handlers"];
+  summary?: () => Promise<Result<StageCounts>>;
 }
 
 const makeEngine = (setup: Setup) => {
@@ -138,7 +141,7 @@ const makeEngine = (setup: Setup) => {
     processTask,
     {},
     undefined,
-    setup.withSessionSupport === false ? undefined : { resolveSchema, stageHandlers: setup.handlers },
+    setup.withSessionSupport === false ? undefined : { resolveSchema, stageHandlers: setup.handlers, summary: setup.summary },
   );
   return { engine, run, runs, processInputs, resolveSchema, recordedStages, statuses, claimPendingDocuments };
 };
@@ -234,6 +237,26 @@ describe("AdvanceBatchRuns on a session run", () => {
     const summaryStarted = recordedStages.findIndex((stages) => stage(stages, "summary").status === "running");
     const adjudicateDone = recordedStages.findIndex((stages) => stage(stages, "adjudicate").status === "done");
     expect(adjudicateDone).toBeLessThan(summaryStarted);
+  });
+
+  it("runs a wired summary handler as the summary stage's work", async () => {
+    const summary = vi.fn(async () => ok({ done: 1, failed: 0, skipped: 0 }));
+    const { engine, run } = makeEngine({ documents: [document("a")], summary });
+
+    await engine.advanceOne("run-1");
+
+    expect(summary).toHaveBeenCalledTimes(1);
+    expect(stage(run.stages, "summary").status).toBe("done");
+  });
+
+  it("labels the summary stage failed when its handler errors, and still settles the run", async () => {
+    const summary = vi.fn(async () => err(domainError("INFRASTRUCTURE_ERROR", "bucket down")));
+    const { engine, run } = makeEngine({ documents: [document("a")], summary });
+
+    await engine.advanceOne("run-1");
+
+    expect(stage(run.stages, "summary").status).toBe("failed");
+    expect(run.status).not.toBe("running");
   });
 
   it("labels a stage failed when its handler errors and still runs the next one", async () => {

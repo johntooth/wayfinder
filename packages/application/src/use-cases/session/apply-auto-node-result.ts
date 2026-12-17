@@ -58,6 +58,9 @@ export interface ApplyAutoNodeResultOutput {
   advanced: boolean;
 }
 
+// Steps whose result is told in the chat here; an MCP step's is told by the MCP worker.
+const RECORDS_OUTCOME: readonly FlowNode["type"][] = ["auto", "analyse"];
+
 const ignored: Result<ApplyAutoNodeResultOutput> = ok({ applied: false, advanced: false });
 
 export class ApplyAutoNodeResult {
@@ -84,7 +87,7 @@ export class ApplyAutoNodeResult {
     const node = nodeResult.error ? null : nodeResult.data;
 
     const applied = await this.applyResult(session, correlationId, input, node);
-    if (applied.error || !node || node.type !== "auto" || !this.outcomeMessages) return applied;
+    if (applied.error || !node || !RECORDS_OUTCOME.includes(node.type) || !this.outcomeMessages) return applied;
     await recordAutoStepOutcome(this.outcomeMessages, {
       sessionId: session.id,
       node,
