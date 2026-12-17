@@ -1,8 +1,8 @@
+import { APPROVAL_PROJECTION_FIELDS } from "./approval-record";
 import type { FieldValueSource } from "./field-value-source";
 import { reachableNodeIds, type FlowGraphEdge } from "./flow-graph";
-import type { ConversationalNodeConfig, FlowNodeType } from "./flow-node";
+import type { FlowNodeType } from "./flow-node";
 import type { TriggerInput } from "./flow-trigger";
-import { nodeFieldSet } from "./node-output";
 import type { TemplateField } from "./template-field";
 
 // Stable codes a reference check reports (ADR-071 §1). The handoff codes
@@ -50,6 +50,9 @@ interface NamedSource {
 
 const asFields = (value: unknown): TemplateField[] => (Array.isArray(value) ? value : []);
 
+// What `RunEmailNode` writes to an email step's output once the message is sent.
+const EMAIL_OUTPUT_KEYS = ["recipients", "subject", "message"];
+
 const sourcesOfMap = (value: unknown): NamedSource[] => {
   if (typeof value !== "object" || value === null) return [];
   return Object.entries(value as Record<string, FieldValueSource>).map(([location, source]) => ({
@@ -89,10 +92,20 @@ const producedFieldKeys = (node: ReferenceCheckNode): Set<string> => {
   if (node.type === "ai_task") {
     return new Set(asFields(node.config.structuredFields).map((field) => field.key));
   }
+  // The raw template set, not `nodeFieldSet`: that one hides signature and
+  // approval-comment slots from the conversation, but the step output still
+  // records them and the editor offers them as values to read.
   if (node.type === "conversational") {
-    const fields = nodeFieldSet(node.config as unknown as ConversationalNodeConfig);
-    return new Set(fields.map((field) => field.key));
+    if (node.config.outputType === "generate_document") {
+      return new Set(asFields(node.config.documentTemplateFields).map((field) => field.key));
+    }
+    if (node.config.outputType === "structured") {
+      return new Set(asFields(node.config.structuredFields).map((field) => field.key));
+    }
+    return new Set();
   }
+  if (node.type === "approval") return new Set(APPROVAL_PROJECTION_FIELDS.map((field) => field.key));
+  if (node.type === "email") return new Set(EMAIL_OUTPUT_KEYS);
   return new Set();
 };
 
