@@ -3,6 +3,8 @@ import {
   ApproverEditSubjectFields,
   ConfirmAndSend,
   DecideApproval,
+  DecisionGovernance,
+  GetDecisionChecks,
   GetSigningRequirement,
   ListApprovals,
   ListApprovalsWithContext,
@@ -11,8 +13,10 @@ import {
   ResolveApprovalSubject,
   ReassignApproval,
   ResolveDecisionNotifyTargets,
+  SeparationOfDutiesCheck,
   SuggestApprover,
   WithdrawApproval,
+  type ReverifyRunEvidence,
   type DecisionSigningDeps,
   type PdfRenderingDeps,
   type UpdateDocumentFields,
@@ -24,8 +28,10 @@ import type {
   IClock,
   IDocumentChunkRepository,
   IDocumentGenerator,
+  IExtractionRunRepository,
   IEmbeddingsProvider,
   IFlowEdgeRepository,
+  IFlowVersionRepository,
   IFlowNodeRepository,
   ILanguageModel,
   IObjectStorage,
@@ -48,6 +54,7 @@ export interface ApprovalUseCaseDeps {
   sessionStepOutputs: ISessionStepOutputRepository;
   flowNodes: IFlowNodeRepository;
   flowEdges: IFlowEdgeRepository;
+  flowVersions: IFlowVersionRepository;
   users: IUserRepository;
   auditLogger: IAuditLogger;
   languageModel: ILanguageModel;
@@ -70,6 +77,9 @@ export interface ApprovalUseCaseDeps {
   // and the signature-method gate on the decision itself.
   pdfRendering: PdfRenderingDeps;
   decisionSigning: DecisionSigningDeps;
+  // The decision re-checks the evidence an analyse step's output rests on (ADR-078 §3).
+  extractionRuns: IExtractionRunRepository;
+  reverifyRunEvidence: ReverifyRunEvidence;
 }
 
 // The approval use-case cluster, factored out of the main container to keep
@@ -96,6 +106,21 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
     deps.pdfRendering,
   );
 
+  // One check for every route to an approval, so assigning, reassigning,
+  // nominating off-system and deciding are held to the same rules (ADR-078 §2).
+  const separationCheck = new SeparationOfDutiesCheck(
+    { flowVersions: deps.flowVersions, flowNodes: deps.flowNodes, flowEdges: deps.flowEdges },
+    deps.sessions,
+    deps.approvals,
+    deps.sessionParticipants,
+    deps.users,
+  );
+  const decisionGovernance = new DecisionGovernance(separationCheck, deps.auditLogger, {
+    flowNodes: deps.flowNodes,
+    runs: deps.extractionRuns,
+    reverify: deps.reverifyRunEvidence,
+  });
+
   // Shared with the off-system path, which delegates the decision itself rather
   // than duplicating the commit, advance, projection, signature and
   // notification (ADR-055 §2).
@@ -114,6 +139,7 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
     resolveApprovalSubject,
     applyApprovalSignature,
     deps.decisionSigning,
+    decisionGovernance,
   );
 
   return {
@@ -149,11 +175,13 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
       deps.embeddings,
       deps.documentChunks,
       deps.languageModel,
+      separationCheck,
     ),
     confirmAndSend: new ConfirmAndSend(
       deps.approvals,
       deps.auditLogger,
       deps.notifyOnApprovalRequested,
+      separationCheck,
     ),
     withdrawApproval: new WithdrawApproval(
       deps.unitOfWork,
@@ -174,7 +202,9 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
       deps.users,
       deps.notifyOnApprovalReassigned,
       deps.notifyOnApprovalRequested,
+      separationCheck,
     ),
+    getDecisionChecks: new GetDecisionChecks(deps.approvals, decisionGovernance, resolveApprovalSubject, deps.users),
     loadPendingApproval: new LoadPendingApproval(deps.approvals, deps.users),
     getSigningRequirement: new GetSigningRequirement(
       deps.approvals,

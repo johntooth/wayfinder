@@ -186,6 +186,20 @@ export const approvalRouter = router({
       return result.data;
     }),
 
+  // What the approver is told before they confirm: whether the step's rules bar
+  // them, and which quotes in an analysis no longer hold (ADR-078 §2, §3).
+  decisionChecks: authenticatedProcedure
+    .input(z.object({ approvalId: z.string().guid() }))
+    .query(async ({ ctx, input }) => {
+      const result = await ctx.container.useCases.getDecisionChecks.execute({
+        approvalId: input.approvalId,
+        viewerUserId: ctx.userId,
+        isAdmin: ctx.isAdmin,
+      });
+      if (result.error) throw toTrpcError(result.error);
+      return result.data;
+    }),
+
   // What the decision UI must collect first — a drawing, a certificate
   // signature, or nothing (ADR-067 §1). The decide mutation enforces the same.
   signingRequirement: authenticatedProcedure

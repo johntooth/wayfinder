@@ -124,6 +124,11 @@ The `/approvals` inbox shows the approver exactly what they're deciding on — t
 
 _Why it matters:_ Approving something without seeing what it's approving isn't a real review. Full context plus an automatic route back on "request changes" makes the gate meaningful — the correction happens inside the flow, not in a side conversation.
 
+### Separation of Duties at Approval
+A flow designer can bar people from approving a step: the person who raised the approval, the session's owner and participants, or whoever approved named earlier steps. The rules are applied when an approver is suggested, chosen, reassigned or nominated, and again when they decide; a decision that breaks one is refused, naming the rule, and the attempt is audited. Where the approval is of an analysis, the evidence quoted in its verdicts is re-checked against the documents as they are now, and the approver is shown any quote that no longer matches before they confirm. Test runs skip the rules and say so.
+
+_Why it matters:_ Whether a requester may approve their own request is a decision for the flow's designer, not something the platform should assume either way. And an approval that rests on an AI's quoted evidence should not be given on quotes that have since stopped being true.
+
 ### Cost & Usage Governance
 Admins can set per-user spend caps (daily, weekly, or monthly USD limits, off by default) with a configurable warn threshold; once a cap is reached, further AI calls are blocked with a clear in-chat message rather than failing silently, and every warn or block is audited. A governance dashboard shows total spend, spend by user and by flow, and each cap's current utilisation; cap management is also available from the existing Usage screen.
 

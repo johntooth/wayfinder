@@ -1,4 +1,10 @@
-import type { ApprovalSubject, ChangesRequestedTarget } from "@wayfinder/domain";
+import {
+  separationOfDutiesOf,
+  type ApprovalNodeConfig,
+  type ApprovalSubject,
+  type ChangesRequestedTarget,
+  type SeparationOfDutiesConfig,
+} from "@wayfinder/domain";
 import {
   decodeApprovalSubject,
   decodeChangesRequestedTarget,
@@ -12,17 +18,26 @@ import type { NodeConfigValues } from "./node-config-values";
 // chose something other than the default, so an untouched node stores nothing
 // new and keeps behaving exactly as it did.
 
-export const approvalConfigFromValues = (
-  values: NodeConfigValues,
-): Record<string, unknown> => {
+const separationFromValues = (values: NodeConfigValues): SeparationOfDutiesConfig | null => {
+  const rules: SeparationOfDutiesConfig = {
+    ...(values.separationNotRequester ? { notRequester: true } : {}),
+    ...(values.separationNotParticipant ? { notParticipant: true } : {}),
+    ...(values.separationDistinctFromNodeIds.length > 0
+      ? { distinctFromNodes: values.separationDistinctFromNodeIds }
+      : {}),
+  };
+  return Object.keys(rules).length > 0 ? rules : null;
+};
+
+export const approvalConfigFromValues = (values: NodeConfigValues): Record<string, unknown> => {
   const approvalSubject = decodeApprovalSubject({
     kind: values.approvalSubjectKind,
     nodeId: values.approvalSubjectNodeId,
     instruction: values.approvalSubjectInstruction,
   });
-  const changesRequestedTarget = decodeChangesRequestedTarget(
-    values.changesRequestedTargetNodeId,
-  );
+  const changesRequestedTarget = decodeChangesRequestedTarget(values.changesRequestedTargetNodeId);
+
+  const separationOfDuties = separationFromValues(values);
 
   return {
     approverSource: values.approverSource,
@@ -38,6 +53,8 @@ export const approvalConfigFromValues = (
     // Written only when on: absent means off, and forced on at runtime under
     // the certificate method whatever is stored (ADR-067 §1).
     ...(values.convertToPdfOnSigning ? { convertToPdfOnSigning: true } : {}),
+    // Written only when a rule is on: absent means every rule is off.
+    ...(separationOfDuties ? { separationOfDuties } : {}),
     notifyOnComplete: values.notifyOnComplete,
   };
 };
@@ -53,8 +70,12 @@ export const approvalValuesFromConfig = (
   | "changesRequestedTargetNodeId"
   | "allowOffSystemApproval"
   | "convertToPdfOnSigning"
+  | "separationNotRequester"
+  | "separationNotParticipant"
+  | "separationDistinctFromNodeIds"
 > => {
   const subject = encodeApprovalSubject(config.approvalSubject as ApprovalSubject | undefined);
+  const separation = separationOfDutiesOf(config as unknown as ApprovalNodeConfig);
   return {
     approvalSubjectKind: subject.kind,
     approvalSubjectNodeId: subject.nodeId,
@@ -68,5 +89,8 @@ export const approvalValuesFromConfig = (
     // setting existed.
     allowOffSystemApproval: config.allowOffSystemApproval !== false,
     convertToPdfOnSigning: config.convertToPdfOnSigning === true,
+    separationNotRequester: separation?.notRequester === true,
+    separationNotParticipant: separation?.notParticipant === true,
+    separationDistinctFromNodeIds: separation?.distinctFromNodes ?? [],
   };
 };

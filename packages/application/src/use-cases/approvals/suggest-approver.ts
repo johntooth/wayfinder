@@ -14,6 +14,8 @@ import {
   type IUserRepository,
   type PositionLookupInput,
   type Result,
+  type SeparationRule,
+  type SeparationViolation,
 } from "@wayfinder/domain";
 import { delegationPositionSchema, type DelegationPosition } from "@wayfinder/shared";
 import {
@@ -22,6 +24,7 @@ import {
   type AssignedApprover,
   type SuggestedApprover,
 } from "./approver-identity";
+import type { SeparationOfDutiesCheck } from "./separation-of-duties-check";
 
 export interface SuggestApproverInput {
   sessionId: string;
@@ -30,10 +33,21 @@ export interface SuggestApproverInput {
   requestedByUserId: string;
 }
 
+// What the modal tells the operator about the step's separation-of-duties rules
+// (ADR-078 §2): which are on, whether the suggestion was dropped for breaking
+// one, and that a test run skipped them.
+export interface SeparationNotice {
+  rules: SeparationRule[];
+  suggestionSkipped: SeparationViolation[];
+  skippedForTestRun: boolean;
+}
+
 export interface SuggestApproverOutput {
   approval: Approval;
   suggestedApprover: SuggestedApprover | null;
   assignedApprover: AssignedApprover | null;
+  // Null when the step sets no rules or none is wired.
+  separation: SeparationNotice | null;
 }
 
 // Reaching an approval node: compute a *suggested* approver from the node's
@@ -54,6 +68,7 @@ export class SuggestApprover {
     private readonly embeddings?: IEmbeddingsProvider,
     private readonly documentChunks?: IDocumentChunkRepository,
     private readonly languageModel?: ILanguageModel,
+    private readonly separation?: Pick<SeparationOfDutiesCheck, "check">,
   ) {}
 
   async execute(input: SuggestApproverInput): Promise<Result<SuggestApproverOutput>> {
@@ -62,7 +77,8 @@ export class SuggestApprover {
     if (existing.data) {
       const suggestedApprover = await describeApprover(this.users, existing.data.suggestedApproverUserId);
       const assignedApprover = await describeAssignedApprover(this.users, existing.data);
-      return ok({ approval: existing.data, suggestedApprover, assignedApprover });
+      const separation = await this.noticeFor(input, existing.data.suggestedApproverUserId);
+      return ok({ approval: existing.data, suggestedApprover, assignedApprover, separation: separation.notice });
     }
 
     const nodeResult = await this.flowNodes.findById(input.nodeId);
@@ -73,7 +89,11 @@ export class SuggestApprover {
     }
     const config = node.config as unknown as ApprovalNodeConfig;
 
-    const suggestedUserId = await this.resolveSuggestion(config, input);
+    const resolved = await this.resolveSuggestion(config, input);
+    const separation = await this.noticeFor(input, resolved);
+    // A suggestion the step's rules bar is dropped rather than offered, so the
+    // operator picks someone who may actually decide.
+    const suggestedUserId = separation.notice && separation.notice.suggestionSkipped.length > 0 ? null : resolved;
 
     const created = await this.approvals.create({
       sessionId: input.sessionId,
@@ -88,7 +108,31 @@ export class SuggestApprover {
 
     const suggestedApprover = await describeApprover(this.users, suggestedUserId);
     const assignedApprover = await describeAssignedApprover(this.users, created.data);
-    return ok({ approval: created.data, suggestedApprover, assignedApprover });
+    return ok({ approval: created.data, suggestedApprover, assignedApprover, separation: separation.notice });
+  }
+
+  // Never blocks reaching the node: a check that cannot run leaves the
+  // suggestion as it was, and the decision still enforces the rules.
+  private async noticeFor(
+    input: SuggestApproverInput,
+    candidateUserId: string | null,
+  ): Promise<{ notice: SeparationNotice | null }> {
+    if (!this.separation) return { notice: null };
+    const checked = await this.separation.check({
+      sessionId: input.sessionId,
+      flowId: input.flowId,
+      nodeId: input.nodeId,
+      requestedByUserId: input.requestedByUserId,
+      candidate: { userId: candidateUserId, email: null },
+    });
+    if (checked.error || checked.data.rules.length === 0) return { notice: null };
+    return {
+      notice: {
+        rules: checked.data.rules,
+        suggestionSkipped: candidateUserId ? checked.data.violations : [],
+        skippedForTestRun: checked.data.skippedForTestRun,
+      },
+    };
   }
 
   private async resolveSuggestion(
