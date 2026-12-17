@@ -81,7 +81,7 @@ export const app_flow_nodes = pgTable(
       .notNull()
       .references(() => app_flows.id, { onDelete: "cascade" }),
     type: text("type", {
-      enum: ["conversational", "auto", "scheduled", "approval", "mcp", "ai_task", "email"],
+      enum: ["conversational", "auto", "scheduled", "approval", "mcp", "ai_task", "email", "analyse"],
     })
       .notNull()
       .default("conversational"),

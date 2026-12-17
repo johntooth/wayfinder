@@ -11,6 +11,7 @@ import {
   ListFeatureFlags,
   ListJobs,
   LogAuditEvent,
+  AdjudicateRun,
   AdvanceBatchRuns,
   ProposeExtractionFields,
   SaveExtractionSchema,
@@ -18,6 +19,7 @@ import {
   NotifyOnStepComplete,
   PingJob,
   ProcessExtractionTask,
+  analyseSessionRunSupport,
   RegisterJob,
   TrackUsage,
   UpsertFeatureFlag,
@@ -332,6 +334,8 @@ export const buildContainer = (env: Env) => {
     new AiFieldProposer(llm),
   );
 
+  const stageReceipts = new DrizzleStageReceiptRepository(db);
+  const resolvePromptBudget = () => runtimeConfig.resolveExtractionPromptBudget();
   const advanceBatchRuns = new AdvanceBatchRuns(
     extractionRuns,
     flowVersions,
@@ -340,13 +344,19 @@ export const buildContainer = (env: Env) => {
       objectStorage,
       documentExtractor,
       llm,
-      { resolvePromptBudget: () => runtimeConfig.resolveExtractionPromptBudget() },
-      new DrizzleStageReceiptRepository(db),
+      { resolvePromptBudget },
+      stageReceipts,
     ),
     // The per-run cost ceiling is the admin ExtractionConfig value (resolved each
     // tick from system_settings), not an env var.
     { resolveCostCeilingUsd: () => runtimeConfig.getExtractionConfig().then((c) => c.perRunCostCeilingUsd) },
     proposeExtractionFields,
+    // Analyse steps park a session on a run; this worker is what advances it.
+    analyseSessionRunSupport(
+      new AdjudicateRun(extractionRuns, flowVersions, objectStorage, documentExtractor, llm, stageReceipts, {
+        resolvePromptBudget,
+      }),
+    ),
   );
   const extractionWorkers = env.EXTRACTION_WORKER_ENABLED
     ? [

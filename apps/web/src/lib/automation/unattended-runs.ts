@@ -63,6 +63,7 @@ export const buildAdvanceUnattendedRun = (container: Container): AdvanceUnattend
       runEmail: (input) => container.useCases.runEmailNode.execute(input),
       runAuto: (input) => container.useCases.runAutoNode.execute(input),
       runMcp: (input) => container.useCases.runMcpNode.execute(input),
+      runAnalyse: (input) => container.useCases.runAnalyseNode.execute(input),
       applyExecutionResult: (input) => container.useCases.applyAutoNodeResult.execute(input),
       scheduleNode: (input) => container.useCases.scheduleNodeEvent.execute(input),
       requestApproval: (session, node) =>
@@ -141,7 +142,7 @@ export const continueRunAtNode = async (
     container.repos.flowNodes.findById(nodeId),
   ]);
   if (session.error || !session.data || node.error || !node.data) return false;
-  const runsHere = node.data.type === "ai_task" || node.data.type === "email";
+  const runsHere = node.data.type === "ai_task" || node.data.type === "email" || node.data.type === "analyse";
   if (!runsHere && !isUnattendedOrigin(session.data.origin)) return false;
   kickUnattendedRun(container, { sessionId });
   return true;

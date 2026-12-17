@@ -1,4 +1,4 @@
-import { FireDueSchedules, PollA2aTasks, ResumeStalledRuns } from "@wayfinder/application";
+import { FireDueSchedules, PollA2aTasks, ResumeStalledRuns, SettleAnalyseRuns } from "@wayfinder/application";
 import { SystemClock } from "@wayfinder/adapters";
 import { getContainer } from "@/lib/container";
 import { ScheduledSessionFireHandler } from "@/lib/scheduler/scheduled-session-fire-handler";
@@ -16,6 +16,7 @@ const STALLED_RUN_AFTER_MS = 60_000;
 const STALLED_RUNS_PER_TICK = 20;
 const WATCHES_PER_TICK = 20;
 const A2A_TASKS_PER_TICK = 20;
+const ANALYSE_RUNS_PER_TICK = 20;
 
 type Container = ReturnType<typeof getContainer>;
 
@@ -53,6 +54,25 @@ const pollA2aTasks = async (container: Container): Promise<void> => {
     now: () => new Date(),
   }).execute({ limit: A2A_TASKS_PER_TICK });
   if (polled.error) await logTickError(container, `Polling A2A tasks failed: ${polled.error.message}`, polled.error.code);
+};
+
+// Analyse steps wait on a session run; each tick resumes the sessions whose run
+// has settled (ADR-072 §1).
+const settleAnalyseRuns = async (container: Container): Promise<void> => {
+  const settled = await new SettleAnalyseRuns({
+    source: container.repos.sessions,
+    runs: container.repos.extractionRuns,
+    flowVersions: container.repos.flowVersions,
+    apply: async (result) => {
+      const outcome = await applyAgentStepResult(container, result);
+      if ("error" in outcome) {
+        await logTickError(container, `Applying an analyse step's result failed: ${outcome.error}`, "ANALYSE_APPLY_FAILED");
+      }
+    },
+  }).execute({ limit: ANALYSE_RUNS_PER_TICK });
+  if (settled.error) {
+    await logTickError(container, `Settling analyse runs failed: ${settled.error.message}`, settled.error.code);
+  }
 };
 
 // Awaited, not kicked: on Lambda this request is the only thing keeping the run
@@ -114,6 +134,7 @@ export async function POST(req: Request): Promise<Response> {
   }
   await pollEventWatches(container);
   await pollA2aTasks(container);
+  await settleAnalyseRuns(container);
   await runDocumentGenerationJobs(container);
 
   return Response.json({ data: result.data });

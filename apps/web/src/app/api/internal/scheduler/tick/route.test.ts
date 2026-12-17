@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // secret"); a route handler owns that check, so it is tested here rather than
 // through a browser.
 
-const { container, execute, resumeStalled, pollWatches, pollA2aTasks, processDocumentJobs, setSecret, setFireResult } = vi.hoisted(() => {
+const { container, execute, resumeStalled, pollWatches, pollA2aTasks, processDocumentJobs, settleAnalyseRuns, setSecret, setFireResult } = vi.hoisted(() => {
   let tickSecret: string | undefined = "correct-horse";
   let fireResult: { data: unknown } | { error: { code: string; message: string; cause?: unknown } } = {
     data: { fired: 0, recurred: 0, completed: 0 },
@@ -22,6 +22,7 @@ const { container, execute, resumeStalled, pollWatches, pollA2aTasks, processDoc
         data: { ran: 0, exhausted: 0 },
       }),
     ),
+    settleAnalyseRuns: vi.fn(async () => ({ data: { checked: 0, settled: 0 } })),
     container: {
       env: {
         get SCHEDULER_TICK_SECRET(): string | undefined {
@@ -29,7 +30,7 @@ const { container, execute, resumeStalled, pollWatches, pollA2aTasks, processDoc
         },
         SCHEDULER_BATCH_SIZE: 50,
       },
-      repos: { schedules: {}, scheduleRuns: {}, unattendedRuns: {} },
+      repos: { schedules: {}, scheduleRuns: {}, unattendedRuns: {}, sessions: {}, extractionRuns: {}, flowVersions: {} },
       services: { errorLogger: { log: vi.fn(async () => {}) }, a2aTaskClient: {} },
       useCases: { isFeatureEnabled: { execute: vi.fn(async () => ({ data: true })) } },
     },
@@ -52,6 +53,9 @@ vi.mock("@wayfinder/application", () => ({
   },
   PollA2aTasks: class {
     execute = pollA2aTasks;
+  },
+  SettleAnalyseRuns: class {
+    execute = settleAnalyseRuns;
   },
 }));
 vi.mock("@/lib/automation/agent-step-result", () => ({ applyAgentStepResult: vi.fn() }));
@@ -186,5 +190,23 @@ describe("/api/internal/scheduler/tick", () => {
     await POST(tickRequest("correct-horse"));
 
     expect(pollA2aTasks).toHaveBeenCalledTimes(1);
+  });
+
+  it("settles the analyse runs sessions are waiting on, whether or not anything else is due", async () => {
+    settleAnalyseRuns.mockClear();
+
+    await POST(tickRequest("correct-horse"));
+
+    expect(settleAnalyseRuns).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a failure settling analyse runs without failing the tick", async () => {
+    settleAnalyseRuns.mockResolvedValueOnce({ error: { code: "INFRA_FAILURE", message: "db down" } } as never);
+    container.services.errorLogger.log.mockClear();
+
+    const response = await POST(tickRequest("correct-horse"));
+
+    expect(response.status).toBe(200);
+    expect(container.services.errorLogger.log).toHaveBeenCalledTimes(1);
   });
 });

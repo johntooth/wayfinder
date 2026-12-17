@@ -25,3 +25,6 @@ export * from "./rewind-to-fork";
 export * from "./confirm-step-advance";
 export * from "./record-manual-estimate";
 export * from "./validate-external-fields";
+export * from "./settle-analyse-runs";
+export * from "./run-analyse-node";
+export * from "./analyse-result";
