@@ -4,7 +4,9 @@ import { authenticatedProcedure, canOversee, router, type TrpcContext } from "..
 import { toTrpcError } from "../trpc-errors";
 import { viewerIsSessionApprover } from "./session";
 
-const stepInput = z.object({ sessionId: z.string().guid(), nodeId: z.string().min(1) });
+// Step ids are UUIDs; anything else is refused here rather than reaching the
+// uuid column as a server error.
+const stepInput = z.object({ sessionId: z.string().guid(), nodeId: z.string().guid() });
 
 const accessDenied = () => new TRPCError({ code: "FORBIDDEN", message: "Access denied." });
 
