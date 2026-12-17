@@ -32,6 +32,13 @@ Not bumped on the fork. `VERSION`, `package.json` and the `implemented/` version
 threads are sent upstream. Each phase doc records the upstream bump type (MINOR, with or without a
 schema change).
 
+While this plan is delivered, a temporary override at the top of **Versioning** in `CLAUDE.md` stops
+`/build`, `/enhance` and `/bugfix` from bumping, and sends shipped docs to `implemented/alpha-4/unversioned/`.
+
+**Remediate after the last thread (H8) merges:** assign versions in merge order, move each doc from
+`unversioned/` into its `v<version>/` folder, bump `VERSION` and `package.json`, and delete the override
+in `CLAUDE.md` and the notes in `.claude/commands/{build,enhance,bugfix,doc-review}.md`.
+
 ## 4. Track 1 — Analyse
 
 | # | Thread | Depends on | Migration | E2E |
