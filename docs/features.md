@@ -129,6 +129,11 @@ A flow designer can bar people from approving a step: the person who raised the 
 
 _Why it matters:_ Whether a requester may approve their own request is a decision for the flow's designer, not something the platform should assume either way. And an approval that rests on an AI's quoted evidence should not be given on quotes that have since stopped being true.
 
+### Recent Sign-in at Critical Approvals
+A flow designer can require that whoever decides an approval signed in within a set number of minutes. An approver whose sign-in is older is told so before they confirm, offered a "Sign in again" button, and brought back to the same approval afterwards; a decision attempted anyway is refused and the refusal is audited. A signature made with a digital certificate counts as signing in, and test runs skip the requirement and say so.
+
+_Why it matters:_ A session left open on a shared screen should not be enough to approve something consequential. Asking for a recent sign-in puts the person back at the decision without making every approval a sign-in.
+
 ### Cost & Usage Governance
 Admins can set per-user spend caps (daily, weekly, or monthly USD limits, off by default) with a configurable warn threshold; once a cap is reached, further AI calls are blocked with a clear in-chat message rather than failing silently, and every warn or block is audited. A governance dashboard shows total spend, spend by user and by flow, and each cap's current utilisation; cap management is also available from the existing Usage screen.
 

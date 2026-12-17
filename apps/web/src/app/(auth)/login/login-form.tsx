@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { CERT_SIGN_IN_ERROR_PARAM, certSignInErrorMessage } from "@/lib/cert-sign-in-errors";
+import { takeReauthReturn } from "@/lib/reauth-return";
 import { OIDC_ERROR_CALLBACK_URL, OIDC_SSO_PARAM, oidcSignInErrorMessage } from "@/lib/sso-sign-in-errors";
 import { trpc } from "@/trpc/client";
 import { ForgotPasswordModal } from "./forgot-password-modal";
@@ -48,7 +49,16 @@ export function LoginForm() {
   // Middleware sends the path the visitor was denied; certificate sign-in hands
   // it back to the cert route so the deep link survives the trip through /login.
   const redirectTo = searchParams.get("redirect") ?? "/chats";
-  const certificateHref = `/api/auth/cert?redirect=${encodeURIComponent(redirectTo)}`;
+
+  // Set when the person was sent here to sign in again for an approval, so they
+  // land back on it rather than on the chat list.
+  const [reauthReturn, setReauthReturn] = useState<string | null>(null);
+  useEffect(() => {
+    const stored = takeReauthReturn(window.sessionStorage);
+    if (stored) setReauthReturn(stored);
+  }, []);
+  const afterSignIn = reauthReturn ?? "/chats";
+  const certificateHref = `/api/auth/cert?redirect=${encodeURIComponent(reauthReturn ?? redirectTo)}`;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -60,7 +70,7 @@ export function LoginForm() {
     setSubmitting(true);
     setError(null);
     try {
-      await authClient.signIn.social({ provider: "microsoft", callbackURL: "/chats" });
+      await authClient.signIn.social({ provider: "microsoft", callbackURL: afterSignIn });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
       setSubmitting(false);
@@ -73,7 +83,7 @@ export function LoginForm() {
     try {
       await authClient.signIn.social({
         provider: "oidc",
-        callbackURL: "/chats",
+        callbackURL: afterSignIn,
         errorCallbackURL: OIDC_ERROR_CALLBACK_URL,
       });
     } catch (caught) {
@@ -90,13 +100,13 @@ export function LoginForm() {
       const result = await authClient.signIn.email({
         email,
         password,
-        callbackURL: "/chats",
+        callbackURL: afterSignIn,
       });
       if (result.error) {
         setError(result.error.message ?? "Invalid email or password");
         return;
       }
-      window.location.href = "/chats";
+      window.location.href = afterSignIn;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -114,7 +124,7 @@ export function LoginForm() {
         body: JSON.stringify({ email }),
       });
       if (res.ok) {
-        window.location.href = "/chats";
+        window.location.href = afterSignIn;
       } else {
         const body = (await res.json()) as { error?: string };
         setError(body.error ?? "Dev login failed");

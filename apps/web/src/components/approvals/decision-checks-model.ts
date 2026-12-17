@@ -6,16 +6,31 @@ export interface DecisionChecksNotice {
   // What the approver should look at first. Shown, never a reason to refuse.
   warnings: string[];
   notes: string[];
+  // Minutes the step requires the approver to have signed in within, when their
+  // sign-in is older; the modal offers to sign in again. Null when none is needed.
+  reauthMinutes: number | null;
 }
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 // What the decision modal tells the approver before they confirm (ADR-078 §2, §3).
-export const decisionChecksNotice = (checks: DecisionChecks): DecisionChecksNotice => {
+export const decisionChecksNotice = (
+  checks: DecisionChecks,
+  { signedWithCertificate = false }: { signedWithCertificate?: boolean } = {},
+): DecisionChecksNotice => {
   const blocked = checks.separation.violations.map((violation) => violation.message);
   const warnings: string[] = [];
   const notes: string[] = [];
+  const { signIn } = checks;
+  const signInStale = signIn.windowMinutes !== null && !signIn.recent;
+  const reauthMinutes = signInStale && !signedWithCertificate ? signIn.windowMinutes : null;
 
+  if (signInStale && signedWithCertificate) notes.push("Signing with your certificate counts as signing in again.");
+  if (reauthMinutes !== null) {
+    const span = reauthMinutes === 1 ? "minute" : `${reauthMinutes} minutes`;
+    warnings.push(`This approval needs you to have signed in within the last ${span}.`);
+  }
+  if (signIn.skippedForTestRun) notes.push("The recent sign-in requirement is skipped in a test run.");
   if (checks.separation.skippedForTestRun)
     notes.push("Separation-of-duties rules are skipped in a test run.");
 
@@ -38,7 +53,7 @@ export const decisionChecksNotice = (checks: DecisionChecks): DecisionChecksNoti
     }
   }
 
-  return { blocked, warnings, notes };
+  return { blocked, warnings, notes, reauthMinutes };
 };
 
 // What the approver picker tells the operator about the step's rules when it

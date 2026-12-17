@@ -236,7 +236,7 @@ const build = () => {
   const logger = new PinoLogger(env.NODE_ENV !== "production");
   const oidcSignIn = resolveOidcSignIn(env, logger);
 
-  const { permissionCache, sessionRevocations, resolveCachedSession, revokeSessionsForUser } =
+  const { permissionCache, sessionRevocations, resolveCachedSession, revokeSessionsForUser, authenticationTime } =
     buildSessionAuth({
       db,
       cacheTtlMs: env.AUTH_CACHE_TTL_MS,
@@ -627,7 +627,7 @@ const build = () => {
     notifyOnApprovalDecided,
     notifyOnApprovalWithdrawn,
     notifyOnApprovalReassigned,
-    pdfRendering: signing.pdfRendering, decisionSigning: signing.decisionSigning, extractionRuns: extraction.repository, reverifyRunEvidence: extraction.useCases.reverifyRunEvidence,
+    pdfRendering: signing.pdfRendering, decisionSigning: signing.decisionSigning, authenticationTime, extractionRuns: extraction.repository, reverifyRunEvidence: extraction.useCases.reverifyRunEvidence,
   });
 
   const automation = buildAutomation({ db, secretCipher: settingsEncryption, languageModel: llm, sessions, sessionMessages, sessionStepOutputs, flows, flowNodes, flowEdges, flowVersions, approvals, confirmAndSend: approvalUseCases.confirmAndSend, reportingLineResolver, referenceReporter: sessionReferenceReporter, users, groups, objectStorage, emailSender, notificationLog, notificationConfig, auditLogger, loadAutomationConfig: () => runtimeConfig.getAutomationConfig() });

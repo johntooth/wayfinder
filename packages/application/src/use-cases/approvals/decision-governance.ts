@@ -1,12 +1,18 @@
 import {
   type Approval,
+  type ApprovalNodeConfig,
   type IAuditLogger,
+  type IAuthenticationTimeReader,
   type IExtractionRunRepository,
   type IFlowNodeRepository,
+  type ISessionRepository,
   type Result,
   type SeparationIdentity,
+  domainError,
   err,
   ok,
+  recentSignInWindowOf,
+  signInIsRecent,
 } from "@wayfinder/domain";
 import type { EvidenceCheckChange, ReverifyRunEvidence } from "../extraction/reverify-run-evidence";
 import { SeparationOfDutiesCheck, type SeparationCheckResult } from "./separation-of-duties-check";
@@ -28,16 +34,84 @@ export interface EvidenceRecheckDeps {
   reverify: Pick<ReverifyRunEvidence, "execute">;
 }
 
-// The two checks a decision makes beyond who is deciding: that the approver is
-// not barred by the step's separation-of-duties rules, and that the evidence an
-// analysis rests on still holds. Both are optional wiring, so an install without
-// them decides exactly as it did.
+export interface RecentSignInDeps {
+  flowNodes: Pick<IFlowNodeRepository, "findById">;
+  sessions: Pick<ISessionRepository, "findById">;
+  reader: IAuthenticationTimeReader;
+  now: () => Date;
+}
+
+// What a step's sign-in window means for one approver right now.
+export interface SignInCheck {
+  // Null when the step sets no window.
+  windowMinutes: number | null;
+  recent: boolean;
+  // A test run routes the approval to its author, so the window is not applied.
+  skippedForTestRun: boolean;
+}
+
+// The checks a decision makes beyond who is deciding: that the approver is not
+// barred by the step's separation-of-duties rules, that the evidence an analysis
+// rests on still holds, and that they signed in recently enough when the step
+// asks for it. All optional wiring, so an install without them decides exactly
+// as it did.
 export class DecisionGovernance {
   constructor(
     private readonly separation: Pick<SeparationOfDutiesCheck, "check"> | undefined,
     private readonly auditLogger: IAuditLogger,
     private readonly evidence?: EvidenceRecheckDeps,
+    private readonly recentSignIn?: RecentSignInDeps,
   ) {}
+
+  // Whether the approver's sign-in satisfies the step's window (ADR-078 §4).
+  // Reads nothing when the step sets no window. A session whose sign-in time is
+  // unknown, or cannot be read, is not recent: the check fails closed.
+  async signIn(approval: Approval, authSessionId: string | null): Promise<Result<SignInCheck>> {
+    const none: SignInCheck = { windowMinutes: null, recent: true, skippedForTestRun: false };
+    if (!this.recentSignIn) return ok(none);
+    const node = await this.recentSignIn.flowNodes.findById(approval.nodeId);
+    if (node.error) return node;
+    const windowMinutes = node.data ? recentSignInWindowOf(node.data.config as unknown as ApprovalNodeConfig) : null;
+    if (windowMinutes === null) return ok(none);
+
+    const session = await this.recentSignIn.sessions.findById(approval.sessionId);
+    if (!session.error && (session.data?.mode ?? "live") === "test") {
+      return ok({ windowMinutes, recent: true, skippedForTestRun: true });
+    }
+    if (authSessionId === null) return ok({ windowMinutes, recent: false, skippedForTestRun: false });
+
+    const signedInAt = await this.recentSignIn.reader.authenticatedAt(authSessionId);
+    const recent = !signedInAt.error && signInIsRecent(windowMinutes, signedInAt.data, this.recentSignIn.now());
+    return ok({ windowMinutes, recent, skippedForTestRun: false });
+  }
+
+  // The hard check at decision time. `satisfiedElsewhere` is a decision whose own
+  // method re-authenticates the person: a certificate signature, which goes to
+  // the signing provider, or an off-system nomination, which records a decision
+  // made outside Wayfinder and so has no sign-in of the approver's to check.
+  async requireRecentSignIn(
+    approval: Approval,
+    input: { authSessionId: string | null; actorId: string; satisfiedElsewhere?: boolean },
+  ): Promise<Result<void>> {
+    if (input.satisfiedElsewhere) return ok(undefined);
+    const checked = await this.signIn(approval, input.authSessionId);
+    if (checked.error) return checked;
+    if (checked.data.recent || checked.data.windowMinutes === null) return ok(undefined);
+
+    await this.auditLogger.log({
+      actorId: input.actorId,
+      action: "approval.reauth_required",
+      resourceType: "approval",
+      resourceId: approval.id,
+      metadata: { windowMinutes: checked.data.windowMinutes },
+    });
+    return err(
+      domainError(
+        "REAUTH_REQUIRED",
+        `This approval needs you to have signed in within the last ${checked.data.windowMinutes} minutes. Sign in again to continue.`,
+      ),
+    );
+  }
 
   // What the rules say about this person, without refusing or auditing: for the
   // modal to show before a decision is attempted.

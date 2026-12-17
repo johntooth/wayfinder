@@ -1,6 +1,6 @@
 # Phase — A8 Governance: Recent Sign-in at Critical Approvals
 
-- **Status**: Awaiting review
+- **Status**: Implemented
 - **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new capability; **no migration**)
 - **PRD**: `docs/development/prd/approval-governance.prd.md`
 - **ADRs**: ADR-078 §4
@@ -67,3 +67,26 @@ None.
 
 - Providers that ignore `max_age` cannot force a fresh sign-in; the adapter reports the authentication
   time it receives and the check uses that.
+
+## 11. Change summary (approved)
+
+Approved as part of the delivery plan's approved change summary (§8 of `_delivery-plan-analyse-then-handoffs.md`).
+
+- **Goal** — a flow designer can require that whoever decides a critical approval signed in recently, and an approver
+  whose sign-in is too old is sent to sign in again and brought back to the approval.
+- **Business rules**
+  - An approval node may set `requireRecentSignIn` (whole minutes). Absent means no requirement.
+  - A decision made on a sign-in older than the window is refused with `REAUTH_REQUIRED`, and the refusal is audited
+    as `approval.reauth_required`.
+  - A decision carrying a certificate signature, or an off-system nomination, is exempt.
+  - A test run skips the requirement, and the modal says so.
+  - A session that cannot be read counts as not recent.
+- **UI** — "Require a sign-in within the last (minutes)" in the approval step's editor; in the decision modal a notice
+  and a "Sign in again" button in place of Confirm; the approvals page reopens the decision after sign-in.
+- **Database & migration** — none; the window lives in the node's config.
+- **Out of scope** — sending `max_age` to the provider per request (see deviations); the provider's `auth_time` claim.
+- **Deviations** — Better Auth's generic OAuth plugin only sends authorization parameters fixed at configuration, so
+  `max_age` is not sent per request. Re-authentication ends the session (through the provider's end-session endpoint
+  when it has one) and the person signs in again. The authentication time is when Wayfinder issued the session
+  (`core_sessions.created_at`), not the provider's `auth_time`, so a silent single sign-on re-login also satisfies it.
+- **Version** — upstream bump: MINOR (new capability). Not bumped on the fork.

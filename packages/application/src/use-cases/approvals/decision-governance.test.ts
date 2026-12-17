@@ -4,9 +4,11 @@ import { DecisionGovernance } from "./decision-governance";
 import {
   InMemoryApprovals,
   InMemoryFlowNodes,
+  InMemorySessions,
   RecordingAuditLogger,
   StubSeparationCheck,
   approvalNode,
+  session,
 } from "./__fixtures__/approval-doubles";
 
 const approval = async () => {
@@ -133,5 +135,112 @@ describe("DecisionGovernance.recheckEvidence", () => {
     const governance = new DecisionGovernance(undefined, new RecordingAuditLogger());
 
     expect(await governance.recheckEvidence(await approval(), "node-analyse", "approver")).toBeNull();
+  });
+});
+
+describe("DecisionGovernance.signIn", () => {
+  const NOW = new Date("2026-12-17T10:00:00Z");
+  const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
+
+  const seed = async (options: { window?: number; signedInAt?: Date | null; mode?: "live" | "test"; readFails?: boolean }) => {
+    const nodes = new InMemoryFlowNodes();
+    nodes.add(approvalNode({ id: "node-appr", config: { approverSource: "first_level_supervisor", ...(options.window ? { requireRecentSignIn: options.window } : {}) } }));
+    const sessions = new InMemorySessions();
+    sessions.add(session({ ...(options.mode ? { mode: options.mode } : {}) }));
+    const audit = new RecordingAuditLogger();
+    const reads: string[] = [];
+    const governance = new DecisionGovernance(undefined, audit, undefined, {
+      flowNodes: nodes,
+      sessions,
+      now: () => NOW,
+      reader: {
+        authenticatedAt: async (authSessionId) => {
+          reads.push(authSessionId);
+          if (options.readFails) return { error: { code: "INFRA_FAILURE", message: "down" } } as never;
+          return ok(options.signedInAt === undefined ? minutesAgo(5) : options.signedInAt);
+        },
+      },
+    });
+    return { governance, audit, reads, approval: await approval() };
+  };
+
+  it("asks for nothing, and reads nothing, when the step sets no window", async () => {
+    const { governance, approval: pending, reads } = await seed({});
+
+    const check = await governance.signIn(pending, "auth-1");
+
+    expect(check.data).toEqual({ windowMinutes: null, recent: true, skippedForTestRun: false });
+    expect(reads).toEqual([]);
+  });
+
+  it("is satisfied by a sign-in inside the window", async () => {
+    const { governance, approval: pending } = await seed({ window: 15, signedInAt: minutesAgo(10) });
+
+    expect((await governance.signIn(pending, "auth-1")).data).toEqual({ windowMinutes: 15, recent: true, skippedForTestRun: false });
+  });
+
+  it("is not satisfied by an older sign-in", async () => {
+    const { governance, approval: pending } = await seed({ window: 15, signedInAt: minutesAgo(40) });
+
+    expect((await governance.signIn(pending, "auth-1")).data).toEqual({ windowMinutes: 15, recent: false, skippedForTestRun: false });
+  });
+
+  it("is not satisfied when the session is unknown or its sign-in time is not", async () => {
+    const unknownTime = await seed({ window: 15, signedInAt: null });
+    expect((await unknownTime.governance.signIn(unknownTime.approval, "auth-1")).data!.recent).toBe(false);
+
+    const noSession = await seed({ window: 15 });
+    expect((await noSession.governance.signIn(noSession.approval, null)).data!.recent).toBe(false);
+  });
+
+  it("skips the window in a test run and says so", async () => {
+    const { governance, approval: pending } = await seed({ window: 15, signedInAt: minutesAgo(400), mode: "test" });
+
+    expect((await governance.signIn(pending, "auth-1")).data).toEqual({ windowMinutes: 15, recent: true, skippedForTestRun: true });
+  });
+
+  it("refuses a decision from an older sign-in with the stable code, and audits it", async () => {
+    const { governance, audit, approval: pending } = await seed({ window: 15, signedInAt: minutesAgo(40) });
+
+    const result = await governance.requireRecentSignIn(pending, { authSessionId: "auth-1", actorId: "approver" });
+
+    expect(result.error?.code).toBe("REAUTH_REQUIRED");
+    expect(result.error?.message).toContain("15 minutes");
+    expect(audit.entries).toEqual([
+      expect.objectContaining({
+        actorId: "approver",
+        action: "approval.reauth_required",
+        resourceId: pending.id,
+        metadata: { windowMinutes: 15 },
+      }),
+    ]);
+  });
+
+  it("lets a decision through from a recent sign-in", async () => {
+    const { governance, audit, approval: pending } = await seed({ window: 15, signedInAt: minutesAgo(1) });
+
+    expect((await governance.requireRecentSignIn(pending, { authSessionId: "auth-1", actorId: "approver" })).error).toBeUndefined();
+    expect(audit.entries).toEqual([]);
+  });
+
+  it("does not ask a certificate signature or an off-system nomination to sign in again", async () => {
+    const { governance, approval: pending, reads } = await seed({ window: 15, signedInAt: minutesAgo(400) });
+
+    const signed = await governance.requireRecentSignIn(pending, { authSessionId: "auth-1", actorId: "approver", satisfiedElsewhere: true });
+
+    expect(signed.error).toBeUndefined();
+    expect(reads).toEqual([]);
+  });
+
+  it("fails closed when the sign-in time cannot be read", async () => {
+    const { governance, approval: pending } = await seed({ window: 15, readFails: true });
+
+    expect((await governance.requireRecentSignIn(pending, { authSessionId: "auth-1", actorId: "approver" })).error?.code).toBe("REAUTH_REQUIRED");
+  });
+
+  it("decides as before when sign-in checks are not wired", async () => {
+    const governance = new DecisionGovernance(undefined, new RecordingAuditLogger());
+
+    expect((await governance.requireRecentSignIn(await approval(), { authSessionId: null, actorId: "approver" })).error).toBeUndefined();
   });
 });

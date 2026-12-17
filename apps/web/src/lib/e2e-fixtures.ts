@@ -79,6 +79,9 @@ export interface SeedResult {
   automationFlowId: string;
   // A session that has finished an analyse step, with its evidence table written.
   analyseSessionId: string;
+  // A pending approval whose step needs the approver to have signed in within
+  // the last five minutes.
+  recentSignInApprovalId: string;
   // `conversational → approval (pending)`, raised by the seed user so they are
   // the originator who may withdraw it. Its own session because withdrawing
   // moves the session off the approval node.
@@ -251,6 +254,7 @@ import {
   seedWithdrawableApprovalSession,
   seedOffSystemApprovalSession,
 } from "./e2e-fixtures-approval";
+import { seedRecentSignInApproval } from "./e2e-fixtures-recent-sign-in";
 
 
 // Storage paths the seeded fixtures point at. The bytes only have to exist and
@@ -508,6 +512,7 @@ export const seedE2EFixtures = async (container: Container): Promise<SeedResult>
   const extraction = await seedExtractionRun(container, ownerUserId);
   const automationFlowId = await seedAutomationFlow(container, ownerUserId);
   const analyse = await seedAnalyseSession(container, ownerUserId);
+  const recentSignIn = await seedRecentSignInApproval(container, ownerUserId);
 
   return {
     flowId: flow.id,
@@ -530,6 +535,7 @@ export const seedE2EFixtures = async (container: Container): Promise<SeedResult>
     extractionRunId: extraction.runId,
     automationFlowId,
     analyseSessionId: analyse.sessionId,
+    recentSignInApprovalId: recentSignIn.approvalId,
   };
 };
 

@@ -42,6 +42,32 @@ describe("separation of duties in the approval config", () => {
   });
 });
 
+describe("recent sign-in in the approval config", () => {
+  it("stores nothing when the window is left blank", () => {
+    expect(approvalConfigFromValues(DEFAULT_VALUES)).not.toHaveProperty("requireRecentSignIn");
+  });
+
+  it("stores the window in minutes when one is given", () => {
+    const config = approvalConfigFromValues({ ...DEFAULT_VALUES, requireRecentSignInMinutes: "15" });
+
+    expect(config.requireRecentSignIn).toBe(15);
+  });
+
+  it.each(["0", "-5", "abc", "1.5", "  "])("stores nothing for %j, which is not a whole number of minutes", (typed) => {
+    const config = approvalConfigFromValues({ ...DEFAULT_VALUES, requireRecentSignInMinutes: typed });
+
+    expect(config).not.toHaveProperty("requireRecentSignIn");
+  });
+
+  it("opens a node with no window with the field blank", () => {
+    expect(approvalValuesFromConfig({}).requireRecentSignInMinutes).toBe("");
+  });
+
+  it("reads the saved window back into the field", () => {
+    expect(approvalValuesFromConfig({ requireRecentSignIn: 15 }).requireRecentSignInMinutes).toBe("15");
+  });
+});
+
 describe("earlierApprovalSteps", () => {
   it("offers only the approval steps before this one", () => {
     const steps = earlierApprovalSteps([

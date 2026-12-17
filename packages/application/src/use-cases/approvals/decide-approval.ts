@@ -79,6 +79,10 @@ export interface DecideApprovalInput {
   // Set only by `CompleteCertificateSigning`, once the signature has been made
   // and validated. Written in the same guarded update as the decision.
   digitalSignature?: DigitalSignatureRecord;
+  // The authentication session the decision is made from, for a step that
+  // requires a recent sign-in (ADR-078 §4). Absent reads as no sign-in to vouch
+  // for, which such a step refuses.
+  authSessionId?: string | null;
 }
 
 export interface DecideApprovalOutput {
@@ -188,6 +192,13 @@ export class DecideApproval {
     if (!(await this.isAuthorisedDecider(approval, input))) {
       return err(domainError("FORBIDDEN", "Only the confirmed approver can decide this."));
     }
+
+    const recent = await this.governance?.requireRecentSignIn(approval, {
+      authSessionId: input.authSessionId ?? null,
+      actorId: input.decidedByUserId,
+      satisfiedElsewhere: input.digitalSignature !== undefined || input.offSystem !== undefined,
+    });
+    if (recent?.error) return recent;
 
     const separated = await this.governance?.separate(
       approval,
