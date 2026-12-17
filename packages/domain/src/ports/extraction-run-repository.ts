@@ -1,6 +1,7 @@
 import type { ExtractionDocument } from "../entities/extraction-document";
 import type { ExtractionFieldResult, ExtractionRecord } from "../entities/extraction-record";
 import type { ExtractionRun, RunMode, RunStatus } from "../entities/extraction-run";
+import type { ModelStamp, RunStage } from "../entities/run-stage";
 import type { Result } from "../result";
 
 export interface CreateRunInput {
@@ -15,6 +16,12 @@ export interface CreateRunInput {
   // Set at creation for an analyse run, whose work is known up front. Sample and
   // full runs leave it out and derive the total from the documents added.
   totalCount?: number;
+  // Set only for a session run: the guided session and analyse node it serves,
+  // the stages it will run, and what produced it (ADR-072 §1, §3, §5).
+  sessionId?: string;
+  nodeId?: string;
+  stages?: RunStage[];
+  modelStamp?: ModelStamp;
 }
 
 // How an analysis finished: how many documents it read and how many it could not
@@ -68,6 +75,8 @@ export interface IExtractionRunRepository {
   createRun(input: CreateRunInput): Promise<Result<ExtractionRun>>;
   getRun(runId: string): Promise<Result<ExtractionRun>>;
   updateRunStatus(runId: string, status: RunStatus): Promise<Result<void>>;
+  // Replaces a session run's stage list as the engine moves through its stages.
+  recordStages(runId: string, stages: RunStage[]): Promise<Result<void>>;
   // Resumes a run paused at the preview breakpoint: status back to `running` and
   // the boundary cleared so the run never pauses at it again (phase §6).
   continuePastPreview(runId: string): Promise<Result<void>>;

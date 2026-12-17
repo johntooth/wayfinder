@@ -14,6 +14,7 @@ import {
   type NewExtractionDocument,
   type NewExtractionRecord,
   type Result,
+  type RunStage,
   type RunStatus,
   type RunStatusCounts,
 } from "@wayfinder/domain";
@@ -42,6 +43,10 @@ const toRun = (row: RunRow): ExtractionRun => ({
   failedCount: row.failed_count,
   unreadableCount: row.unreadable_count,
   costUsd: row.cost_usd,
+  ...(row.session_id ? { sessionId: row.session_id } : {}),
+  ...(row.node_id ? { nodeId: row.node_id } : {}),
+  ...(row.stages ? { stages: row.stages } : {}),
+  ...(row.model_stamp ? { modelStamp: row.model_stamp } : {}),
 });
 
 const toDocument = (row: DocumentRow): ExtractionDocument => ({
@@ -106,11 +111,27 @@ export class DrizzleExtractionRunRepository implements IExtractionRunRepository 
           mode: input.mode,
           preview_boundary: input.previewBoundary,
           total_count: input.totalCount ?? 0,
+          session_id: input.sessionId ?? null,
+          node_id: input.nodeId ?? null,
+          stages: input.stages ?? null,
+          model_stamp: input.modelStamp ?? null,
         })
         .returning();
       return ok(toRun(row!));
     } catch (cause) {
       return this.fail("Failed to create the extraction run.", cause);
+    }
+  }
+
+  async recordStages(runId: string, stages: RunStage[]): Promise<Result<void>> {
+    try {
+      await this.db
+        .update(app_extraction_runs)
+        .set({ stages, updated_at: new Date() })
+        .where(eq(app_extraction_runs.id, runId));
+      return ok(undefined);
+    } catch (cause) {
+      return this.fail("Failed to record the run's stages.", cause);
     }
   }
 
