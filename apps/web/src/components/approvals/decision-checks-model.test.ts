@@ -4,6 +4,7 @@ import { assignmentNotice, decisionChecksNotice } from "./decision-checks-model"
 
 const checks = (overrides: Partial<DecisionChecks> = {}): DecisionChecks => ({
   separation: { rules: [], violations: [], skippedForTestRun: false },
+  signIn: { windowMinutes: null, recent: true, skippedForTestRun: false },
   evidence: null,
   ...overrides,
 });
@@ -18,7 +19,7 @@ const failing = {
 
 describe("decisionChecksNotice", () => {
   it("says nothing when the step sets no rules and the subject is not an analysis", () => {
-    expect(decisionChecksNotice(checks())).toEqual({ blocked: [], warnings: [], notes: [] });
+    expect(decisionChecksNotice(checks())).toEqual({ blocked: [], warnings: [], notes: [], reauthMinutes: null });
   });
 
   it("blocks the decision with the rule that bars the approver", () => {
@@ -94,6 +95,48 @@ describe("decisionChecksNotice", () => {
     expect(notice.notes).toEqual([
       "Evidence re-checked just now: all 4 quoted passages still match their documents.",
     ]);
+  });
+});
+
+describe("decisionChecksNotice — recent sign-in", () => {
+  it("asks the approver to sign in again when their sign-in is older than the step's window", () => {
+    const notice = decisionChecksNotice(
+      checks({ signIn: { windowMinutes: 15, recent: false, skippedForTestRun: false } }),
+    );
+
+    expect(notice.reauthMinutes).toBe(15);
+    expect(notice.warnings).toEqual(["This approval needs you to have signed in within the last 15 minutes."]);
+  });
+
+  it("asks for nothing when their sign-in is recent enough", () => {
+    const notice = decisionChecksNotice(checks({ signIn: { windowMinutes: 15, recent: true, skippedForTestRun: false } }));
+
+    expect(notice.reauthMinutes).toBeNull();
+    expect(notice.warnings).toEqual([]);
+  });
+
+  it("notes that a test run skips the window", () => {
+    const notice = decisionChecksNotice(checks({ signIn: { windowMinutes: 15, recent: true, skippedForTestRun: true } }));
+
+    expect(notice.reauthMinutes).toBeNull();
+    expect(notice.notes).toEqual(["The recent sign-in requirement is skipped in a test run."]);
+  });
+
+  it("does not ask when the decision is signed with a certificate, which proves identity afresh", () => {
+    const notice = decisionChecksNotice(
+      checks({ signIn: { windowMinutes: 15, recent: false, skippedForTestRun: false } }),
+      { signedWithCertificate: true },
+    );
+
+    expect(notice.reauthMinutes).toBeNull();
+    expect(notice.warnings).toEqual([]);
+    expect(notice.notes).toEqual(["Signing with your certificate counts as signing in again."]);
+  });
+
+  it("says 1 minute, not 1 minutes", () => {
+    const notice = decisionChecksNotice(checks({ signIn: { windowMinutes: 1, recent: false, skippedForTestRun: false } }));
+
+    expect(notice.warnings).toEqual(["This approval needs you to have signed in within the last minute."]);
   });
 });
 

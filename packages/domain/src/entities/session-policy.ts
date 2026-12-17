@@ -44,6 +44,14 @@ const MINUTE_MS = 60 * 1000;
 
 const elapsedMinutes = (from: Date, now: Date): number => (now.getTime() - from.getTime()) / MINUTE_MS;
 
+// Whether the person signed in within the last `windowMinutes` (ADR-078 §4). The
+// moment is when the session was issued, so activity since does not refresh it.
+// A time that is not known is not recent: the check fails closed.
+export const signInIsRecent = (windowMinutes: number, authenticatedAt: Date | null, now: Date): boolean => {
+  if (authenticatedAt === null) return false;
+  return elapsedMinutes(authenticatedAt, now) <= windowMinutes;
+};
+
 export const isSessionTimedOut = (
   policy: SessionPolicy,
   session: SessionTimestamps,

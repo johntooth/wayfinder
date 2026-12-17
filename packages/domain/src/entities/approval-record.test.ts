@@ -4,6 +4,7 @@ import {
   buildApprovalRecord,
   changesRequestedTargetOf,
   deriveStepKeys,
+  recentSignInWindowOf,
   separationOfDutiesOf,
 } from "./approval-record";
 import type { ApprovalNodeConfig } from "./flow-node";
@@ -19,6 +20,22 @@ describe("separationOfDutiesOf", () => {
     expect(separationOfDutiesOf({ ...baseConfig, separationOfDuties: { notRequester: true } })).toEqual({
       notRequester: true,
     });
+  });
+});
+
+describe("recentSignInWindowOf", () => {
+  it("is off for a node that sets no window", () => {
+    expect(recentSignInWindowOf(baseConfig)).toBeNull();
+  });
+
+  it("reads a configured window in minutes", () => {
+    expect(recentSignInWindowOf({ ...baseConfig, requireRecentSignIn: 15 })).toBe(15);
+  });
+
+  it("treats a window that is not a positive whole number of minutes as off", () => {
+    for (const requireRecentSignIn of [0, -5, 2.5, Number.NaN]) {
+      expect(recentSignInWindowOf({ ...baseConfig, requireRecentSignIn })).toBeNull();
+    }
   });
 });
 
