@@ -79,7 +79,7 @@ export class SettleAnalyseRuns {
     return {
       ...base,
       status: "completed",
-      ...(excluded > 0 ? { message: `${excluded} documents could not be analysed` } : {}),
+      ...(excluded > 0 ? { message: `${excluded} ${excluded === 1 ? "document" : "documents"} could not be analysed` } : {}),
       stepFields: output.fields,
     };
   }
