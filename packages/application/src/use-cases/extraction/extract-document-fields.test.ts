@@ -70,7 +70,15 @@ describe("extractDocumentFields", () => {
         confidence: 0.9,
         rationale: "Cover page.",
         provenance: "verbatim",
-        sourceRef: { documentId: "doc-acme", locator: "page 1", quote: "Acme Ltd proposes" },
+        sourceRef: {
+          documentId: "doc-acme",
+          locator: "page 1",
+          quote: "Acme Ltd proposes",
+          anchorLevel: "span",
+          start: 0,
+          end: 17,
+          check: "holds",
+        },
       },
       { key: "contract_value", value: "$1,200.00", confidence: 0.6, rationale: "Pricing sheet." },
     ]);
@@ -292,6 +300,8 @@ describe("extractDocumentFields", () => {
       documentId: "doc-a",
       locator: "page 1",
       quote: "Supplied by Acme Ltd",
+      anchorLevel: "document",
+      check: "fails",
     });
   });
 
@@ -465,6 +475,10 @@ describe("extractDocumentFields", () => {
       documentId: "doc-b",
       locator: "page 1",
       quote: "Beta Ltd",
+      anchorLevel: "span",
+      start: 0,
+      end: 8,
+      check: "holds",
     });
   });
 
@@ -490,6 +504,10 @@ describe("extractDocumentFields", () => {
       documentId: "doc-acme",
       locator: "page 1, header",
       quote: "Acme Ltd",
+      anchorLevel: "span",
+      start: 0,
+      end: 8,
+      check: "holds",
     });
   });
 
@@ -851,5 +869,84 @@ describe("extractionPromptCeiling", () => {
     expect(
       extractionPromptCeiling({ contextBudgetChars: 0, maxPromptTokens: 180_000, contextWindowTokens: 128_000 }, 1),
     ).toBe(128_000 - extractionOutputBudget(1));
+  });
+});
+
+describe("extractDocumentFields — evidence anchors (ADR-073)", () => {
+  const extractWithQuote = async (documentText: string, quote: string, value = "Acme Ltd") => {
+    const model = makeModel({
+      supplier_name: {
+        value,
+        confidence: 90,
+        rationale: "Cover page.",
+        sourceRef: { document: "a.pdf", locator: "page 1", quote },
+      },
+    });
+    const result = await extractDocumentFields(model, {
+      fields: [supplierName],
+      recordLabel: "Acme",
+      documentTexts: [{ documentId: "doc-a", filename: "a.pdf", text: documentText }],
+      contextDocs: [],
+      instruction: "",
+    });
+    return result.data![0]!;
+  };
+
+  it("anchors a quote that occurs once to the offsets of that occurrence", async () => {
+    const text = "Cover.\nSupplier: Acme Ltd, Bristol\nEnd.";
+    const quote = "Supplier: Acme Ltd, Bristol";
+
+    const field = await extractWithQuote(text, quote);
+
+    const start = text.indexOf(quote);
+    expect(field.sourceRef).toMatchObject({ anchorLevel: "span", start, end: start + quote.length, check: "holds" });
+  });
+
+  it("stores a quote that fails with check fails, withholds the verbatim stamp and keeps the reference", async () => {
+    const field = await extractWithQuote("Acme Ltd of Bristol", "Supplied by Acme Ltd");
+
+    expect(field.provenance).toBeUndefined();
+    expect(field.sourceRef).toMatchObject({ anchorLevel: "document", check: "fails", locator: "page 1" });
+    expect(field.sourceRef).not.toHaveProperty("start");
+  });
+
+  it("labels a composed value's supporting quote when the value is not inside it", async () => {
+    const field = await extractWithQuote("Total due: 1200 dollars", "Total due: 1200 dollars", "USD 1,200");
+
+    expect(field.provenance).toBeUndefined();
+    expect(field.sourceRef?.check).toBe("holds");
+  });
+
+  it("keeps a repeated quote at document level without offsets", async () => {
+    const field = await extractWithQuote("Acme Ltd.\nAcme Ltd.", "Acme Ltd.");
+
+    expect(field.sourceRef).toMatchObject({ anchorLevel: "document", check: "holds" });
+    expect(field.sourceRef).not.toHaveProperty("start");
+  });
+
+  it("takes offsets from the whole document even when the record is read in parts", async () => {
+    const feed = Array.from({ length: 2000 }, (_, index) => `Entry ${index}: ${"reading ".repeat(10)}`).join("\n\n");
+    const quote = "Entry 1500: reading";
+    const model = makeModel({
+      supplier_name: {
+        value: "reading",
+        confidence: 90,
+        rationale: "x",
+        sourceRef: { document: "feed.txt", locator: "entry 1500", quote },
+      },
+    });
+
+    const result = await extractDocumentFields(model, {
+      fields: [supplierName],
+      recordLabel: "Feed",
+      documentTexts: [{ documentId: "doc-feed", filename: "feed.txt", text: feed }],
+      contextDocs: [],
+      instruction: "",
+      budget: { contextBudgetChars: 400_000, maxPromptTokens: 30_000, contextWindowTokens: 1_000_000 },
+    });
+
+    expect((model.generateObject as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(1);
+    const { start, end } = result.data![0]!.sourceRef!;
+    expect(feed.slice(start, end)).toBe(quote);
   });
 });

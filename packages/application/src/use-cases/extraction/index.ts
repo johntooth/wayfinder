@@ -19,3 +19,4 @@ export * from "./merge-proposed-fields";
 export * from "./propose-extraction-fields";
 export * from "./start-session-run";
 export * from "./session-run-stages";
+export * from "./reverify-run-evidence";

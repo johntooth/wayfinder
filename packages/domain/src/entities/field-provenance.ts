@@ -37,11 +37,31 @@ export interface FieldDerivation {
 // after the fact. Optional only because rows written before the claim was
 // verified (ADR-053 §1, amended) carry a reference with no quote — a reference
 // the model returns now always has one.
+//
+// `anchorLevel`, `start`, `end` and `check` say how precisely the passage is
+// located and whether the quote was found in the document's text when the field
+// was written (ADR-073). All are optional: a row written before them reads as
+// `document` level with an unlabelled check, and is never back-filled.
 export interface FieldSourceRef {
   documentId: string;
   locator: string;
   quote?: string;
+  anchorLevel?: AnchorLevel;
+  // Character offsets into the document's extracted text, present only at
+  // `span` level. `end` is exclusive.
+  start?: number;
+  end?: number;
+  check?: EvidenceCheck;
 }
+
+// How precisely evidence is located (ADR-073 §1). `span` is a character range;
+// `element` is a page, cell or heading the extractor produced; `document` is the
+// document only.
+export type AnchorLevel = "span" | "element" | "document";
+
+// The outcome of checking a quote against the document's text: `holds` found it,
+// `fails` did not, `unchecked` had no quote to check.
+export type EvidenceCheck = "holds" | "fails" | "unchecked";
 
 // The provenance-bearing shape every accessor here reads. Structural rather than
 // `ExtractionFieldResult` so the accessors stay usable on a partial row and this
