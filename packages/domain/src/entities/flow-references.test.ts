@@ -238,6 +238,62 @@ describe("checkFlowReferences", () => {
 
     expect(issues).toEqual([]);
   });
+
+  it("treats a document step's signature and approval comment slots as produced", () => {
+    const issues = checkFlowReferences(
+      chain("a", "b"),
+      [
+        {
+          id: "a",
+          name: "Draft",
+          type: "conversational",
+          config: {
+            outputType: "generate_document",
+            documentTemplateFields: [
+              { key: "signed_by", label: "Signed by", type: "signature" },
+              { key: "reason", label: "Reason", type: "approval_comment" },
+            ],
+          },
+        },
+        reader("b", { signer: stepField("a", "signed_by"), why: stepField("a", "reason") }),
+      ],
+      { triggerInputs: [] },
+    );
+
+    expect(issues).toEqual([]);
+  });
+
+  it("treats the fields an approval decision and a sent email record as produced", () => {
+    const issues = checkFlowReferences(
+      chain("approve", "send", "b"),
+      [
+        { id: "approve", name: "Approve", type: "approval", config: {} },
+        { id: "send", name: "Send", type: "email", config: {} },
+        reader("b", {
+          decision: stepField("approve", "outcome"),
+          decider: stepField("approve", "decided_by"),
+          subject: stepField("send", "subject"),
+        }),
+      ],
+      { triggerInputs: [] },
+    );
+
+    expect(issues).toEqual([]);
+  });
+
+  it("still reports a field an approval step never records", () => {
+    const issues = checkFlowReferences(
+      chain("approve", "b"),
+      [
+        { id: "approve", name: "Approve", type: "approval", config: {} },
+        reader("b", { total: stepField("approve", "amount") }),
+      ],
+      { triggerInputs: [] },
+    );
+
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ code: "input_missing", location: "total" });
+  });
 });
 
 describe("describeReferenceIssues", () => {
