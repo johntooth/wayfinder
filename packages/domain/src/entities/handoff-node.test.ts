@@ -102,12 +102,34 @@ describe("validateHandoffNodeConfig", () => {
     expect(problems).toEqual(["Target 1 names a user to assign but none is chosen."]);
   });
 
-  it("flags a target that waits, which this step does not support yet", () => {
+  it("accepts a target the step waits on", () => {
+    expect(validateHandoffNodeConfig({ targets: [target({ mode: "wait" })] })).toEqual([]);
+  });
+
+  it("flags a mode that is neither continue nor wait", () => {
     const problems = validateHandoffNodeConfig({
-      targets: [{ ...target(), mode: "wait" } as unknown as HandoffTarget],
+      targets: [{ ...target(), mode: "later" } as unknown as HandoffTarget],
     });
 
-    expect(problems).toEqual(["Target 1 must continue; waiting for a result is not available."]);
+    expect(problems).toEqual(["Target 1 must either continue or wait for a result."]);
+  });
+
+  it("accepts a target that fills a contribution slot", () => {
+    expect(validateHandoffNodeConfig({ targets: [target({ slot: "finance" })] })).toEqual([]);
+  });
+
+  it("flags a waiting target that also names a slot, since the wait is its own join", () => {
+    const problems = validateHandoffNodeConfig({ targets: [target({ mode: "wait", slot: "finance" })] });
+
+    expect(problems).toEqual(["Target 1 waits for a result, so it cannot also fill a contribution slot."]);
+  });
+
+  it("flags two targets that wait on the same flow, which the step could not tell apart", () => {
+    const problems = validateHandoffNodeConfig({
+      targets: [target({ mode: "wait" }), target({ mode: "wait" })],
+    });
+
+    expect(problems).toEqual(["Target 2 repeats a flow this step already waits on."]);
   });
 });
 

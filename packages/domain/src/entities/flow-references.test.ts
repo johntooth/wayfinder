@@ -1,3 +1,4 @@
+import type { ContributionSlot } from "./contribution-slot";
 import { describe, expect, it } from "vitest";
 import type { FieldValueSource } from "./field-value-source";
 import { checkFlowReferences, describeReferenceIssues } from "./flow-references";
@@ -369,7 +370,12 @@ describe("checkFlowReferences — handoff targets", () => {
     config: { targets: [{ flowId, inputMapping, mode: "continue", assignee: { mode: "source_owner" } }] },
   });
 
-  const meta = (targets: Record<string, { name: string; triggerInputs: TriggerInput[] } | null>) => ({
+  const meta = (
+    targets: Record<
+      string,
+      { name: string; triggerInputs: TriggerInput[]; contributionSlots?: ContributionSlot[] } | null
+    >,
+  ) => ({
     triggerInputs: [],
     handoffTargets: targets,
   });
@@ -398,6 +404,40 @@ describe("checkFlowReferences — handoff targets", () => {
         location: "Executive sign-off.amount",
       }),
     ]);
+  });
+
+  describe("contribution slots", () => {
+    const slot = { key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true };
+    const targetMeta = (slots: ContributionSlot[]) =>
+      meta({ "flow-b": { name: "Executive sign-off", triggerInputs: [], contributionSlots: slots } });
+    const toSlot = (key: string): NodeFixture => ({
+      ...handoff({}),
+      config: {
+        targets: [{ flowId: "flow-b", inputMapping: {}, mode: "continue", assignee: { mode: "source_owner" }, slot: key }],
+      },
+    });
+
+    it("accepts a handoff to a slot the target declares", () => {
+      expect(checkFlowReferences([], [toSlot("finance")], targetMeta([slot]))).toEqual([]);
+    });
+
+    it("reports a handoff to a slot the target does not declare", () => {
+      const issues = checkFlowReferences([], [toSlot("legal")], targetMeta([slot]));
+
+      expect(issues).toEqual([
+        expect.objectContaining({
+          code: "target_slot_unknown",
+          location: "Executive sign-off.legal",
+          message: expect.stringContaining('"legal"'),
+        }),
+      ]);
+    });
+
+    it("reports a slot handoff to a target that declares no slots", () => {
+      expect(checkFlowReferences([], [toSlot("finance")], targetMeta([])).map((issue) => issue.code)).toEqual([
+        "target_slot_unknown",
+      ]);
+    });
   });
 
   it("reports a required target input mapped to none as missing", () => {

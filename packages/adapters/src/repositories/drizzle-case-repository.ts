@@ -1,5 +1,5 @@
 import { domainError, err, ok, type Case, type ICaseRepository, type NewCase, type Result } from "@wayfinder/domain";
-import { eq } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { app_cases } from "../db/schema/wayfinder";
 
@@ -12,6 +12,13 @@ const toCase = (row: CaseRow): Case => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
+
+// FOR NO KEY UPDATE rather than FOR UPDATE: the sessions and handoffs written
+// while the lock is held reference this row, and a foreign-key check takes a
+// KEY SHARE lock on it that a plain FOR UPDATE would make the lock holder wait
+// on from its own connection.
+export const buildCaseLockStatement = (caseId: string): SQL =>
+  sql`SELECT ${app_cases.id} FROM ${app_cases} WHERE ${app_cases.id} = ${caseId} FOR NO KEY UPDATE`;
 
 export class DrizzleCaseRepository implements ICaseRepository {
   constructor(private readonly db: Database) {}
@@ -26,6 +33,18 @@ export class DrizzleCaseRepository implements ICaseRepository {
       return ok(toCase(row));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to create the case.", cause));
+    }
+  }
+
+  async withLock<Value>(caseId: string, action: () => Promise<Result<Value>>): Promise<Result<Value>> {
+    try {
+      return await this.db.transaction(async (transaction) => {
+        const locked = (await transaction.execute(buildCaseLockStatement(caseId))) as unknown as unknown[];
+        if (locked.length === 0) return err(domainError("NOT_FOUND", `Case ${caseId} not found.`));
+        return action();
+      });
+    } catch (cause) {
+      return err(domainError("INFRA_FAILURE", "Failed to serialise on the case.", cause));
     }
   }
 

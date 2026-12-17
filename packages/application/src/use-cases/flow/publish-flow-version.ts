@@ -2,6 +2,7 @@ import {
   buildFlowSnapshot,
   checkFlowReferences,
   describeReferenceIssues,
+  validateContributionSlots,
   domainError,
   err,
   ok,
@@ -118,6 +119,11 @@ export class PublishFlowVersion {
           `This flow cannot be published until every imported reference is resolved. Still missing: ${unresolved.join("; ")}.`,
         ),
       );
+    }
+
+    const slotProblems = validateContributionSlots(flow.contributionSlots ?? []);
+    if (slotProblems.length > 0) {
+      return err(domainError("VALIDATION_FAILED", `This flow cannot be published: ${slotProblems.join(" ")}`));
     }
 
     const verbatim = await this.describeVerbatimViolations(nodesResult.data);

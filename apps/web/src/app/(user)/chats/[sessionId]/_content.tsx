@@ -19,6 +19,7 @@ import { ChatActionsMenu } from "@/components/chat/chat-actions-menu";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { ChatDisclaimerModal } from "@/components/chat/chat-disclaimer-modal";
 import { ApprovalGate } from "@/components/chat/approval-gate";
+import { AwaitingContributions } from "@/components/chat/awaiting-contributions";
 import { BranchOverrideModal } from "@/components/chat/branch-override-modal";
 import { toBranchOptions } from "@/lib/chat/branch-options";
 import { RewindForkModal } from "@/components/chat/rewind-fork-modal";
@@ -676,6 +677,8 @@ export function ChatSessionContent({ sessionId }: { sessionId: string }) {
           <span className="text-[12px] text-[#666055]">{typingLabel}</span>
         </div>
       )}
+
+      <AwaitingContributions sessionId={sessionId} />
 
       {isAwaitingConfirmation && !isConfirmingStep && currentNode && session.status === "active" && !isReadOnly && (
         <ConfirmStepCard stepName={currentNode.name} onProceed={handleConfirmStep} />

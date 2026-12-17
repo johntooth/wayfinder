@@ -491,6 +491,13 @@
       "when": 1797546162571,
       "tag": "0068_handoff_documents_and_hashes",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797547726047,
+      "tag": "0069_handoff_contribution_slots",
+      "breakpoints": true
     }
   ]
 }

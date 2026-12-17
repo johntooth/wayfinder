@@ -13,6 +13,7 @@ import {
 } from "@wayfinder/domain";
 import type { UnattendedIncident } from "../notifications/notify-unattended-incident";
 import { AdvanceUnattendedRun, type UnattendedStepRunners } from "./advance-unattended-run";
+import type { EvaluateJoin } from "./evaluate-join";
 
 class InMemorySessions {
   rows = new Map<string, Session>();
@@ -83,6 +84,7 @@ const build = (
   session: Session,
   overrides: Partial<UnattendedStepRunners> = {},
   enabled: (type: FlowNodeType) => boolean = () => true,
+  join?: Pick<EvaluateJoin, "execute">,
 ): Harness => {
   const sessions = new InMemorySessions();
   sessions.rows.set(session.id, session);
@@ -119,7 +121,7 @@ const build = (
     },
     runHandoff: async ({ node: current }) => {
       calls.push(`handoff:${current.id}`);
-      return ok({ delivered: [] });
+      return ok({ delivered: [], awaiting: false });
     },
     scheduleNode: async ({ node: current }) => {
       calls.push(`schedule:${current.id}`);
@@ -158,6 +160,7 @@ const build = (
         return ok(null);
       },
     },
+    ...(join ? { join } : {}),
     newId: () => `id-${(sequence += 1)}`,
     now: () => new Date("2026-10-22T00:00:00.000Z"),
   });
@@ -341,6 +344,50 @@ describe("AdvanceUnattendedRun", () => {
       code: "FORBIDDEN",
       message: "Sign-off does not accept handoffs from Triage.",
     });
+  });
+
+  it("parks a handoff step that is waiting on the flows it handed off to, and does not move on", async () => {
+    const harness = build(
+      { nodes: [node("hand", "handoff"), node("mail", "email")], edges: [edge("hand", "mail")] },
+      runSession({ currentNodeId: "hand" }),
+      { runHandoff: async () => ok({ delivered: [], awaiting: true }) },
+    );
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(result.data).toEqual({ status: "waiting", nodeId: "hand" });
+    expect(harness.sessions.rows.get("session-1")!.currentNodeId).toBe("hand");
+    expect(harness.incidents).toEqual([]);
+  });
+
+  it("holds the first step while the join is waiting on a contribution, and runs nothing", async () => {
+    const harness = build(
+      { nodes: [node("ai", "ai_task")], edges: [] },
+      runSession({ currentNodeId: "ai" }),
+      {},
+      () => true,
+      { execute: async () => ok({ held: true as const, awaiting: [], nodeId: "ai" }) },
+    );
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(result.data).toEqual({ status: "waiting", nodeId: "ai" });
+    expect(harness.calls).toEqual([]);
+  });
+
+  it("runs the first step once the join has released", async () => {
+    const harness = build(
+      { nodes: [node("ai", "ai_task")], edges: [] },
+      runSession({ currentNodeId: "ai" }),
+      {},
+      () => true,
+      { execute: async () => ok({ held: false as const }) },
+    );
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(result.data).toEqual({ status: "completed" });
+    expect(harness.calls).toEqual(["ai_task:ai"]);
   });
 
   it("resumes a handoff step the sweeper finds parked", async () => {

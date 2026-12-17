@@ -240,6 +240,11 @@ When someone decides an approval in a session that other sessions fed through ha
 
 _Why it matters:_ A decision made on the back of three teams' work has to be explainable later. The lineage lets an auditor follow it back to the exact inputs, without handing the approver access to work they were never meant to see, and without a retention sweep quietly removing the evidence.
 
+### Contribution Slots, Joins and Wait-for-Result
+A flow can declare **contribution slots**: named places where other flows' work lands, such as a legal review and a finance review for one case. A handoff step can fill a slot instead of starting a fresh session, and the receiving flow's session is created once per case however many contributions arrive together. A session started this way waits at its first step until every required slot has reported, shows which are still outstanding, and then carries on with each slot's outcome (approved, rejected, withdrawn or failed), who decided it, and the values it carried, all available to branch rules, approval subjects, templates and later steps. A handoff step can instead **wait for its result**: it pauses until the session it started finishes, then continues with how that session ended. Slots are versioned with the flow, so a handoff to a slot that does not exist is refused at publish.
+
+_Why it matters:_ Real approvals need several teams to answer before anyone moves on. Joining on recorded outcomes means the receiving team starts with everything it needs, and the person who asked can see exactly who is still holding things up.
+
 ### Microsoft 365 Email Provider
 Admins can configure Microsoft 365/Exchange as the outbound email provider for notifications, alongside SMTP, and control which events (session complete, flow shared) trigger an email.
 
