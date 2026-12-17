@@ -155,6 +155,17 @@ describe("SettleAnalyseRuns", () => {
     expect(deps.applied[0]!.message).toContain("2");
   });
 
+  it("names a single excluded document in the singular", async () => {
+    const deps = build({
+      runs: { "run-1": runWith("partial", { failedCount: 1 }) },
+      records: [record("d1", verdict("has_insurance", "pass"), verdict("has_abn", "pass"))],
+    });
+
+    await deps.useCase.execute({ limit: 10 });
+
+    expect(deps.applied[0]!.message).toBe("1 document could not be analysed");
+  });
+
   it("fails the step when no document could be analysed", async () => {
     const deps = build({ runs: { "run-1": runWith("partial", { failedCount: 3 }) }, records: [record("d1")] });
 

@@ -53,6 +53,19 @@ const promptName = (treePath: string): string => {
 // What a session run adds to a document's work: the digest of the stage's config
 // and the model, which together with the document's content hash decide whether
 // a receipt lets the unit be skipped (ADR-072 §4).
+// Carried-over fields cite the earlier run's document. The bytes are the same,
+// so the anchor still holds, but it must name this run's document: a reader or a
+// re-check only knows the run's own documents.
+const citingDocument = (
+  fields: ExtractionFieldResult[],
+  earlierDocumentId: string,
+  documentId: string,
+): ExtractionFieldResult[] =>
+  fields.map((field) => {
+    if (field.sourceRef?.documentId !== earlierDocumentId) return field;
+    return { ...field, sourceRef: { ...field.sourceRef, documentId } };
+  });
+
 export interface SessionRunContext {
   stageConfigDigest: string;
   model: string;
@@ -176,8 +189,9 @@ export class ProcessExtractionTask {
     if (found.error) return found;
     if (!found.data || !receiptMatches(found.data, key)) return ok(null);
 
-    const earlier = await this.earlierFields(found.data.documentId);
-    if (!earlier) return ok(null);
+    const earlierFields = await this.earlierFields(found.data.documentId);
+    if (!earlierFields) return ok(null);
+    const earlier = citingDocument(earlierFields, found.data.documentId, document.id);
 
     const current = await this.recordContext(document);
     if (current.multiFile) return ok(null);
