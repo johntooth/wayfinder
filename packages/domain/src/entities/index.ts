@@ -115,6 +115,8 @@ export * from "./mcp-call-job";
 export * from "./tool-citation";
 export * from "./tool-progress";
 export * from "./extraction-run";
+export * from "./run-stage";
+export * from "./stage-receipt";
 export * from "./extraction-document";
 export * from "./flow-observation";
 export * from "./flow-lesson";

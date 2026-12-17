@@ -26,6 +26,7 @@ import {
   CsvWriter,
   DrizzleExtractionDraftRepository,
   DrizzleExtractionRunRepository,
+  DrizzleStageReceiptRepository,
   SniffingDocumentTypeDetector,
   XlsxWriter,
   ZipIngestor,
@@ -96,6 +97,7 @@ export const buildExtractionModule = ({
     documentExtractor,
     languageModel,
     { resolvePromptBudget },
+    new DrizzleStageReceiptRepository(db),
   );
 
   return {

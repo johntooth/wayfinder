@@ -58,6 +58,18 @@ describe("buildDeleteExpiredStatement", () => {
     expect(params).toContain("s-2");
   });
 
+  // A session run belongs to the session's lifetime, not to the standalone-run
+  // retention window (ADR-072 §5): the sweep must never pick one, whatever its age.
+  it("never sweeps an extraction run that serves a session", () => {
+    const { sql } = render("app_extraction_runs", cutoff, 100);
+    expect(sql.toLowerCase()).toMatch(/"session_id" is null/);
+  });
+
+  it("leaves other targets without a session-link condition", () => {
+    const { sql } = render("app_error_log", cutoff, 100);
+    expect(sql.toLowerCase()).not.toContain("is null");
+  });
+
   it("adds no session exclusion when nothing is held", () => {
     const { sql } = new PgDialect().sqlToQuery(
       buildDeleteExpiredStatement("app_session_messages", cutoff, 100, []),

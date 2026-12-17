@@ -83,6 +83,7 @@ export * from "./mcp-server-secret-store";
 export * from "./mcp-tool-repository";
 export * from "./mcp-call-queue";
 export * from "./extraction-run-repository";
+export * from "./stage-receipt-repository";
 export * from "./extraction-draft-repository";
 export * from "./archive-extractor";
 export * from "./flow-observation-repository";

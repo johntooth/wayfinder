@@ -19,7 +19,7 @@ import {
   uuid,
   vector,
 } from "drizzle-orm/pg-core";
-import type { ExtractionFieldResult, FlowPermission, FlowSnapshot, FlowVersionStatus, FlowVisibility } from "@wayfinder/domain";
+import type { ExtractionFieldResult, ModelStamp, RunStage, FlowPermission, FlowSnapshot, FlowVersionStatus, FlowVisibility } from "@wayfinder/domain";
 import type {
   AiTurnPayload,
   PendingExecutions,
@@ -659,11 +659,19 @@ export const app_extraction_runs = pgTable(
     failed_count: integer("failed_count").notNull().default(0),
     unreadable_count: integer("unreadable_count").notNull().default(0),
     cost_usd: real("cost_usd").notNull().default(0),
+    // A session run serves one analyse node of a guided session (ADR-072 §1).
+    // Deleting the session sets the link null, which hands the run back to the
+    // standalone retention policy; node_id is a snapshot node id, not a row.
+    session_id: uuid("session_id").references(() => app_sessions.id, { onDelete: "set null" }),
+    node_id: uuid("node_id"),
+    stages: jsonb("stages").$type<RunStage[]>(),
+    model_stamp: jsonb("model_stamp").$type<ModelStamp>(),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
     by_flow: index("app_extraction_runs_flow_id_idx").on(t.flow_id),
+    by_session: index("app_extraction_runs_session_id_idx").on(t.session_id),
     // Backs listClaimableRunIds and the retention sweep's oldest-first scan.
     by_status: index("app_extraction_runs_status_idx").on(t.status),
     by_created: index("app_extraction_runs_created_at_idx").on(t.created_at),
