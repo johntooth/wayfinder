@@ -1,3 +1,10 @@
+import {
+  checkFlowReferences,
+  type FlowNodeType,
+  type ReferenceIssue,
+  type TriggerInput,
+} from "@wayfinder/domain";
+
 // Onboarding guidance derived from the canvas graph: which steps are stranded,
 // and where the "create the next step" prompt belongs. Kept free of React and of
 // React Flow's runtime so the rules can be unit-tested on their own.
@@ -306,4 +313,37 @@ export function findForksMissingBranchRule(
     forks.push({ nodeId, stepName: stepNameOf(nodes, nodeId), missingCount });
   }
   return forks;
+}
+
+const FLOW_NODE_TYPE_BY_CANVAS_TYPE: Record<string, FlowNodeType> = {
+  conversationalNode: "conversational",
+  autoNode: "auto",
+  scheduledNode: "scheduled",
+  approvalNode: "approval",
+  mcpNode: "mcp",
+  aiTaskNode: "ai_task",
+  emailNode: "email",
+};
+
+/**
+ * References a publish would refuse (ADR-071): a step reading a field that
+ * does not exist, comes later, or sits on another branch. The same pure checker
+ * runs at publish, so the canvas can say so while the flow is still being drawn
+ * instead of after the author presses Publish.
+ */
+export function findReferenceIssues(
+  nodes: GuidanceNode[],
+  edges: GuidanceEdge[],
+  triggerInputs: readonly TriggerInput[],
+): ReferenceIssue[] {
+  return checkFlowReferences(
+    edges.map((edge) => ({ fromNodeId: edge.source, toNodeId: edge.target })),
+    nodes.map((node) => ({
+      id: node.id,
+      name: stepNameOf(nodes, node.id),
+      type: FLOW_NODE_TYPE_BY_CANVAS_TYPE[node.type ?? ""] ?? "conversational",
+      config: configOf(node),
+    })),
+    { triggerInputs },
+  );
 }

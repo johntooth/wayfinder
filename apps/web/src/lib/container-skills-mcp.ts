@@ -19,6 +19,7 @@ import {
   UpdateMcpServer,
   UpdateMcpToolSettings,
   UpdateSkill,
+  type SessionReferenceReporter,
 } from "@wayfinder/application";
 import {
   AuditingMcpClient,
@@ -51,6 +52,7 @@ interface SkillsAndMcpDependencies {
   sessions: ISessionRepository;
   languageModel: ILanguageModel;
   sessionStepOutputs: ISessionStepOutputRepository;
+  referenceReporter: SessionReferenceReporter;
   encryption: SettingsEncryptionService;
   auditLogger: IAuditLogger;
   logger: ILogger;
@@ -68,6 +70,7 @@ export const buildSkillsAndMcp = ({
   sessions,
   languageModel,
   sessionStepOutputs,
+  referenceReporter,
   encryption,
   auditLogger,
   logger,
@@ -105,7 +108,7 @@ export const buildSkillsAndMcp = ({
       updateMcpToolSettings: new UpdateMcpToolSettings(mcpTools),
       listMcpServersWithTools: new ListMcpServersWithTools(mcpServerDirectory),
       resolveStepTools: new ResolveStepTools(mcpServers),
-      runMcpNode: new RunMcpNode(sessions, languageModel, mcpServers, mcpCallQueue, sessionStepOutputs),
+      runMcpNode: new RunMcpNode(sessions, languageModel, mcpServers, mcpCallQueue, sessionStepOutputs, undefined, referenceReporter),
     },
   };
 };

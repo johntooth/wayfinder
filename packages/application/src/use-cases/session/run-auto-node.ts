@@ -12,9 +12,11 @@ import {
   type Result,
   type Session,
   type SessionMessage,
+  type UnresolvedReference,
 } from "@wayfinder/domain";
 import { accumulateInsights } from "../../services/accumulate-insights";
 import { resolveFieldValues } from "../../services/resolve-field-values";
+import type { SessionReferenceReporter } from "../../services/session-reference-reporter";
 import { blankRequiredInputs } from "./required-inputs";
 import { updatePendingExecutions, withoutEntry } from "./pending-executions";
 import { autoNodeConfigProblem, autoNodeExecutorFor, type NodeExecutors } from "./auto-node-executor";
@@ -71,6 +73,7 @@ export class RunAutoNode {
     private readonly executors: NodeExecutors,
     private readonly sessionStepOutputs: ISessionStepOutputRepository,
     private readonly clock: RunAutoNodeClock = defaultClock,
+    private readonly referenceReporter?: SessionReferenceReporter,
   ) {}
 
   async execute(input: RunAutoNodeInput): Promise<Result<RunAutoNodeOutput>> {
@@ -81,6 +84,7 @@ export class RunAutoNode {
 
     const requestFields = config.requestFields ?? [];
     const priorOutputs = await this.sessionStepOutputs.listBySession(input.session.id);
+    const unresolved: UnresolvedReference[] = [];
     const fieldsResult = await resolveFieldValues(this.languageModel, {
       fields: requestFields,
       valueSources: config.requestFieldValues ?? {},
@@ -93,8 +97,16 @@ export class RunAutoNode {
       userId: input.userId,
       flowId: input.flow.id,
       sessionId: input.session.id,
+      onUnresolvedReference: (reference) => unresolved.push(reference),
     });
     if (fieldsResult.error) return fieldsResult;
+    await this.referenceReporter?.recordUnresolved({
+      sessionId: input.session.id,
+      flowId: input.flow.id,
+      node: { id: input.node.id, name: input.node.name },
+      actorId: input.userId,
+      references: unresolved,
+    });
 
     const missingFields = blankRequiredInputs(config, fieldsResult.data);
     if (missingFields.length > 0) {

@@ -111,6 +111,7 @@ import {
   UpdateRolePermissions,
   UpdateUser,
   UpsertFeatureFlag,
+  SessionReferenceReporter,
 } from "@wayfinder/application";
 import { buildApprovalNotifiers } from "./container-approval-notifiers";
 import { buildFlowTestUseCases } from "./container-flow-test-use-cases";
@@ -476,6 +477,7 @@ const build = () => {
 
   const approvals = new DrizzleApprovalRepository(db);
   const hrDatasets = new DrizzleHrDatasetRepository(db);
+  const sessionReferenceReporter = new SessionReferenceReporter(sessionMessages, auditLogger);
   const skillsAndMcp = buildSkillsAndMcp({
     db,
     usageRepo,
@@ -483,6 +485,7 @@ const build = () => {
     sessions,
     languageModel: llm,
     sessionStepOutputs,
+    referenceReporter: sessionReferenceReporter,
     encryption: settingsEncryption,
     auditLogger,
     logger,
@@ -627,7 +630,7 @@ const build = () => {
     pdfRendering: signing.pdfRendering, decisionSigning: signing.decisionSigning,
   });
 
-  const automation = buildAutomation({ db, secretCipher: settingsEncryption, languageModel: llm, sessions, sessionMessages, sessionStepOutputs, flows, flowNodes, flowEdges, flowVersions, approvals, confirmAndSend: approvalUseCases.confirmAndSend, reportingLineResolver, users, groups, objectStorage, emailSender, notificationLog, notificationConfig, auditLogger, loadAutomationConfig: () => runtimeConfig.getAutomationConfig() });
+  const automation = buildAutomation({ db, secretCipher: settingsEncryption, languageModel: llm, sessions, sessionMessages, sessionStepOutputs, flows, flowNodes, flowEdges, flowVersions, approvals, confirmAndSend: approvalUseCases.confirmAndSend, reportingLineResolver, referenceReporter: sessionReferenceReporter, users, groups, objectStorage, emailSender, notificationLog, notificationConfig, auditLogger, loadAutomationConfig: () => runtimeConfig.getAutomationConfig() });
 
   return {
     env,
@@ -644,7 +647,7 @@ const build = () => {
     resolveSession: resolveCachedSession,
     revokeUserSessions: revokeSessionsForUser,
     resolveEffectivePermissions,
-    services: { llm, agent, sessionAgent, errorLogger, auditLogger, documentExtractor, documentIndexer, emailSender, n8nWorkflowDirectory, agentDirectory, a2aTaskClient, quotaEnforcer, llmGovernor, sessionEvents, authRateLimiter, chatRateLimiter, valueSetProvider: lookupSources.valueSetProvider, builtInEngines: signing.builtInEngines, ...skillsAndMcp.services, ...automation.services },
+    services: { sessionReferenceReporter, llm, agent, sessionAgent, errorLogger, auditLogger, documentExtractor, documentIndexer, emailSender, n8nWorkflowDirectory, agentDirectory, a2aTaskClient, quotaEnforcer, llmGovernor, sessionEvents, authRateLimiter, chatRateLimiter, valueSetProvider: lookupSources.valueSetProvider, builtInEngines: signing.builtInEngines, ...skillsAndMcp.services, ...automation.services },
     repos: { users, conversations, errorLogs, featureFlags, featureFlagRoles, roles, userRoles, groups, organisations, usageRepo, budgets, jobRepo, flows, flowNodes, flowEdges, flowVersions, sessions, sessionParticipants, sessionMessages, sessionUploads, sessionStepOutputs, flowTestFixtures, schedules, scheduleRuns, systemSettings, contextDocContent, documentChunks, chunkCuration, answerFeedback, hybridRetriever, reindexSource, notificationLog, approvals, hrDatasets, auditQuery, legalHolds, extractionRuns: extraction.repository, extractionDrafts: extraction.draftRepository, lookupSources: lookupSources.repository, documentGenerationJobs: new DrizzleDocumentGenerationJobQueue(db), ...skillsAndMcp.repos, ...automation.repos },
     useCases: {
       ...documentUseCases,
@@ -752,7 +755,7 @@ const build = () => {
       restoreFlowVersion: new RestoreFlowVersion(flowVersions, auditLogger),
       syncFlowDraft: new SyncFlowDraft(flows, flowNodes, flowEdges, flowVersions),
       ...extraction.useCases,
-      runAutoNode: new RunAutoNode(sessions, llm, nodeExecutors, sessionStepOutputs),
+      runAutoNode: new RunAutoNode(sessions, llm, nodeExecutors, sessionStepOutputs, undefined, sessionReferenceReporter),
       applyAutoNodeResult: new ApplyAutoNodeResult(sessions, flowNodes, flowEdges, sessionStepOutputs, notifyOnSessionComplete, notifyOnStepComplete, { sessionMessages, sessionEvents }),
       scheduleNodeEvent: new ScheduleNodeEvent(schedules, clock, llm),
       advanceScheduledNode: new AdvanceScheduledNode(sessions, flowEdges, notifyOnSessionComplete, notifyOnStepComplete),
