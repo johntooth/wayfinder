@@ -311,3 +311,50 @@ describe("describeReferenceIssues", () => {
     expect(lines[0]).toContain("input_missing");
   });
 });
+
+describe("checkFlowReferences — analyse document steps", () => {
+  const analyse = (documentSteps: string[]): NodeFixture => ({
+    id: "analyse",
+    name: "Analyse",
+    type: "analyse",
+    config: { documentSteps },
+  });
+
+  it("accepts document steps that run before the analyse step", () => {
+    const issues = checkFlowReferences(chain("upload", "analyse"), [producer("upload", []), analyse(["upload"])], {
+      triggerInputs: [],
+    });
+    expect(issues).toEqual([]);
+  });
+
+  it("reports a document step that is not in the flow", () => {
+    const issues = checkFlowReferences(chain("upload", "analyse"), [producer("upload", []), analyse(["gone"])], {
+      triggerInputs: [],
+    });
+    expect(issues).toEqual([expect.objectContaining({ code: "input_missing", nodeId: "analyse", location: "documents" })]);
+  });
+
+  it("reports a document step that runs after the analyse step", () => {
+    const issues = checkFlowReferences(chain("analyse", "upload"), [producer("upload", []), analyse(["upload"])], {
+      triggerInputs: [],
+    });
+    expect(issues).toEqual([expect.objectContaining({ code: "input_out_of_order", location: "documents" })]);
+  });
+
+  it("reports a document step on a branch that never leads to the analyse step", () => {
+    const issues = checkFlowReferences(
+      [
+        { fromNodeId: "start", toNodeId: "upload" },
+        { fromNodeId: "start", toNodeId: "analyse" },
+      ],
+      [producer("start", []), producer("upload", []), analyse(["upload"])],
+      { triggerInputs: [] },
+    );
+    expect(issues).toEqual([expect.objectContaining({ code: "input_unreachable", location: "documents" })]);
+  });
+
+  it("reads an analyse step with no document steps as every upload in the session", () => {
+    const issues = checkFlowReferences([], [analyse([])], { triggerInputs: [] });
+    expect(issues).toEqual([]);
+  });
+});

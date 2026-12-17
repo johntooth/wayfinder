@@ -14,7 +14,8 @@ export type FlowNodeType =
   | "approval"
   | "mcp"
   | "ai_task"
-  | "email";
+  | "email"
+  | "analyse";
 
 export type ApproverSourceMode =
   | "first_level_supervisor"

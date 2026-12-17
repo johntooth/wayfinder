@@ -113,6 +113,10 @@ const build = (
       await sessions.update(session.id, { currentNodeId: next?.toNodeId ?? null });
       return ok({ applied: true, advanced: true });
     },
+    runAnalyse: async ({ node: current }) => {
+      calls.push(`analyse:${current.id}`);
+      return ok({ runId: "run-1" });
+    },
     scheduleNode: async ({ node: current }) => {
       calls.push(`schedule:${current.id}`);
       return ok({ status: "active" } as never);
@@ -283,6 +287,27 @@ describe("AdvanceUnattendedRun", () => {
     const result = await harness.useCase.execute({ sessionId: "session-1" });
 
     expect(result.data).toEqual({ status: "waiting", nodeId: "n8n" });
+  });
+
+  it("starts an analyse step's run and waits for the batch engine to settle it", async () => {
+    const harness = build({ nodes: [node("analyse", "analyse"), node("mail", "email")], edges: [edge("analyse", "mail")] }, runSession({ currentNodeId: "analyse" }));
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(harness.calls).toEqual(["analyse:analyse"]);
+    expect(result.data).toEqual({ status: "waiting", nodeId: "analyse" });
+  });
+
+  it("fails the run when an analyse step cannot start", async () => {
+    const harness = build(
+      { nodes: [node("analyse", "analyse")], edges: [] },
+      runSession({ currentNodeId: "analyse" }),
+      { runAnalyse: async () => err(domainError("VALIDATION_FAILED", "There are no uploaded documents for this step to analyse.")) },
+    );
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(result.data).toMatchObject({ status: "failed" });
   });
 
   it("raises an approval step's request and alerts the owner only when no approver could be assigned", async () => {

@@ -1,11 +1,11 @@
-import { isUnattendedOrigin, type FlowNodeType } from "@wayfinder/domain";
+import { isUnattendedOrigin, type FlowNodeType, type StepOutputField } from "@wayfinder/domain";
 import type { getContainer } from "@/lib/container";
 import { kickUnattendedRun, prepareConversationalStep } from "./unattended-runs";
 
 type Container = ReturnType<typeof getContainer>;
 
 // Steps the run driver can take without a person (ADR-065 §2).
-const DRIVER_STEPS: readonly FlowNodeType[] = ["ai_task", "email", "auto", "mcp"];
+const DRIVER_STEPS: readonly FlowNodeType[] = ["ai_task", "email", "auto", "mcp", "analyse"];
 
 export interface AgentStepResult {
   sessionId: string;
@@ -14,6 +14,8 @@ export interface AgentStepResult {
   status: "completed" | "failed";
   data: Record<string, unknown>;
   message?: string;
+  // The step output, for a step (analyse) whose output is not its response fields.
+  stepFields?: StepOutputField[];
 }
 
 // An A2A agent step's result (its task, polled to the end): apply it as any auto

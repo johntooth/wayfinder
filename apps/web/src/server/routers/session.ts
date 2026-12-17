@@ -159,7 +159,7 @@ async function enrichSessions(
 // An approver who is not the session owner may still open the session read-only
 // to see what they are signing off on. Matches by user id and by email so an
 // approval assigned before the recipient had an account is honoured (ADR-018).
-async function viewerIsSessionApprover(
+export async function viewerIsSessionApprover(
   container: Container,
   userId: string,
   sessionId: string,

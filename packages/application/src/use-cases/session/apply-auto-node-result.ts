@@ -36,6 +36,10 @@ export interface ApplyAutoNodeResultInput {
   // from the step can be traced back without a field claiming a source it never
   // used.
   citations?: ToolRecordCitation[];
+  // The step output as the caller built it, for a step whose output is not its
+  // node's response fields (an analyse step writes counts and tallies). When set,
+  // nothing is coerced from `data`.
+  stepFields?: StepOutputField[];
 }
 
 const withCitations = (
@@ -136,9 +140,9 @@ export class ApplyAutoNodeResult {
   private async persistStepOutput(flowId: string, input: ApplyAutoNodeResultInput, node: FlowNode): Promise<void> {
     const config = node.config as unknown as AutoNodeConfig;
     const responseFields = config.responseFields ?? [];
-    const fields = input.verbatim
+    const fields = input.stepFields ?? (input.verbatim
       ? coerceVerbatimFields(responseFields, input.data)
-      : coerceStructuredFields(responseFields, input.data);
+      : coerceStructuredFields(responseFields, input.data));
 
     await this.sessionStepOutputs.create({
       sessionId: input.sessionId,

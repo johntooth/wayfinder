@@ -36,7 +36,7 @@ export interface RawNode {
   id: string;
   name: string;
   colour: string | null;
-  type?: "conversational" | "auto" | "scheduled" | "approval" | "mcp" | "ai_task" | "email";
+  type?: "conversational" | "auto" | "scheduled" | "approval" | "mcp" | "ai_task" | "email" | "analyse";
   positionX: number;
   positionY: number;
   config: Record<string, unknown>;

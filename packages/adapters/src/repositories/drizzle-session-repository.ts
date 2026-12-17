@@ -7,6 +7,7 @@ import {
   type ISessionRepository,
   type NewSession,
   type PendingA2aTask,
+  type PendingExtractionRun,
   type Result,
   type Session,
   type SessionListPage,
@@ -100,6 +101,9 @@ export const buildMarkA2aTaskPolledStatement = (sessionId: string, correlationId
   WHERE ${app_sessions.id} = ${sessionId}
     AND ${app_sessions.pending_executions} -> ${correlationId} ? 'a2aTask'
 `;
+
+// Sessions parked on an analyse run (ADR-072 §1): some pending entry names one.
+export const hasPendingExtractionRun: SQL = sql`jsonb_path_exists(${app_sessions.pending_executions}, '$.*.extractionRunId')`;
 
 // Oldest last-asked task first; a never-asked task ('') before any asked one.
 export const pendingA2aTasksOrder: SQL = sql`(
@@ -345,6 +349,29 @@ export class DrizzleSessionRepository implements ISessionRepository {
       return ok(tasks.sort((first, second) => lastPolled(first).localeCompare(lastPolled(second))).slice(0, limit));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to list pending A2A tasks.", cause));
+    }
+  }
+
+  // Steps waiting on an analyse run, for the settle pass. Sessions that already
+  // ended are left out: nothing applies to them.
+  async listPendingExtractionRuns(limit: number): Promise<Result<PendingExtractionRun[]>> {
+    try {
+      const rows = await this.db
+        .select({ id: app_sessions.id, pending: app_sessions.pending_executions })
+        .from(app_sessions)
+        .where(and(eq(app_sessions.status, "active"), hasPendingExtractionRun))
+        .orderBy(app_sessions.updated_at)
+        .limit(limit);
+      const waiting = rows.flatMap((row) =>
+        Object.entries(row.pending ?? {}).flatMap(([correlationId, entry]) =>
+          entry.extractionRunId
+            ? [{ sessionId: row.id, correlationId, nodeId: entry.nodeId, runId: entry.extractionRunId }]
+            : [],
+        ),
+      );
+      return ok(waiting.slice(0, limit));
+    } catch (cause) {
+      return err(domainError("INFRA_FAILURE", "Failed to list pending analyse runs.", cause));
     }
   }
 

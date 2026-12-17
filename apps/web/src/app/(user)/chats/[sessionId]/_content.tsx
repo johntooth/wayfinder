@@ -79,7 +79,7 @@ export function ChatSessionContent({ sessionId }: { sessionId: string }) {
       refetchInterval: (query) => {
         const data = query.state.data;
         const current = data?.nodes.find((node) => node.id === data.session.currentNodeId);
-        const runsAlone = current?.type === "ai_task" || current?.type === "email";
+        const runsAlone = current?.type === "ai_task" || current?.type === "email" || current?.type === "analyse";
         return runsAlone && data?.session.status === "active" ? 3_000 : false;
       },
     },

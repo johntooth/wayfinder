@@ -1,5 +1,11 @@
 import {
+  AdjudicateRun,
   AdvanceBatchRuns,
+  analyseSessionRunSupport,
+  GetAnalyseResult,
+  OverrideVerdict,
+  RunAnalyseNode,
+  StartSessionRun,
   CancelRun,
   ContinueRun,
   CreateExtractionFlow,
@@ -41,6 +47,9 @@ import type {
   IFlowVersionRepository,
   ILanguageModel,
   IObjectStorage,
+  ISessionRepository,
+  ISessionStepOutputRepository,
+  ISessionUploadRepository,
 } from "@wayfinder/domain";
 
 type Database = ReturnType<typeof createDatabase>;
@@ -59,6 +68,11 @@ interface ExtractionDependencies {
   resolveCostCeilingUsd: () => Promise<number>;
   // The admin size limits resolved against the extraction model (issue #335).
   resolvePromptBudget: () => Promise<ExtractionPromptBudget>;
+  // For the analyse step, which starts runs on behalf of a session (ADR-072).
+  sessions: ISessionRepository;
+  sessionUploads: ISessionUploadRepository;
+  sessionStepOutputs: ISessionStepOutputRepository;
+  resolveModelName: () => Promise<string>;
 }
 
 // The extraction-flow ("Synthesise Information") module (ADR-033), factored out
@@ -75,6 +89,10 @@ export const buildExtractionModule = ({
   auditLogger,
   resolveCostCeilingUsd,
   resolvePromptBudget,
+  sessions,
+  sessionUploads,
+  sessionStepOutputs,
+  resolveModelName,
 }: ExtractionDependencies) => {
   const extractionRuns = new DrizzleExtractionRunRepository(db);
   const extractionDrafts = new DrizzleExtractionDraftRepository(db);
@@ -91,14 +109,27 @@ export const buildExtractionModule = ({
     new AiFieldProposer(languageModel),
   );
 
+  const stageReceipts = new DrizzleStageReceiptRepository(db);
   const processExtractionTask = new ProcessExtractionTask(
     extractionRuns,
     objectStorage,
     documentExtractor,
     languageModel,
     { resolvePromptBudget },
-    new DrizzleStageReceiptRepository(db),
+    stageReceipts,
   );
+  const sessionRunSupport = analyseSessionRunSupport(
+    new AdjudicateRun(
+      extractionRuns,
+      flowVersions,
+      objectStorage,
+      documentExtractor,
+      languageModel,
+      stageReceipts,
+      { resolvePromptBudget },
+    ),
+  );
+  const editRecordField = new EditRecordField(extractionRuns, auditLogger);
 
   return {
     repository: extractionRuns,
@@ -136,6 +167,7 @@ export const buildExtractionModule = ({
         processExtractionTask,
         { resolveCostCeilingUsd },
         proposeExtractionFields,
+        sessionRunSupport,
       ),
       cancelRun: new CancelRun(extractionRuns),
       retryFailed: new RetryFailed(extractionRuns),
@@ -156,7 +188,16 @@ export const buildExtractionModule = ({
         languageModel,
         auditLogger,
       ),
-      editRecordField: new EditRecordField(extractionRuns, auditLogger),
+      editRecordField,
+      runAnalyseNode: new RunAnalyseNode(
+        sessions,
+        sessionUploads,
+        new StartSessionRun(extractionRuns, flowVersions, sessionRunSupport, { resolvePromptBudget }),
+        extractionRuns,
+        { resolveModel: resolveModelName, now: () => new Date() },
+      ),
+      getAnalyseResult: new GetAnalyseResult(extractionRuns, flowVersions),
+      overrideVerdict: new OverrideVerdict(extractionRuns, flowVersions, editRecordField, sessionStepOutputs),
       markRunComplete: new MarkRunComplete(extractionRuns, auditLogger),
       getExtractionRunReport: new GetExtractionRunReport(extractionRuns, flowVersions),
     },
