@@ -15,13 +15,14 @@ import {
   type OnConnectEnd,
 } from "@xyflow/react";
 import { PlayCircle } from "lucide-react";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { EDGE_TYPES, NODE_TYPES } from "@/lib/canvas/rf-adapters";
 import {
   findDisconnectedNodeIds,
   findForksMissingBranchRule,
+  findReferenceIssues,
   findNextStepAnchor,
   findUnclaimedSignatureSlots,
   type NextStepAnchor,
@@ -29,6 +30,8 @@ import {
 import { DisconnectedStepsWarning } from "./disconnected-steps-warning";
 import { MissingBranchRulesWarning } from "./missing-branch-rules-warning";
 import { UnclaimedSignaturesWarning } from "./unclaimed-signatures-warning";
+import { ReferenceIssuesWarning } from "./reference-issues-warning";
+import { TriggerInputsContext } from "./field-value-selector";
 
 // The shared canvas surface for both the user and admin flow-config screens:
 // the React Flow pane (background, controls, minimap) plus the stale-reference
@@ -83,6 +86,11 @@ export function FlowCanvasViewport({
   const forksMissingRules = useMemo(
     () => findForksMissingBranchRule(nodes, edges),
     [nodes, edges],
+  );
+  const triggerInputs = useContext(TriggerInputsContext);
+  const referenceIssues = useMemo(
+    () => findReferenceIssues(nodes, edges, triggerInputs),
+    [nodes, edges, triggerInputs],
   );
 
   return (
@@ -179,6 +187,7 @@ export function FlowCanvasViewport({
         <DisconnectedStepsWarning count={disconnectedCount} />
         <MissingBranchRulesWarning forks={forksMissingRules} />
         <UnclaimedSignaturesWarning slots={unclaimedSignatures} />
+        <ReferenceIssuesWarning issues={referenceIssues} />
       </div>
       {staleReferences.length > 0 && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 max-w-[90%] -translate-x-1/2 rounded-[9px] border border-[#e7c200] bg-[#fff8e1] px-4 py-2 text-center text-[12px] text-[#886b00] shadow-md">

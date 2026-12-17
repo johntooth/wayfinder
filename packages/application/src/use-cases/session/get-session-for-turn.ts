@@ -1,4 +1,5 @@
 import {
+  checkFlowReferences,
   domainError,
   err,
   flowEdgesFromSnapshot,
@@ -14,11 +15,13 @@ import {
   type IFlowNodeRepository,
   type IFlowRepository,
   type IFlowVersionRepository,
+  type ReferenceIssue,
   type ISessionMessageRepository,
   type ISessionRepository,
   type Result,
   type Session,
   type SessionMessage,
+  type TriggerInput,
 } from "@wayfinder/domain";
 
 // The turn-scoped shape: only the last N messages instead of the whole
@@ -40,6 +43,9 @@ export interface SessionTurnDetail {
   // Accepted lessons for the whole flow. The caller filters to the current node
   // and caps the list before it reaches the prompt.
   acceptedLessons: FlowLesson[];
+  // What the pinned version fails to resolve now (ADR-071 §2). A running session
+  // is never refused over these: the caller reports them and carries on.
+  referenceIssues: ReferenceIssue[];
 }
 
 export interface GetSessionForTurnOptions {
@@ -104,7 +110,7 @@ export class GetSessionForTurn {
     if (currentNodeResult.error) return currentNodeResult;
     if (!flowResult.data) return err(domainError("NOT_FOUND", "Associated flow not found."));
 
-    const definitionResult = await this.resolveDefinition(session);
+    const definitionResult = await this.resolveDefinition(session, flowResult.data);
     if (definitionResult.error) return definitionResult;
 
     return ok({
@@ -118,6 +124,9 @@ export class GetSessionForTurn {
       // flow simply runs without its lessons, as it did before this feature.
       acceptedLessons: lessonsResult.error ? [] : lessonsResult.data,
       currentNodeAssistantMessages: currentNodeResult.data,
+      referenceIssues: checkFlowReferences(definitionResult.data.edges, definitionResult.data.nodes, {
+        triggerInputs: definitionResult.data.triggerInputs,
+      }),
     });
   }
 
@@ -129,7 +138,8 @@ export class GetSessionForTurn {
   // slice.
   private async resolveDefinition(
     session: Session,
-  ): Promise<Result<{ nodes: FlowNode[]; edges: FlowEdge[] }>> {
+    flow: Flow,
+  ): Promise<Result<{ nodes: FlowNode[]; edges: FlowEdge[]; triggerInputs: TriggerInput[] }>> {
     if (session.flowVersionId) {
       const versionResult = await this.flowVersions.getById(session.flowVersionId);
       if (versionResult.error) return versionResult;
@@ -138,6 +148,7 @@ export class GetSessionForTurn {
         return ok({
           nodes: flowNodesFromSnapshot(session.flowId, version.snapshot, version.createdAt),
           edges: flowEdgesFromSnapshot(session.flowId, version.snapshot, version.createdAt),
+          triggerInputs: version.snapshot.flow.triggerInputs ?? [],
         });
       }
     }
@@ -148,6 +159,10 @@ export class GetSessionForTurn {
     ]);
     if (nodesResult.error) return nodesResult;
     if (edgesResult.error) return edgesResult;
-    return ok({ nodes: nodesResult.data, edges: edgesResult.data });
+    return ok({
+      nodes: nodesResult.data,
+      edges: edgesResult.data,
+      triggerInputs: flow.triggerInputs ?? [],
+    });
   }
 }

@@ -22,10 +22,12 @@ import {
   type SessionMessage,
   type SessionStepOutput,
   type SessionTriggerPayload,
+  type UnresolvedReference,
 } from "@wayfinder/domain";
 import { buildAiTaskResultSchema, type AiTaskResult, type DocumentData } from "@wayfinder/shared";
 import { accumulateInsights } from "../../services/accumulate-insights";
 import { resolveFieldValues } from "../../services/resolve-field-values";
+import type { SessionReferenceReporter } from "../../services/session-reference-reporter";
 import { SUBJECT_DESCRIPTION_KEY, SUBJECT_NODE_ID_KEY } from "../approvals/approval-record-keys";
 import type { ConfirmAndSend } from "../approvals/confirm-and-send";
 import { buildStepOutputFields } from "../document/step-output-fields";
@@ -108,6 +110,7 @@ export class RunAiTaskNode {
     private readonly approvals: IApprovalRepository,
     private readonly confirmAndSend: ConfirmAndSend,
     private readonly reportingLines: IReportingLineResolver,
+    private readonly referenceReporter?: SessionReferenceReporter,
   ) {}
 
   async execute(input: RunAiTaskNodeInput): Promise<Result<RunAiTaskNodeOutput>> {
@@ -188,6 +191,7 @@ export class RunAiTaskNode {
     const transcript = buildTranscript(input.messages);
     const acceptsAll = aiTaskInputModeOf(config) === "all";
     const pickedFields = acceptsAll ? [] : (config.inputFields ?? []);
+    const unresolved: UnresolvedReference[] = [];
     const inputValues = await resolveFieldValues(this.languageModel, {
       fields: pickedFields,
       valueSources: config.inputFieldValues ?? {},
@@ -200,8 +204,16 @@ export class RunAiTaskNode {
       userId: input.session.userId,
       flowId: input.flow.id,
       sessionId: input.session.id,
+      onUnresolvedReference: (reference) => unresolved.push(reference),
     });
     if (inputValues.error) return inputValues;
+    await this.referenceReporter?.recordUnresolved({
+      sessionId: input.session.id,
+      flowId: input.flow.id,
+      node: { id: input.node.id, name: input.node.name },
+      actorId: input.session.userId,
+      references: unresolved,
+    });
 
     const inputLines = pickedFields.map(
       (field) => `- ${field.label}: ${inputValues.data[field.key] ?? ""}`,

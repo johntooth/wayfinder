@@ -16,8 +16,10 @@ import {
   type Result,
   type Session,
   type SessionMessage,
+  type UnresolvedReference,
 } from "@wayfinder/domain";
 import { accumulateInsights } from "../../services/accumulate-insights";
+import type { SessionReferenceReporter } from "../../services/session-reference-reporter";
 import { resolveFieldValues } from "../../services/resolve-field-values";
 
 export interface RunMcpNodeInput {
@@ -65,6 +67,7 @@ export class RunMcpNode {
     private readonly mcpCallQueue: IMcpCallQueue,
     private readonly sessionStepOutputs: ISessionStepOutputRepository,
     private readonly clock: RunMcpNodeClock = defaultClock,
+    private readonly referenceReporter?: SessionReferenceReporter,
   ) {}
 
   async execute(input: RunMcpNodeInput): Promise<Result<RunMcpNodeOutput>> {
@@ -106,6 +109,7 @@ export class RunMcpNode {
     }
 
     const priorOutputs = await this.sessionStepOutputs.listBySession(input.session.id);
+    const unresolved: UnresolvedReference[] = [];
     const fieldsResult = await resolveFieldValues(this.languageModel, {
       fields: config.requestFields ?? [],
       valueSources: config.requestFieldValues ?? {},
@@ -118,8 +122,16 @@ export class RunMcpNode {
       userId: input.userId,
       flowId: input.flow.id,
       sessionId: input.session.id,
+      onUnresolvedReference: (reference) => unresolved.push(reference),
     });
     if (fieldsResult.error) return err(fieldsResult.error);
+    await this.referenceReporter?.recordUnresolved({
+      sessionId: input.session.id,
+      flowId: input.flow.id,
+      node: { id: input.node.id, name: input.node.name },
+      actorId: input.userId,
+      references: unresolved,
+    });
 
     const correlationId = this.clock.generateCorrelationId();
     const sentAt = this.clock.now().toISOString();
