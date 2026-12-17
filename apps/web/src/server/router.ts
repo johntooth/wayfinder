@@ -1,3 +1,4 @@
+import { analyseRouter } from "./routers/analyse";
 import { analyticsRouter } from "./routers/analytics";
 import { approvalRouter } from "./routers/approval";
 import { auditRouter } from "./routers/audit";
@@ -38,6 +39,7 @@ import { router } from "./trpc";
 
 export const appRouter = router({
   bootstrap: bootstrapRouter,
+  analyse: analyseRouter,
   user: userRouter,
   error: errorRouter,
   message: messageRouter,

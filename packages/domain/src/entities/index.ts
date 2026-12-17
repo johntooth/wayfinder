@@ -34,6 +34,8 @@ export * from "./extraction-schema";
 export * from "./extraction-draft-document";
 export * from "./field-provenance";
 export * from "./evidence-anchor";
+export * from "./analyse-node";
+export * from "./analyse-uploads";
 export * from "./verbatim-handling";
 export * from "./extraction-record";
 export * from "./confidence-threshold";

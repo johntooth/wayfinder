@@ -20,3 +20,5 @@ export * from "./propose-extraction-fields";
 export * from "./start-session-run";
 export * from "./session-run-stages";
 export * from "./reverify-run-evidence";
+export * from "./adjudicate-run";
+export * from "./analyse-session-run-support";

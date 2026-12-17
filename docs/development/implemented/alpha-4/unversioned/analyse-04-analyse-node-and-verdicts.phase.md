@@ -1,6 +1,6 @@
 # Phase — A4 Analyse Node and Rule Verdicts (engine)
 
-- **Status**: Awaiting review
+- **Status**: Implemented
 - **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new node type; **no migration**, config is jsonb)
 - **PRD**: `docs/development/prd/analyse-node.prd.md`
 - **ADRs**: ADR-072, ADR-073
@@ -75,3 +75,24 @@ None.
 
 - The node is usable on `main` only through flow JSON until A5 adds its editor panel.
 - Large document sets make the session wait a long time; the run's preview and cost ceiling still apply.
+
+## 11. Change summary (approved)
+
+Approved as part of the delivery plan's approved change summary (§8 of `_delivery-plan-analyse-then-handoffs.md`).
+
+- **Goal** — a guided flow can hold an `analyse` step that applies a rubric to the documents the user
+  uploaded and returns one verdict per rule per document, each with its evidence or a label.
+- **Business rules**
+  - Reaching an analyse step starts one session run (stages `extract`, `adjudicate`, `summary`) and parks the
+    session on it; the session resumes with the step output when the run ends, with no operator turn.
+  - A document that could not be analysed is listed as excluded; a run that analysed nothing fails the step.
+  - A verdict is `pass`, `fail`, `partial` or `na`. A verdict with no quoted passage is `unchecked`.
+  - A verdict needs review when confidence is under the threshold (default 0.7), the verdict is `partial`, or
+    its passage does not hold; a corrected verdict never needs review.
+  - A correction keeps the AI's original verdict, passage and derivation in `previous` and is audited.
+  - A version that changes only the rules re-runs `adjudicate` and reuses the earlier `extract` receipt.
+  - The analyse step's output can be named as an approval subject.
+- **UI** — none in this thread; the node is configured through flow JSON until A5.
+- **Database & migration** — none (the node type is a text column; config is jsonb).
+- **Out of scope** — the editor panel and evidence table (A5), findings (A6), separation of duties (A7).
+- **Version** — upstream bump: MINOR (new node type). Not bumped on the fork.

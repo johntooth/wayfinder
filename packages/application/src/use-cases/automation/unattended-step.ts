@@ -12,6 +12,7 @@ import type { ScheduleNodeEventInput } from "../scheduling/schedule-node-event";
 import type { ApplyAutoNodeResultInput, ApplyAutoNodeResultOutput } from "../session/apply-auto-node-result";
 import type { RunAiTaskNodeInput, RunAiTaskNodeOutput } from "../session/run-ai-task-node";
 import type { RunAutoNodeInput, RunAutoNodeOutput } from "../session/run-auto-node";
+import type { RunAnalyseNodeInput, RunAnalyseNodeOutput } from "../session/run-analyse-node";
 import type { RunEmailNodeInput, RunEmailNodeOutput } from "../session/run-email-node";
 import type { RunMcpNodeInput, RunMcpNodeOutput } from "../session/run-mcp-node";
 
@@ -21,6 +22,8 @@ export interface UnattendedStepRunners {
   runAiTask: (input: RunAiTaskNodeInput) => Promise<Result<RunAiTaskNodeOutput>>;
   runEmail: (input: RunEmailNodeInput) => Promise<Result<RunEmailNodeOutput>>;
   runAuto: (input: RunAutoNodeInput) => Promise<Result<RunAutoNodeOutput>>;
+  // Starts an analyse step's session run; the step resumes when the run settles.
+  runAnalyse: (input: RunAnalyseNodeInput) => Promise<Result<RunAnalyseNodeOutput>>;
   runMcp: (input: RunMcpNodeInput) => Promise<Result<RunMcpNodeOutput>>;
   // Applies a synchronous auto/MCP completion, which advances the session itself.
   applyExecutionResult: (input: ApplyAutoNodeResultInput) => Promise<Result<ApplyAutoNodeResultOutput>>;
@@ -98,6 +101,16 @@ export const runUnattendedStep = async (
         data: result.data.data,
       });
       return applied.error ? failed(applied.error) : { kind: "moved" };
+    }
+    case "analyse": {
+      const result = await runners.runAnalyse({
+        session,
+        flow,
+        node,
+        messages,
+        userId: session.userId,
+      });
+      return result.error ? failed(result.error) : { kind: "waiting", needsPerson: false };
     }
     case "scheduled": {
       const result = await runners.scheduleNode({
