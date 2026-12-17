@@ -20,7 +20,8 @@ export type NodeConfigType =
   | "mcp"
   | "ai_task"
   | "email"
-  | "analyse";
+  | "analyse"
+  | "handoff";
 
 export type ApproverSourceMode =
   | "first_level_supervisor"

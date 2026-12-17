@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import {
+  acceptsHandoffFrom,
+  canConfigureHandoff,
+  handoffTargetsOf,
+  validateHandoffNodeConfig,
+} from "./handoff-node";
+import type { HandoffTarget } from "./flow-node";
+
+const target = (overrides: Partial<HandoffTarget> = {}): HandoffTarget => ({
+  flowId: "flow-b",
+  inputMapping: {},
+  mode: "continue",
+  assignee: { mode: "source_owner" },
+  ...overrides,
+});
+
+describe("acceptsHandoffFrom", () => {
+  it("accepts a source flow the target names", () => {
+    expect(acceptsHandoffFrom(["flow-a"], "flow-a")).toBe(true);
+  });
+
+  it("refuses a source flow the target does not name", () => {
+    expect(acceptsHandoffFrom(["flow-c"], "flow-a")).toBe(false);
+  });
+
+  it("accepts nothing when the target has declared no list", () => {
+    expect(acceptsHandoffFrom(undefined, "flow-a")).toBe(false);
+    expect(acceptsHandoffFrom([], "flow-a")).toBe(false);
+  });
+});
+
+describe("canConfigureHandoff", () => {
+  const author = { isAdmin: false, holdsPermission: true, canEditSource: true, canDiscoverTarget: true };
+
+  it("lets an author with the permission, who owns the source and sees the target, configure it", () => {
+    expect(canConfigureHandoff(author)).toEqual({ allowed: true });
+  });
+
+  it("refuses an author without the flow:handoff permission", () => {
+    const decision = canConfigureHandoff({ ...author, holdsPermission: false });
+
+    expect(decision).toEqual({ allowed: false, reason: "You do not have permission to hand off between flows." });
+  });
+
+  it("refuses an author who cannot discover the target flow", () => {
+    const decision = canConfigureHandoff({ ...author, canDiscoverTarget: false });
+
+    expect(decision).toEqual({ allowed: false, reason: "You cannot see the flow this step hands off to." });
+  });
+
+  it("refuses an author who cannot edit the source flow", () => {
+    const decision = canConfigureHandoff({ ...author, canEditSource: false });
+
+    expect(decision.allowed).toBe(false);
+  });
+
+  it("lets an admin configure any flow without the permission", () => {
+    const decision = canConfigureHandoff({
+      isAdmin: true,
+      holdsPermission: false,
+      canEditSource: false,
+      canDiscoverTarget: false,
+    });
+
+    expect(decision).toEqual({ allowed: true });
+  });
+});
+
+describe("handoffTargetsOf", () => {
+  it("reads the targets of a stored config", () => {
+    expect(handoffTargetsOf({ targets: [target()] })).toHaveLength(1);
+  });
+
+  it("reads a config with no targets as none", () => {
+    expect(handoffTargetsOf({})).toEqual([]);
+    expect(handoffTargetsOf({ targets: "nope" })).toEqual([]);
+  });
+});
+
+describe("validateHandoffNodeConfig", () => {
+  it("accepts a step with one complete target", () => {
+    expect(validateHandoffNodeConfig({ targets: [target()] })).toEqual([]);
+  });
+
+  it("asks for at least one target", () => {
+    expect(validateHandoffNodeConfig({ targets: [] })).toEqual(["Choose at least one flow to hand off to."]);
+  });
+
+  it("flags a target with no flow chosen", () => {
+    const problems = validateHandoffNodeConfig({ targets: [target({ flowId: "" })] });
+
+    expect(problems).toEqual(["Target 1 has no flow chosen."]);
+  });
+
+  it("flags a named-user assignee with no user", () => {
+    const problems = validateHandoffNodeConfig({
+      targets: [target({ assignee: { mode: "named_user", userId: "" } })],
+    });
+
+    expect(problems).toEqual(["Target 1 names a user to assign but none is chosen."]);
+  });
+
+  it("flags a target that waits, which this step does not support yet", () => {
+    const problems = validateHandoffNodeConfig({
+      targets: [{ ...target(), mode: "wait" } as unknown as HandoffTarget],
+    });
+
+    expect(problems).toEqual(["Target 1 must continue; waiting for a result is not available."]);
+  });
+});

@@ -671,6 +671,7 @@ function CanvasInner({ flowId }: { flowId: string }) {
         mcpNodeEnabled={mcpEnabled}
         aiTaskNodeEnabled={aiTaskNodeEnabled}
         emailNodeEnabled={emailNodeEnabled}
+        handoffNodeEnabled={isAdmin || ((meQuery.data?.permissions ?? []) as PermissionKey[]).includes("flow:handoff")}
         onSelect={handleSelectNodeType}
         onClose={() => {
           setTypePickerOpen(false);

@@ -12,6 +12,8 @@ import {
   type TrpcContext,
 } from "../trpc";
 import { automationStepRejection } from "./automation-step-guard";
+import { handoffStepRejection } from "./handoff-step-guard";
+import { discoverablePublishedFlows } from "../discoverable-flows";
 import { toTrpcError } from "../trpc-errors";
 import { requireFeatureForCaller } from "../feature-gates";
 
@@ -47,6 +49,31 @@ const assertAutomationStepAllowed = async (
     ctx.userId,
     ctx.isAdmin,
     type,
+    config,
+  );
+  if (rejection) throw new TRPCError(rejection);
+};
+
+// A handoff step is a way to start another flow, so authoring one needs
+// `flow:handoff` and sight of each target (ADR-075 §6). A config-only save does
+// not say what type the node is, so it is read from the node.
+const assertHandoffStepAllowed = async (
+  ctx: TrpcContext & { userId: string },
+  nodeId: string | undefined,
+  type: string | undefined,
+  config: Record<string, unknown> | undefined,
+): Promise<void> => {
+  let effectiveType = type;
+  if (!effectiveType && nodeId) {
+    const existing = await ctx.container.repos.flowNodes.findById(nodeId);
+    effectiveType = existing.error ? undefined : existing.data?.type;
+  }
+  const rejection = await handoffStepRejection(
+    {
+      discoverableFlowIds: async () => new Set((await discoverablePublishedFlows(ctx)).map((flow) => flow.id)),
+    },
+    { isAdmin: ctx.isAdmin, holdsPermission: ctx.permissions.has("flow:handoff") },
+    effectiveType,
     config,
   );
   if (rejection) throw new TRPCError(rejection);
@@ -161,7 +188,7 @@ const nodeRouter = router({
         // renders an "Untitled step" fallback while the name is empty.
         name: z.string(),
         colour: z.string().nullable().optional(),
-        type: z.enum(["conversational", "auto", "scheduled", "approval", "mcp", "ai_task", "email", "analyse"]).optional(),
+        type: z.enum(["conversational", "auto", "scheduled", "approval", "mcp", "ai_task", "email", "analyse", "handoff"]).optional(),
         positionX: z.number(),
         positionY: z.number(),
         config: z.record(z.string(), z.unknown()).default({}),
@@ -173,6 +200,7 @@ const nodeRouter = router({
       }
       assertValidStructuredConfig(input.config);
       await assertAutomationStepAllowed(ctx, input.type, input.config);
+      await assertHandoffStepAllowed(ctx, undefined, input.type, input.config);
       const result = await ctx.container.useCases.createFlowNode.execute({
         flowId: input.flowId,
         type: input.type ?? "conversational",
@@ -195,7 +223,7 @@ const nodeRouter = router({
         // Blank names are allowed (v1.36.0) — canvas shows an "Untitled step" fallback.
         name: z.string().optional(),
         colour: z.string().nullable().optional(),
-        type: z.enum(["conversational", "auto", "scheduled", "approval", "mcp", "ai_task", "email", "analyse"]).optional(),
+        type: z.enum(["conversational", "auto", "scheduled", "approval", "mcp", "ai_task", "email", "analyse", "handoff"]).optional(),
         config: z.record(z.string(), z.unknown()).optional(),
       }),
     )
@@ -205,6 +233,7 @@ const nodeRouter = router({
       }
       assertValidStructuredConfig(input.config);
       await assertAutomationStepAllowed(ctx, input.type, input.config);
+      await assertHandoffStepAllowed(ctx, input.nodeId, input.type, input.config);
       const result = await ctx.container.useCases.updateFlowNode.execute(input.nodeId, {
         name: input.name,
         colour: input.colour,

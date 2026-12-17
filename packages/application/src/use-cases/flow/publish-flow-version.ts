@@ -19,6 +19,7 @@ import {
   type McpNodeConfig,
   type Result,
 } from "@wayfinder/domain";
+import { loadHandoffTargets } from "../../services/load-handoff-targets";
 
 // An imported flow whose skills or MCP tools did not resolve carries them on the
 // nodes that wanted them (ADR-049 §4). Publishing such a flow would put a step
@@ -127,8 +128,14 @@ export class PublishFlowVersion {
 
     // Every unresolved reference is collected before refusing, so an author fixes
     // them in one pass rather than one publish attempt at a time (ADR-071 §2).
+    const handoffTargets = await loadHandoffTargets(nodesResult.data, {
+      flows: this.flows,
+      flowVersions: this.flowVersions,
+    });
+    if (handoffTargets.error) return handoffTargets;
     const referenceIssues = checkFlowReferences(edgesResult.data, nodesResult.data, {
       triggerInputs: flow.triggerInputs ?? [],
+      handoffTargets: handoffTargets.data,
     });
     if (referenceIssues.length > 0) {
       return err(

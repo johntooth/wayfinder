@@ -6,17 +6,19 @@ import { flowStepKeys, type PriorStepField } from "@wayfinder/domain";
 import { toast } from "sonner";
 import { AnalyseStepModal, type AnalyseDocumentStepOption } from "@/components/canvas/analyse-step-modal";
 import { AutomationStepModal, type AutomationStepType } from "@/components/canvas/automation-step-modal";
+import { HandoffStepModal } from "@/components/canvas/handoff-step-modal";
 import type { DocumentStepOption } from "@/components/canvas/email-config-form";
 import { trpc } from "@/trpc/client";
 
 // The step types edited by their own dialog and saved by this component: the two
-// unattended automation steps and the analyse step.
-export type EditableStepType = AutomationStepType | "analyse";
+// unattended automation steps, the analyse step and the handoff step.
+export type EditableStepType = AutomationStepType | "analyse" | "handoff";
 
 export const AUTOMATION_NODE_TYPES: Record<string, EditableStepType> = {
   aiTaskNode: "ai_task",
   emailNode: "email",
   analyseNode: "analyse",
+  handoffNode: "handoff",
 };
 
 const FLAG_FOR: Record<AutomationStepType, string> = { ai_task: "ai_task_node", email: "email_node" };
@@ -107,6 +109,22 @@ export function AutomationStepEditor({
       setIsSaving(false);
     }
   };
+
+  if (type === "handoff") {
+    return (
+      <HandoffStepModal
+        open={open}
+        flowId={flowId}
+        initialName={data.name ?? ""}
+        initialConfig={data.config ?? {}}
+        priorStepFields={priorStepFields}
+        isSaving={isSaving}
+        onSave={(name, config) => void handleSave(name, config)}
+        onDelete={onDelete}
+        onClose={onClose}
+      />
+    );
+  }
 
   if (type === "analyse") {
     return (

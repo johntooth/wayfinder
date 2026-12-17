@@ -3,13 +3,17 @@ import { APPROVAL_PROJECTION_FIELDS } from "./approval-record";
 import type { FieldValueSource } from "./field-value-source";
 import { reachableNodeIds, type FlowGraphEdge } from "./flow-graph";
 import type { FlowNodeType } from "./flow-node";
+import { handoffTargetsOf } from "./handoff-node";
 import type { TriggerInput } from "./flow-trigger";
 import type { TemplateField } from "./template-field";
 
-// Stable codes a reference check reports (ADR-071 §1). The handoff codes
-// `target_input_missing` and `target_slot_unknown` join this union in the
-// threads that introduce handoffs.
-export type ReferenceIssueCode = "input_missing" | "input_out_of_order" | "input_unreachable";
+// Stable codes a reference check reports (ADR-071 §1). `target_slot_unknown`
+// joins this union in the thread that introduces contribution slots.
+export type ReferenceIssueCode =
+  | "input_missing"
+  | "input_out_of_order"
+  | "input_unreachable"
+  | "target_input_missing";
 
 export interface ReferenceIssue {
   code: ReferenceIssueCode;
@@ -40,8 +44,17 @@ export interface ReferenceCheckNode {
   config: Record<string, unknown>;
 }
 
+// What a handoff step needs to know about a target flow's published version.
+export interface HandoffTargetMeta {
+  name: string;
+  triggerInputs: readonly TriggerInput[];
+}
+
 export interface ReferenceCheckMeta {
   triggerInputs: readonly TriggerInput[];
+  // Keyed by target flow id; null means the flow has no published version.
+  // Absent means the caller did not look the targets up, so they are not checked.
+  handoffTargets?: Readonly<Record<string, HandoffTargetMeta | null>>;
 }
 
 interface NamedSource {
@@ -70,7 +83,19 @@ const sourcesOfSlot = (location: string, value: unknown): NamedSource[] =>
 // Every value source a step reads. Mirrors how each runner resolves its config:
 // auto and MCP steps read `requestFieldValues`, an AI task `inputFieldValues`,
 // and a scheduled step its anchor and spec sources.
-const valueSourcesOf = (node: ReferenceCheckNode): NamedSource[] => {
+const valueSourcesOf = (
+  node: ReferenceCheckNode,
+  handoffTargets: ReferenceCheckMeta["handoffTargets"],
+): NamedSource[] => {
+  if (node.type === "handoff") {
+    return handoffTargetsOf(node.config).flatMap((target) => {
+      const prefix = handoffTargets?.[target.flowId]?.name ?? target.flowId;
+      return Object.entries(target.inputMapping ?? {}).map(([inputKey, source]) => ({
+        location: `${prefix}.${inputKey}`,
+        source,
+      }));
+    });
+  }
   if (node.type === "auto" || node.type === "mcp") {
     return sourcesOfMap(node.config.requestFieldValues);
   }
@@ -118,6 +143,38 @@ const producedFieldKeys = (node: ReferenceCheckNode): Set<string> => {
   return new Set();
 };
 
+// The required inputs of each target that the step's mapping leaves unbound
+// (ADR-071 §1, ADR-075 §3). A target with no published version cannot be
+// started, so it is reported too. Exported so the handoff step re-checks its
+// own mapping against the target as it is now, just before starting it.
+export const checkHandoffTargets = (
+  node: ReferenceCheckNode,
+  handoffTargets: ReferenceCheckMeta["handoffTargets"],
+): ReferenceIssue[] => {
+  if (!handoffTargets) return [];
+  const issues: ReferenceIssue[] = [];
+  const report = (code: ReferenceIssueCode, location: string, message: string) => {
+    issues.push({ code, nodeId: node.id, nodeName: node.name, location, message });
+  };
+  for (const target of handoffTargetsOf(node.config)) {
+    const meta = handoffTargets[target.flowId];
+    if (!meta) {
+      report("input_missing", target.flowId, "hands off to a flow that is not published");
+      continue;
+    }
+    for (const input of meta.triggerInputs) {
+      const source = target.inputMapping?.[input.key];
+      if (!input.required || (source && source.kind !== "none")) continue;
+      report(
+        "target_input_missing",
+        `${meta.name}.${input.key}`,
+        `hands off to ${meta.name} without its required input "${input.key}"`,
+      );
+    }
+  }
+  return issues;
+};
+
 const reverseEdges = (edges: FlowGraphEdge[]): FlowGraphEdge[] =>
   edges.map((edge) => ({ fromNodeId: edge.toNodeId, toNodeId: edge.fromNodeId }));
 
@@ -136,9 +193,9 @@ export const checkFlowReferences = (
   const issues: ReferenceIssue[] = [];
 
   for (const reader of nodes) {
-    const sources = valueSourcesOf(reader);
+    const sources = valueSourcesOf(reader, meta.handoffTargets);
     const documentSteps = documentStepsOf(reader);
-    if (sources.length === 0 && documentSteps.length === 0) continue;
+    if (sources.length === 0 && documentSteps.length === 0 && reader.type !== "handoff") continue;
 
     const upstream = reachableNodeIds(reversed, reader.id);
     const downstream = reachableNodeIds(edges, reader.id);
@@ -146,6 +203,8 @@ export const checkFlowReferences = (
     const report = (code: ReferenceIssueCode, location: string, message: string) => {
       issues.push({ code, nodeId: reader.id, nodeName: reader.name, location, message });
     };
+
+    if (reader.type === "handoff") issues.push(...checkHandoffTargets(reader, meta.handoffTargets));
 
     for (const stepId of documentSteps) {
       const referenced = nodesById.get(stepId);

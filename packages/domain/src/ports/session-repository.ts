@@ -43,6 +43,7 @@ export interface SessionUpdate {
   pendingExecutions?: PendingExecutions;
   manualEstimateMinutes?: number | null;
   runError?: SessionRunError | null;
+  caseId?: string | null;
   // When set, the update only applies if the row still carries this version;
   // otherwise it returns a CONFLICT domain error (optimistic concurrency). Omit
   // for the last-writer-wins behaviour the chat path relies on the turn lease for.

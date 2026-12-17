@@ -7,29 +7,34 @@ import type { TriggerInput } from "./flow-trigger";
 // agreed in two places drifts.
 
 export interface RunStartedSource {
-  origin: "watch" | "webhook";
-  // The watch's name; null for a webhook, which has none.
+  origin: "watch" | "webhook" | "handoff";
+  // The watch's name, or the flow that handed off; null for a webhook, which has none.
   sourceName: string | null;
 }
 
 const WATCH_PATTERN = /^Started by Event Watch "(.+)"\.$/;
+const HANDOFF_PATTERN = /^Started by a handoff from "(.+)"\.$/;
 const WEBHOOK_MESSAGE = "Started by a webhook.";
 
-export const buildRunStartedMessage = (source: RunStartedSource): string =>
-  source.origin === "watch" && source.sourceName
-    ? `Started by Event Watch "${source.sourceName}".`
-    : WEBHOOK_MESSAGE;
+export const buildRunStartedMessage = (source: RunStartedSource): string => {
+  if (source.origin === "watch" && source.sourceName) return `Started by Event Watch "${source.sourceName}".`;
+  if (source.origin === "handoff" && source.sourceName) return `Started by a handoff from "${source.sourceName}".`;
+  return WEBHOOK_MESSAGE;
+};
 
 export const parseRunStartedMessage = (content: string): RunStartedSource | null => {
   if (content === WEBHOOK_MESSAGE) return { origin: "webhook", sourceName: null };
   const match = WATCH_PATTERN.exec(content);
-  return match ? { origin: "watch", sourceName: match[1]! } : null;
+  if (match) return { origin: "watch", sourceName: match[1]! };
+  const handoff = HANDOFF_PATTERN.exec(content);
+  return handoff ? { origin: "handoff", sourceName: handoff[1]! } : null;
 };
 
 // Prefixed to each insight the run opens with, e.g. "Event Watch · status".
 export const RUN_STARTED_SOURCE_TAG: Record<RunStartedSource["origin"], string> = {
   watch: "Event Watch",
   webhook: "Webhook",
+  handoff: "Handoff",
 };
 // Enough for a hearing's metadata; a payload bigger than this is noise in every
 // later prompt, and the whole of it stays on the session for an AI task.

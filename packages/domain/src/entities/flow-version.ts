@@ -18,6 +18,8 @@ export interface FlowSnapshotMeta {
   contextDocs: Flow["contextDocs"];
   // Absent on snapshots published before trigger inputs existed; reads as none.
   triggerInputs?: Flow["triggerInputs"];
+  // Absent on snapshots published before handoffs existed; reads as none.
+  acceptsHandoffsFrom?: Flow["acceptsHandoffsFrom"];
 }
 
 // Node as captured in a snapshot. Node `id`s are preserved so a restore can
@@ -103,6 +105,7 @@ export const buildFlowSnapshot = (
     expertRole: flow.expertRole,
     contextDocs: flow.contextDocs,
     triggerInputs: flow.triggerInputs ?? [],
+    acceptsHandoffsFrom: flow.acceptsHandoffsFrom ?? [],
   },
   nodes: nodes.map((node) => ({
     id: node.id,
@@ -143,6 +146,9 @@ export const buildExtractionSnapshot = (
 
 export const triggerInputsOfSnapshot = (snapshot: FlowSnapshot): TriggerInput[] =>
   snapshot.flow.triggerInputs ?? [];
+
+export const acceptedHandoffSourcesOfSnapshot = (snapshot: FlowSnapshot): string[] =>
+  snapshot.flow.acceptsHandoffsFrom ?? [];
 
 // Reconstructs live-shaped `FlowNode`s from a pinned snapshot so the runner and
 // canvas can render a session's pinned version through the same types as the

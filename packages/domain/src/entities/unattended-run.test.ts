@@ -79,9 +79,10 @@ describe("deriveRunStatus", () => {
 });
 
 describe("isUnattendedOrigin", () => {
-  it("treats watch and webhook sessions as unattended and manual ones as not", () => {
+  it("treats watch, webhook and handoff sessions as unattended and manual ones as not", () => {
     expect(isUnattendedOrigin("watch")).toBe(true);
     expect(isUnattendedOrigin("webhook")).toBe(true);
+    expect(isUnattendedOrigin("handoff")).toBe(true);
     expect(isUnattendedOrigin("manual")).toBe(false);
     expect(isUnattendedOrigin(undefined)).toBe(false);
   });
