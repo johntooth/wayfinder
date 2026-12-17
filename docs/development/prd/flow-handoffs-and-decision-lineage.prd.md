@@ -3,7 +3,7 @@
 - **Status**: Draft
 - **Date**: 2026-12-17
 - **Author**: Claude Code, drafted for the repo owner's review
-- **Target version**: 0.49.0 (reference integrity), 0.53.0–0.55.0 (bump: MINOR per phase)
+- **Version**: not bumped on the fork; set when sent upstream (MINOR per thread). Threads: `to-be-implemented/_delivery-plan-analyse-then-handoffs.md`
 
 ## 1. Problem
 
@@ -74,7 +74,7 @@ sessions, and no record ties the final decision to the flows, approvals and docu
 | Table | Change | Prefix valid? |
 | ----- | ------ | ------------- |
 | `app_cases` | NEW | yes (app_) |
-| `app_session_handoffs` | NEW (phase 4); partial unique `(case_id, to_flow_id, slot)` on active rows (phase 5) | yes (app_) |
+| `app_session_handoffs` | NEW (H1); partial unique `(case_id, to_flow_id, slot)` on active rows (H4) | yes (app_) |
 | `app_sessions` | add nullable `case_id`; `origin` gains `handoff` | n/a |
 | `app_session_uploads` | add nullable `sha256`, `handed_off_from_upload_id` | n/a |
 | `admin_role_permissions` | back-fill `flow:handoff`, `flow:handoff_cross_org` | n/a |
@@ -100,7 +100,9 @@ sessions, and no record ties the final decision to the flows, approvals and docu
 - [ ] A join releases when required slots are filled, or at its deadline with `missing` slots; branch rules route on slot status.
 - [ ] Changes requested on a contribution reopen that session; its re-completion supersedes the prior handoff row.
 - [ ] A decision's `record_snapshot.lineage` lists contributing sessions, approvals, handoff hashes, document hashes and knowledge used; it cannot change after the decision.
-- [ ] Retention does not sweep a session listed in a decided lineage before the deciding session.
+- [ ] Retention never sweeps a session-scoped row of any session in a decided lineage that spans a handoff,
+  the deciding session included, so the final approver can trace the request within the system.
+- [ ] An analyse node in an endpoint flow can analyse its contributions' documents (H6).
 - [ ] Cross-organisation handoffs need `flow:handoff_cross_org` and an explicit acceptance naming the source.
 
 ## 11. Out of scope / future work
@@ -111,7 +113,7 @@ sessions, and no record ties the final decision to the flows, approvals and docu
 
 ## 12. Risks / open questions
 
-- Retention keeps contributing sessions longer than their own policy.
+- Decided lineages that span a handoff are kept indefinitely, overriding message, observation and run retention.
 - Cross-organisation handoffs move data across an organisation boundary.
 - Carried documents duplicate storage; pre-existing uploads appear as `unhashed`.
 - Flows that publish today with dangling references will be refused at their next publish.

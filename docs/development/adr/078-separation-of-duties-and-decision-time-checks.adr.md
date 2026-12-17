@@ -58,7 +58,7 @@ method (ADR-067) already re-authenticates at the signing provider and satisfies 
 ### 5. Unsigned outputs are hashed
 
 Generated documents that are not signed get a SHA-256 when produced. This is decided in
-ADR-077 §2 and delivered with the handoff fan-out phase, because lineage needs it first; it is
+ADR-077 §2 and delivered in thread H2, because lineage needs it first; it is
 listed here so the zero-trust set is complete in one place.
 
 ## Alternatives considered
@@ -69,5 +69,7 @@ listed here so the zero-trust set is complete in one place.
 ## Consequences
 
 - No schema change; config in `app_flow_nodes.config` jsonb.
+- Delivered in three threads: §1–§3 without `distinctInCase` or lineage re-checks (A7), §4 (A8),
+  `distinctInCase` and re-checks through lineage (H8).
 - A flow whose approver pool is small can block itself when rules are on; the assignment-time
   check surfaces that before a decision is attempted.
