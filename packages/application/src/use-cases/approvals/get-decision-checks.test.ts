@@ -15,6 +15,8 @@ import {
   approvalNode,
   session,
   user,
+  InMemoryFlowEdges,
+  unversioned,
 } from "./__fixtures__/approval-doubles";
 
 const seed = async (options: { barred?: string[]; failing?: boolean; assignedEmail?: string; window?: number; signedInMinutesAgo?: number } = {}) => {
@@ -42,6 +44,8 @@ const seed = async (options: { barred?: string[]; failing?: boolean; assignedEma
     {
       flowNodes: nodes,
       sessions,
+      flowEdges: new InMemoryFlowEdges(),
+      flowVersions: unversioned,
       now: () => now,
       reader: { authenticatedAt: async () => ok(new Date(now.getTime() - (options.signedInMinutesAgo ?? 1) * 60_000)) },
     },

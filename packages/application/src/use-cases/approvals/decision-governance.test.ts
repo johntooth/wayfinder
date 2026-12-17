@@ -9,6 +9,8 @@ import {
   StubSeparationCheck,
   approvalNode,
   session,
+  InMemoryFlowEdges,
+  unversioned,
 } from "./__fixtures__/approval-doubles";
 
 const approval = async () => {
@@ -142,16 +144,50 @@ describe("DecisionGovernance.signIn", () => {
   const NOW = new Date("2026-12-17T10:00:00Z");
   const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
 
-  const seed = async (options: { window?: number; signedInAt?: Date | null; mode?: "live" | "test"; readFails?: boolean }) => {
+  // The window on the version the session is pinned to; absent means the
+  // session runs on the live rows.
+  const pinnedVersion = (window: number | null) => ({
+    getById: async () =>
+      ok({
+        id: "version-1",
+        createdAt: NOW,
+        snapshot: {
+          flow: {},
+          nodes: [
+            {
+              id: "node-appr",
+              type: "approval",
+              name: "Approve",
+              colour: null,
+              positionX: 0,
+              positionY: 0,
+              config: { approverSource: "first_level_supervisor", ...(window ? { requireRecentSignIn: window } : {}) },
+            },
+          ],
+          edges: [],
+        },
+      } as never),
+  });
+
+  const seed = async (options: {
+    window?: number;
+    pinnedWindow?: number | null;
+    signedInAt?: Date | null;
+    mode?: "live" | "test";
+    readFails?: boolean;
+  }) => {
     const nodes = new InMemoryFlowNodes();
     nodes.add(approvalNode({ id: "node-appr", config: { approverSource: "first_level_supervisor", ...(options.window ? { requireRecentSignIn: options.window } : {}) } }));
     const sessions = new InMemorySessions();
-    sessions.add(session({ ...(options.mode ? { mode: options.mode } : {}) }));
+    const pinned = options.pinnedWindow !== undefined;
+    sessions.add(session({ ...(options.mode ? { mode: options.mode } : {}), ...(pinned ? { flowVersionId: "version-1" } : {}) }));
     const audit = new RecordingAuditLogger();
     const reads: string[] = [];
     const governance = new DecisionGovernance(undefined, audit, undefined, {
       flowNodes: nodes,
       sessions,
+      flowEdges: new InMemoryFlowEdges(),
+      flowVersions: pinned ? pinnedVersion(options.pinnedWindow ?? null) : unversioned,
       now: () => NOW,
       reader: {
         authenticatedAt: async (authSessionId) => {
@@ -191,6 +227,18 @@ describe("DecisionGovernance.signIn", () => {
 
     const noSession = await seed({ window: 15 });
     expect((await noSession.governance.signIn(noSession.approval, null)).data!.recent).toBe(false);
+  });
+
+  it("holds a pinned session to its version's window after the draft drops it", async () => {
+    const { governance, approval: pending } = await seed({ pinnedWindow: 15, signedInAt: minutesAgo(40) });
+
+    expect((await governance.signIn(pending, "auth-1")).data).toEqual({ windowMinutes: 15, recent: false, skippedForTestRun: false });
+  });
+
+  it("does not apply a window the draft adds to a session pinned before it", async () => {
+    const { governance, approval: pending } = await seed({ window: 15, pinnedWindow: null, signedInAt: minutesAgo(40) });
+
+    expect((await governance.signIn(pending, "auth-1")).data!.windowMinutes).toBeNull();
   });
 
   it("skips the window in a test run and says so", async () => {

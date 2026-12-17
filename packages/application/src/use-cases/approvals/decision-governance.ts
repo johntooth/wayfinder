@@ -14,6 +14,7 @@ import {
   recentSignInWindowOf,
   signInIsRecent,
 } from "@wayfinder/domain";
+import { resolveSessionGraph, type SessionGraphDependencies } from "../../services/resolve-session-graph";
 import type { EvidenceCheckChange, ReverifyRunEvidence } from "../extraction/reverify-run-evidence";
 import { SeparationOfDutiesCheck, type SeparationCheckResult } from "./separation-of-duties-check";
 
@@ -34,8 +35,9 @@ export interface EvidenceRecheckDeps {
   reverify: Pick<ReverifyRunEvidence, "execute">;
 }
 
-export interface RecentSignInDeps {
-  flowNodes: Pick<IFlowNodeRepository, "findById">;
+// The window is read from the graph the session runs on, so editing the draft
+// never drops it for a session already pinned to a version (ADR-015).
+export interface RecentSignInDeps extends SessionGraphDependencies {
   sessions: Pick<ISessionRepository, "findById">;
   reader: IAuthenticationTimeReader;
   now: () => Date;
@@ -69,13 +71,16 @@ export class DecisionGovernance {
   async signIn(approval: Approval, authSessionId: string | null): Promise<Result<SignInCheck>> {
     const none: SignInCheck = { windowMinutes: null, recent: true, skippedForTestRun: false };
     if (!this.recentSignIn) return ok(none);
-    const node = await this.recentSignIn.flowNodes.findById(approval.nodeId);
-    if (node.error) return node;
-    const windowMinutes = node.data ? recentSignInWindowOf(node.data.config as unknown as ApprovalNodeConfig) : null;
+    const session = await this.recentSignIn.sessions.findById(approval.sessionId);
+    if (session.error) return session;
+    if (!session.data) return ok(none);
+    const graph = await resolveSessionGraph(session.data, this.recentSignIn);
+    if (graph.error) return graph;
+    const node = graph.data.nodes.find((candidate) => candidate.id === approval.nodeId);
+    const windowMinutes = node ? recentSignInWindowOf(node.config as unknown as ApprovalNodeConfig) : null;
     if (windowMinutes === null) return ok(none);
 
-    const session = await this.recentSignIn.sessions.findById(approval.sessionId);
-    if (!session.error && (session.data?.mode ?? "live") === "test") {
+    if ((session.data.mode ?? "live") === "test") {
       return ok({ windowMinutes, recent: true, skippedForTestRun: true });
     }
     if (authSessionId === null) return ok({ windowMinutes, recent: false, skippedForTestRun: false });

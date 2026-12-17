@@ -18,6 +18,7 @@ import {
   session,
   unitOfWorkFor,
   user,
+  unversioned,
 } from "./__fixtures__/approval-doubles";
 
 const sha256Hex = (input: string): string => createHash("sha256").update(input, "utf8").digest("hex");
@@ -72,6 +73,8 @@ const seed = async (options: {
     {
       flowNodes: nodes,
       sessions,
+      flowEdges: new InMemoryFlowEdges(),
+      flowVersions: unversioned,
       now: () => now,
       reader: { authenticatedAt: async () => ok(new Date(now.getTime() - (options.signedInMinutesAgo ?? 1) * 60_000)) },
     },

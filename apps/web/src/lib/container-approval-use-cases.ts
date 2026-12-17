@@ -124,6 +124,8 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
     reverify: deps.reverifyRunEvidence,
   }, {
     flowNodes: deps.flowNodes,
+    flowEdges: deps.flowEdges,
+    flowVersions: deps.flowVersions,
     sessions: deps.sessions,
     reader: deps.authenticationTime,
     now: () => deps.clock.now(),
