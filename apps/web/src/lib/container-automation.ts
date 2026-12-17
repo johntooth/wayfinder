@@ -12,6 +12,7 @@ import {
   RotateWebhookToken,
   RunAiTaskNode,
   RunEmailNode,
+  CarryHandoffDocuments,
   RunHandoffNode,
   SetHandoffAcceptance,
   SetTriggerInputs,
@@ -35,6 +36,7 @@ import {
   InMemoryRateLimiter,
   SystemClock,
   nodeWebhookCrypto,
+  sha256Bytes,
   sha256Hex,
   type createDatabase,
   type SecretCipher,
@@ -43,6 +45,7 @@ import type {
   AutomationConfig,
   IApprovalRepository,
   IAuditLogger,
+  IDocumentIndexer,
   IEmailSender,
   IFlowEdgeRepository,
   IFlowNodeRepository,
@@ -56,6 +59,7 @@ import type {
   ISessionMessageRepository,
   ISessionRepository,
   ISessionStepOutputRepository,
+  ISessionUploadRepository,
   IUserRepository,
 } from "@wayfinder/domain";
 
@@ -64,6 +68,8 @@ export interface AutomationDependencies {
   secretCipher: SecretCipher;
   languageModel: ILanguageModel;
   sessions: ISessionRepository;
+  sessionUploads: ISessionUploadRepository;
+  documentIndexer: IDocumentIndexer;
   sessionMessages: ISessionMessageRepository;
   sessionStepOutputs: ISessionStepOutputRepository;
   flows: IFlowRepository;
@@ -160,6 +166,13 @@ export const buildAutomation = (deps: AutomationDependencies) => {
         cases,
         handoffs: sessionHandoffs,
         startRun: startUnattendedRun,
+        sessionUploads: deps.sessionUploads,
+        documentCarrier: new CarryHandoffDocuments({
+          objectStorage: deps.objectStorage,
+          sessionUploads: deps.sessionUploads,
+          documentIndexer: deps.documentIndexer,
+          hashBytes: sha256Bytes,
+        }),
         languageModel: deps.languageModel,
         sessionMessages: deps.sessionMessages,
         sessionStepOutputs: deps.sessionStepOutputs,

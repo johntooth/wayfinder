@@ -129,7 +129,14 @@ export function ChatComposer({
                 className="flex items-center gap-[6px] rounded-[7px] border border-[#e7e3db] bg-white px-[8px] py-[4px] text-[12px] text-[#1c1b19]"
               >
                 <Paperclip className="h-3 w-3 text-[#666055]" />
-                <span className="max-w-[180px] truncate">{upload.filename}</span>
+                <a
+                  href={`/api/chat/${sessionId}/uploads/${upload.id}`}
+                  download={upload.filename}
+                  data-testid="session-upload-download"
+                  className="max-w-[180px] truncate hover:underline"
+                >
+                  {upload.filename}
+                </a>
                 <button
                   type="button"
                   aria-label={`Remove ${upload.filename}`}

@@ -342,10 +342,22 @@ export const app_session_uploads = pgTable(
     extraction_status: text("extraction_status", {
       enum: ["pending", "complete", "failed", "unsupported"],
     }).notNull().default("pending"),
+    // SHA-256 of the uploaded bytes (ADR-077 §2). Null for rows written before
+    // hashes were taken; nothing is back-filled.
+    sha256: text("sha256"),
+    // The upload this one is a copy of, when a handoff carried it into this
+    // session (ADR-077 §3). The source may be swept; the copy keeps its hash.
+    handed_off_from_upload_id: uuid("handed_off_from_upload_id"),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
+    // Named by hand: the generated name is past Postgres's 63-character limit.
+    handed_off_from: foreignKey({
+      columns: [t.handed_off_from_upload_id],
+      foreignColumns: [t.id],
+      name: "app_session_uploads_handed_off_from_fk",
+    }).onDelete("set null"),
     storage_path_unique: unique("app_session_uploads_storage_path_unique").on(t.storage_path),
     by_session: index("app_session_uploads_session_id_idx").on(t.session_id),
   }),

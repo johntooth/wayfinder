@@ -6,6 +6,7 @@ import {
   err,
   ok,
   verbatimTransformViolations,
+  withKnowledgeHashes,
   type Flow,
   type FlowSnapshot,
   type FlowVersion,
@@ -18,6 +19,7 @@ import {
   type FlowNode,
   type McpNodeConfig,
   type Result,
+  type Sha256Hex,
 } from "@wayfinder/domain";
 import { loadHandoffTargets } from "../../services/load-handoff-targets";
 
@@ -57,6 +59,7 @@ export class PublishFlowVersion {
     private readonly flowVersions: IFlowVersionRepository,
     private readonly auditLogger: IAuditLogger,
     private readonly mcpServers: IMcpServerRepository,
+    private readonly hashText: Sha256Hex,
   ) {}
 
   async execute(input: PublishFlowVersionInput): Promise<Result<FlowVersion>> {
@@ -73,7 +76,9 @@ export class PublishFlowVersion {
         : await this.guidedSnapshot(flowResult.data);
     if (snapshotResult.error) return snapshotResult;
 
-    const snapshot = snapshotResult.data;
+    // The live documents carry no hash; the version records which text it was
+    // grounded in, so a later edit or deletion cannot change that (ADR-077 §4).
+    const snapshot = withKnowledgeHashes(snapshotResult.data, this.hashText);
     const published = await this.flowVersions.createPublished({
       flowId: input.flowId,
       snapshot,

@@ -1,3 +1,4 @@
+import { selectUploadsForSteps, type StepMessageStamp, type UploadStamp } from "./analyse-uploads";
 import type { HandoffNodeConfig, HandoffTarget } from "./flow-node";
 
 // Whether a target flow's published version accepts handoffs from the source
@@ -55,6 +56,22 @@ export const validateHandoffNodeConfig = (config: Record<string, unknown>): stri
     if (target.assignee?.mode === "named_user" && !target.assignee.userId) {
       problems.push(`${label} names a user to assign but none is chosen.`);
     }
+    if (target.carryDocuments === "selected" && (target.carryFromSteps ?? []).length === 0) {
+      problems.push(`${label} carries selected documents but no step is chosen.`);
+    }
   });
   return problems;
+};
+
+// The source session's uploads a target takes along. Reads the same step
+// attribution an analyse step does, so "the uploads of step X" means one thing.
+export const selectCarriedUploads = <T extends UploadStamp>(
+  target: HandoffTarget,
+  uploads: readonly T[],
+  messages: readonly StepMessageStamp[],
+): T[] => {
+  if (target.carryDocuments === "all") return [...uploads];
+  if (target.carryDocuments !== "selected") return [];
+  const steps = target.carryFromSteps ?? [];
+  return steps.length === 0 ? [] : selectUploadsForSteps(uploads, messages, steps);
 };

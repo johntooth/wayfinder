@@ -892,3 +892,68 @@ describe("GenerateDocument — external-sourced fields", () => {
     expect(result.error).toBeUndefined();
   });
 });
+
+describe("GenerateDocument — content hash", () => {
+  const withIntegrity = () => {
+    const auditLogger = { log: vi.fn().mockResolvedValue(ok(true)) };
+    const hashBytes = vi.fn().mockReturnValue("a".repeat(64));
+    const sessionMessages = makeSessionMessages();
+    const useCase = new GenerateDocument(
+      makeDocumentGenerator(),
+      makeObjectStorage(),
+      makeLanguageModel(),
+      sessionMessages,
+      makeStepOutputs(),
+      undefined,
+      { auditLogger, hashBytes },
+    );
+    return { auditLogger, hashBytes, sessionMessages, useCase };
+  };
+
+  const run = (useCase: GenerateDocument) =>
+    useCase.execute({
+      messageId: "msg-1",
+      sessionId: "sess-1",
+      messages: [makeMessage()],
+      flow: makeFlow(),
+      node: makeNode(),
+    });
+
+  it("records the SHA-256 of the generated file on the document", async () => {
+    const { hashBytes, sessionMessages, useCase } = withIntegrity();
+
+    const result = await run(useCase);
+
+    expect(hashBytes).toHaveBeenCalledWith(expect.any(Buffer));
+    expect(result.data?.document.sha256).toBe("a".repeat(64));
+    expect(sessionMessages.updateDocument).toHaveBeenCalledWith(
+      "msg-1",
+      expect.objectContaining({ sha256: "a".repeat(64) }),
+    );
+  });
+
+  it("writes an audit event naming the document and its hash", async () => {
+    const { auditLogger, useCase } = withIntegrity();
+
+    await run(useCase);
+
+    expect(auditLogger.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "document.generated",
+        resourceType: "session",
+        resourceId: "sess-1",
+        metadata: expect.objectContaining({ messageId: "msg-1", sha256: "a".repeat(64) }),
+      }),
+    );
+  });
+
+  it("still generates the document when the audit event cannot be written", async () => {
+    const { auditLogger, useCase } = withIntegrity();
+    auditLogger.log.mockResolvedValue(err(domainError("INFRA_FAILURE", "audit down")));
+
+    const result = await run(useCase);
+
+    expect(result.error).toBeUndefined();
+  });
+});
+

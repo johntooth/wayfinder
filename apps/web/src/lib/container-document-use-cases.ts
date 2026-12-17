@@ -6,6 +6,7 @@ import {
   UpdateDocumentFields,
   UpdateStructuredStepOutput,
 } from "@wayfinder/application";
+import { sha256Bytes } from "@wayfinder/adapters";
 import type {
   IApprovalRepository,
   IAuditLogger,
@@ -43,6 +44,7 @@ export const buildDocumentUseCases = (deps: DocumentUseCaseDeps) => ({
     deps.sessionMessages,
     deps.sessionStepOutputs,
     deps.valueSetProvider,
+    { auditLogger: deps.auditLogger, hashBytes: sha256Bytes },
   ),
   captureStructuredStepOutput: new CaptureStructuredStepOutput(
     deps.languageModel,
@@ -58,6 +60,7 @@ export const buildDocumentUseCases = (deps: DocumentUseCaseDeps) => ({
     deps.flowNodes,
     deps.approvals,
     deps.auditLogger,
+    sha256Bytes,
   ),
   updateStructuredStepOutput: new UpdateStructuredStepOutput(
     deps.sessionMessages,

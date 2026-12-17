@@ -55,6 +55,8 @@ class FakeChunkRepo implements IDocumentChunkRepository {
 }
 
 const flowChunk: RetrievedChunk = {
+  chunkId: "chunk-1",
+  chunkVersion: 1,
   filename: "policy.pdf",
   chunkIndex: 0,
   chunkText: "Flow excerpt.",
@@ -63,6 +65,8 @@ const flowChunk: RetrievedChunk = {
 };
 
 const sessionChunk: RetrievedChunk = {
+  chunkId: "chunk-2",
+  chunkVersion: 1,
   filename: "dave.docx",
   chunkIndex: 0,
   chunkText: "Purchase Office 365 licences, about $99 each.",
@@ -167,6 +171,8 @@ describe("RetrieveDocumentChunks", () => {
     // searches both scopes, because a step query that reaches the policy is the
     // whole point — the message query alone is what missed it.
     const stepChunk: RetrievedChunk = {
+      chunkId: "chunk-3",
+      chunkVersion: 1,
       filename: "policy.pdf",
       chunkIndex: 3,
       chunkText: "All new employees must commence employment on a Monday.",
