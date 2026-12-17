@@ -4,6 +4,7 @@ import type { FlowExportDependency } from "./flow-export";
 import type { McpToolRef } from "./mcp-server";
 import type { StoredOutputType } from "./node-output";
 import type { ScheduleAnchor, ScheduleKind } from "./session-schedule";
+import type { SeparationOfDutiesConfig } from "./separation-of-duties";
 import type { ParsedSkill } from "./skill";
 import type { TemplateField } from "./template-field";
 
@@ -48,6 +49,10 @@ export interface ApprovalNodeConfig {
   // decides (ADR-067 §1). Absent means off. Forced on under the certificate
   // method — read through `convertsToPdfOnSigning`, never directly.
   convertToPdfOnSigning?: boolean;
+  // Who may not approve (ADR-078 §1). Absent means every rule is off, so nodes
+  // authored before the setting existed are unchanged. Read through
+  // `separationOfDutiesOf`, never directly.
+  separationOfDuties?: SeparationOfDutiesConfig;
 }
 
 export interface ConversationalNodeConfig {

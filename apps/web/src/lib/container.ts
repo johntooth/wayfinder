@@ -627,7 +627,7 @@ const build = () => {
     notifyOnApprovalDecided,
     notifyOnApprovalWithdrawn,
     notifyOnApprovalReassigned,
-    pdfRendering: signing.pdfRendering, decisionSigning: signing.decisionSigning,
+    pdfRendering: signing.pdfRendering, decisionSigning: signing.decisionSigning, extractionRuns: extraction.repository, reverifyRunEvidence: extraction.useCases.reverifyRunEvidence,
   });
 
   const automation = buildAutomation({ db, secretCipher: settingsEncryption, languageModel: llm, sessions, sessionMessages, sessionStepOutputs, flows, flowNodes, flowEdges, flowVersions, approvals, confirmAndSend: approvalUseCases.confirmAndSend, reportingLineResolver, referenceReporter: sessionReferenceReporter, users, groups, objectStorage, emailSender, notificationLog, notificationConfig, auditLogger, loadAutomationConfig: () => runtimeConfig.getAutomationConfig() });

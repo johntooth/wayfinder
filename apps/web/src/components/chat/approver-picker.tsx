@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/trpc/client";
+import { assignmentNotice } from "@/components/approvals/decision-checks-model";
 import { approverStageLabel } from "./approver-label";
 import {
   gateMode,
@@ -615,6 +616,12 @@ export function ApproverPicker({
           {suggest.data.subject.description}
         </p>
       )}
+
+      {assignmentNotice(suggest.data?.separation ?? null).map((line) => (
+        <p key={line} className="text-[12.5px] text-[#7a4b0c]" data-approval-separation-notice>
+          {line}
+        </p>
+      ))}
 
       {instructions && <p className="text-[13px] text-[#5c574c]">{instructions}</p>}
 
