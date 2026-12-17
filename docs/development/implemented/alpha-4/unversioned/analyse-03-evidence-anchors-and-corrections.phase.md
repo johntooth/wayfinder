@@ -1,6 +1,6 @@
 # Phase — A3 Evidence Anchors, Check Labels and Corrections That Keep Originals
 
-- **Status**: Awaiting review
+- **Status**: Implemented
 - **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new phase; **no migration**, jsonb only)
 - **PRD**: `docs/development/prd/analyse-node.prd.md`
 - **ADRs**: ADR-073 (evidence anchors and labelled checks)
@@ -65,3 +65,24 @@ None; `app_extraction_records` jsonb shape only.
 ## 10. Risks / open questions
 
 - Standalone extraction runs also start recording anchors and checks; no standalone screen changes in this plan.
+
+## 11. Change summary (approved)
+
+Approved as part of the delivery plan's approved change summary (§8 of `_delivery-plan-analyse-then-handoffs.md`).
+
+Evidence now says how precisely it is located and whether its quote checked out, a correction keeps
+what the AI originally found, and a run's evidence can be re-checked later.
+
+- **Business rules changing**
+  - A source reference records `anchorLevel`, `check` and, at `span` level, character offsets. Offsets are
+    the position of the one occurrence of a quote that is found byte for byte in the whole document text.
+  - A quote that occurs more than once stays at `document` level with no offsets; a quote not found is
+    stored with `check: "fails"` and the reference is kept; a reference with no quote is `unchecked`.
+  - Correcting a field keeps the original value, provenance, source reference and derivation in
+    `previous`; a second correction keeps the first finding.
+  - `ReverifyRunEvidence` recomputes labelled checks against the documents and writes an
+    `extraction_run.evidence_reverified` audit event listing changed checks. Stored records are not altered.
+- **UI** — none.
+- **Database & migration** — none (jsonb shape only).
+- **Out of scope** — the evidence table and verdict fields; the decision-time call to re-verification.
+- **Version** — upstream bump: MINOR (new phase, no schema change). Not bumped on the fork.
