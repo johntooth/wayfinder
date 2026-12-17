@@ -32,6 +32,7 @@ import type {
   IExtractionRunRepository,
   IEmbeddingsProvider,
   IFlowEdgeRepository,
+  IFlowVersionRepository,
   IFlowNodeRepository,
   ILanguageModel,
   IObjectStorage,
@@ -54,6 +55,7 @@ export interface ApprovalUseCaseDeps {
   sessionStepOutputs: ISessionStepOutputRepository;
   flowNodes: IFlowNodeRepository;
   flowEdges: IFlowEdgeRepository;
+  flowVersions: IFlowVersionRepository;
   users: IUserRepository;
   auditLogger: IAuditLogger;
   languageModel: ILanguageModel;
@@ -110,7 +112,7 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
   // One check for every route to an approval, so assigning, reassigning,
   // nominating off-system and deciding are held to the same rules (ADR-078 §2).
   const separationCheck = new SeparationOfDutiesCheck(
-    deps.flowNodes,
+    { flowVersions: deps.flowVersions, flowNodes: deps.flowNodes, flowEdges: deps.flowEdges },
     deps.sessions,
     deps.approvals,
     deps.sessionParticipants,

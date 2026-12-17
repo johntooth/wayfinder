@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ok } from "@wayfinder/domain";
-import type { ISessionParticipantRepository, SessionParticipant } from "@wayfinder/domain";
+import type { FlowVersion, IFlowVersionRepository, ISessionParticipantRepository, SessionParticipant } from "@wayfinder/domain";
 import { SeparationOfDutiesCheck } from "./separation-of-duties-check";
 import {
   InMemoryApprovals,
+  InMemoryFlowEdges,
   InMemoryFlowNodes,
   InMemorySessions,
   InMemoryUsers,
@@ -18,22 +19,61 @@ const participantsOf = (userIds: string[]): ISessionParticipantRepository =>
       ok(userIds.map((userId): SessionParticipant => ({ id: userId, sessionId: "session-1", userId, role: "collaborator", joinedAt: new Date(), invitedBy: null, createdAt: new Date(), updatedAt: new Date() }))),
   }) as unknown as ISessionParticipantRepository;
 
+const pinnedVersion = (rules: Record<string, unknown> | null): IFlowVersionRepository =>
+  ({
+    getById: async () =>
+      ok({
+        id: "version-1",
+        createdAt: new Date(),
+        snapshot: {
+          flow: {},
+          nodes: [
+            {
+              id: "node-appr",
+              type: "approval",
+              name: "Approve",
+              colour: null,
+              positionX: 0,
+              positionY: 0,
+              config: { approverSource: "first_level_supervisor", ...(rules ? { separationOfDuties: rules } : {}) },
+            },
+          ],
+          edges: [],
+        },
+      } as unknown as FlowVersion),
+  }) as unknown as IFlowVersionRepository;
+
+const noVersions = { getById: async () => ok(null) } as unknown as IFlowVersionRepository;
+
 const build = async (options: {
   rules?: Record<string, unknown>;
+  // The rules on the version the session is pinned to; absent means the session
+  // predates versioning and runs on the live rows.
+  pinnedRules?: Record<string, unknown> | null;
+  liveNodeDeleted?: boolean;
   mode?: "live" | "test";
   participants?: string[];
   earlier?: { nodeId: string; approverUserId: string }[];
 } = {}) => {
   const nodes = new InMemoryFlowNodes();
-  nodes.add(
-    approvalNode({
-      id: "node-appr",
-      config: { approverSource: "first_level_supervisor", ...(options.rules ? { separationOfDuties: options.rules } : {}) },
-    }),
-  );
+  if (!options.liveNodeDeleted) {
+    nodes.add(
+      approvalNode({
+        id: "node-appr",
+        config: { approverSource: "first_level_supervisor", ...(options.rules ? { separationOfDuties: options.rules } : {}) },
+      }),
+    );
+  }
   nodes.add(approvalNode({ id: "node-legal", name: "Legal review" }));
   const sessions = new InMemorySessions();
-  sessions.add(session({ userId: "owner", ...(options.mode ? { mode: options.mode } : {}) }));
+  const pinned = options.pinnedRules !== undefined;
+  sessions.add(
+    session({
+      userId: "owner",
+      ...(options.mode ? { mode: options.mode } : {}),
+      ...(pinned ? { flowVersionId: "version-1" } : {}),
+    }),
+  );
   const users = new InMemoryUsers();
   for (const id of ["owner", "requester", "approver", "legal", "helper"]) users.add(user(id, `${id}@example.com`));
   const approvals = new InMemoryApprovals();
@@ -48,7 +88,12 @@ const build = async (options: {
     });
     await approvals.update(created.data!.id, { status: "approved", decidedByUserId: earlier.approverUserId, decidedAt: new Date() });
   }
-  return new SeparationOfDutiesCheck(nodes, sessions, approvals, participantsOf(options.participants ?? ["helper"]), users);
+  const graph = {
+    flowVersions: pinned ? pinnedVersion(options.pinnedRules ?? null) : noVersions,
+    flowNodes: nodes,
+    flowEdges: new InMemoryFlowEdges(),
+  };
+  return new SeparationOfDutiesCheck(graph, sessions, approvals, participantsOf(options.participants ?? ["helper"]), users);
 };
 
 const input = (candidateUserId: string | null, candidateEmail: string | null = null) => ({
@@ -66,6 +111,30 @@ describe("SeparationOfDutiesCheck", () => {
     const result = await check.check(input("requester"));
 
     expect(result.data).toEqual({ rules: [], violations: [], skippedForTestRun: false });
+  });
+
+  it("holds a pinned session to its version's rules after the draft drops them", async () => {
+    const check = await build({ pinnedRules: { notRequester: true } });
+
+    const result = await check.check(input("requester"));
+
+    expect(result.data!.violations.map((violation) => violation.rule)).toEqual(["notRequester"]);
+  });
+
+  it("keeps a pinned session's rules when the step is deleted from the draft", async () => {
+    const check = await build({ pinnedRules: { notRequester: true }, liveNodeDeleted: true });
+
+    const result = await check.check(input("requester"));
+
+    expect(result.data!.violations.map((violation) => violation.rule)).toEqual(["notRequester"]);
+  });
+
+  it("does not apply rules the draft adds to a session pinned before them", async () => {
+    const check = await build({ rules: { notRequester: true }, pinnedRules: null });
+
+    const result = await check.check(input("requester"));
+
+    expect(result.data!.violations).toEqual([]);
   });
 
   it("refuses the requester under notRequester", async () => {

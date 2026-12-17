@@ -22,6 +22,12 @@ describe("digestOf", () => {
     expect(await digestOf({ a: 1 })).not.toBe(await digestOf({ a: 2 }));
   });
 
+  // Code-unit order, not locale order, so a runtime with other collation data
+  // computes the same receipt key and earlier receipts still match.
+  it("orders keys by code unit, independent of locale", async () => {
+    expect(await digestOf({ a: 2, B: 1 })).toBe(await sha256Hex('{"B":1,"a":2}'));
+  });
+
   it("keeps array order significant", async () => {
     expect(await digestOf([1, 2])).not.toBe(await digestOf([2, 1]));
   });

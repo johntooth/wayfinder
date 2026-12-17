@@ -611,6 +611,7 @@ const build = () => {
     sessionStepOutputs,
     flowNodes,
     flowEdges,
+    flowVersions,
     users,
     auditLogger,
     languageModel: llm,
