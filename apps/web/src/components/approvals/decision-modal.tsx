@@ -19,6 +19,8 @@ import {
 import { ApproverPicker } from "@/components/chat/approver-picker";
 import { SignaturePad } from "@/components/signatures/signature-pad";
 import { trpc } from "@/trpc/client";
+import { DecisionChecksNotice } from "./decision-checks-notice";
+import { decisionChecksNotice } from "./decision-checks-model";
 import {
   ApprovalSubject,
   ApproverStage,
@@ -91,6 +93,14 @@ export function DecisionModal({
     { approvalId: approval.approval.id },
     { enabled: decision === "approved" },
   );
+  // What the approver should know before confirming: whether the step's rules
+  // bar them, and which quotes in an analysis no longer hold (ADR-078 §2, §3).
+  const checks = trpc.approval.decisionChecks.useQuery(
+    { approvalId: approval.approval.id },
+    { enabled: decision === "approved" },
+  );
+  const notice = checks.data ? decisionChecksNotice(checks.data) : null;
+  const barred = (notice?.blocked.length ?? 0) > 0;
   const needsDrawing = decision === "approved" && signing.data?.needsDrawing === true;
   // A certificate step is approved by signing it at the approver's provider;
   // the decision is recorded when they return with a valid signature.
@@ -276,6 +286,7 @@ export function DecisionModal({
             {/* Editable here: their approval is still pending, and fixing a
                 typo beats sending the whole thing back (ADR-045 §5). */}
             <PreviousStep previousStep={approval.previousStep} canEdit />
+            {notice && <DecisionChecksNotice notice={notice} />}
             {needsDrawing && <SignaturePad />}
             {signsWithCertificate && (
               <p className="text-[12px] text-[#666055]" data-testid="certificate-signing-note">
@@ -328,7 +339,7 @@ export function DecisionModal({
               onClick={() =>
                 startSigning.mutate({ approvalId: approval.approval.id, comment: comment.trim() || null })
               }
-              disabled={startSigning.isPending}
+              disabled={startSigning.isPending || barred}
             >
               {startSigning.isPending ? "Opening your signing provider…" : "Approve & sign"}
             </Button>
@@ -336,7 +347,7 @@ export function DecisionModal({
             <Button
               size="sm"
               onClick={() => submit()}
-              disabled={decide.isPending || needsDrawing || (commentRequired && !comment.trim())}
+              disabled={decide.isPending || needsDrawing || barred || (commentRequired && !comment.trim())}
             >
               {decision === "approved" ? "Confirm approval" : "Request changes"}
             </Button>

@@ -94,6 +94,10 @@ export interface NodeConfigValues {
   // Whether the signed document is also rendered as a PDF/A when this approval
   // decides (ADR-067 §1). Off by default; stored only when on.
   convertToPdfOnSigning: boolean;
+  // Who may not approve (ADR-078 §1). All off by default; stored only when on.
+  separationNotRequester: boolean;
+  separationNotParticipant: boolean;
+  separationDistinctFromNodeIds: string[];
   notifyOnComplete: boolean;
 }
 
@@ -149,5 +153,8 @@ export const DEFAULT_VALUES: NodeConfigValues = {
   changesRequestedTargetNodeId: "",
   allowOffSystemApproval: true,
   convertToPdfOnSigning: false,
+  separationNotRequester: false,
+  separationNotParticipant: false,
+  separationDistinctFromNodeIds: [],
   notifyOnComplete: false,
 };

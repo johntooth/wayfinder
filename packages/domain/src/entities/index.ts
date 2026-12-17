@@ -37,6 +37,7 @@ export * from "./evidence-anchor";
 export * from "./analyse-node";
 export * from "./finding";
 export * from "./finding-detection";
+export * from "./separation-of-duties";
 export * from "./analyse-uploads";
 export * from "./verbatim-handling";
 export * from "./extraction-record";

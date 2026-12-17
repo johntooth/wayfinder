@@ -3,7 +3,7 @@ import {
   type Person,
 } from "@wayfinder/domain";
 import { SuggestApprover } from "./suggest-approver";
-import { InMemoryApprovals, InMemoryFlowNodes, InMemorySessions, InMemoryUsers, StubDocumentChunks, StubEmbeddings, StubLanguageModel, StubResolver, approvalNode, policyChunk, session, user } from "./__fixtures__/approval-doubles";
+import { StubSeparationCheck, InMemoryApprovals, InMemoryFlowNodes, InMemorySessions, InMemoryUsers, StubDocumentChunks, StubEmbeddings, StubLanguageModel, StubResolver, approvalNode, policyChunk, session, user } from "./__fixtures__/approval-doubles";
 
 describe("SuggestApprover", () => {
   it("suggests the first-level supervisor from the resolver and writes a pending row", async () => {
@@ -289,4 +289,65 @@ describe("SuggestApprover", () => {
     expect(result.data?.approval.suggestedApproverUserId).toBe("real-manager");
   });
 
+
+  describe("separation of duties", () => {
+    const input = { sessionId: "session-1", flowId: "flow-1", nodeId: "node-appr", requestedByUserId: "operator-1" };
+    const build = (separation: StubSeparationCheck, suggested = "manager-1") => {
+      const nodes = new InMemoryFlowNodes();
+      nodes.add(approvalNode());
+      const users = new InMemoryUsers();
+      users.add(user("manager-1", "manager@corp.test"));
+      return new SuggestApprover(
+        new InMemoryApprovals(),
+        nodes,
+        new StubResolver({ suggestedApproverUserId: suggested }),
+        users,
+        new InMemorySessions(),
+        undefined,
+        undefined,
+        undefined,
+        separation,
+      );
+    };
+
+    it("skips a suggested approver the step's rules bar, and says which rule", async () => {
+      const result = await build(new StubSeparationCheck({ userIds: ["manager-1"] })).execute(input);
+
+      expect(result.data?.approval.suggestedApproverUserId).toBeNull();
+      expect(result.data?.suggestedApprover).toBeNull();
+      expect(result.data?.separation).toEqual({
+        rules: ["notRequester"],
+        suggestionSkipped: [{ rule: "notRequester", message: "The approver cannot be the person who raised this approval." }],
+        skippedForTestRun: false,
+      });
+    });
+
+    it("keeps a suggestion the rules allow", async () => {
+      const result = await build(new StubSeparationCheck()).execute(input);
+
+      expect(result.data?.approval.suggestedApproverUserId).toBe("manager-1");
+      expect(result.data?.separation?.suggestionSkipped).toEqual([]);
+    });
+
+    it("tells the modal the rules were skipped for a test run", async () => {
+      const result = await build(new StubSeparationCheck({}, { skippedForTestRun: true })).execute(input);
+
+      expect(result.data?.separation).toEqual({ rules: ["notRequester"], suggestionSkipped: [], skippedForTestRun: true });
+    });
+
+    it("reports no notice when the step sets no rules", async () => {
+      const noRules = { async check() { return { data: { rules: [], violations: [], skippedForTestRun: false } }; } };
+      const result = await build(noRules as never).execute(input);
+
+      expect(result.data?.separation).toBeNull();
+    });
+
+    it("reports no notice when nothing is wired", async () => {
+      const nodes = new InMemoryFlowNodes();
+      nodes.add(approvalNode());
+      const sut = new SuggestApprover(new InMemoryApprovals(), nodes, new StubResolver({ unresolved: true }), new InMemoryUsers(), new InMemorySessions());
+
+      expect((await sut.execute(input)).data?.separation).toBeNull();
+    });
+  });
 });

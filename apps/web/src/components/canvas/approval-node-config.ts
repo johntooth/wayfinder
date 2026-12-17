@@ -79,6 +79,10 @@ export const decodeChangesRequestedTarget = (
 export const editableReturnSteps = (priorSteps: PriorStep[]): PriorStep[] =>
   priorSteps.filter((step) => step.type === "conversational");
 
+// The earlier approvals a step can be required to be distinct from (ADR-078 §1).
+export const earlierApprovalSteps = (priorSteps: PriorStep[]): PriorStep[] =>
+  priorSteps.filter((step) => step.type === "approval");
+
 // Which step the "last completed step" default will resolve to, as far as the
 // canvas can tell: the nearest earlier step that declares any fields, which in a
 // linear flow is exactly the step the runtime will have just finished.

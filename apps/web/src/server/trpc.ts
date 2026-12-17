@@ -83,6 +83,7 @@ const t = initTRPC.context<TrpcContext>().create({
         ...shape.data,
         zodError:
           error.cause instanceof ZodError ? error.cause.flatten() : null,
+        domainCode: (error as { domainCode?: string }).domainCode ?? null,
       },
     };
   },

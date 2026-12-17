@@ -3,11 +3,13 @@ import {
   err,
   ok,
   type Approval,
+  type DomainError,
   type IApprovalRepository,
   type IAuditLogger,
   type Result,
 } from "@wayfinder/domain";
 import type { IApprovalRequestedNotifier } from "../notifications/notify-on-approval-requested";
+import { SeparationOfDutiesCheck } from "./separation-of-duties-check";
 
 export interface ConfirmAndSendInput {
   approvalId: string;
@@ -28,6 +30,9 @@ export class ConfirmAndSend {
     private readonly approvals: IApprovalRepository,
     private readonly auditLogger: IAuditLogger,
     private readonly notifier?: IApprovalRequestedNotifier,
+    // Optional so an install that has not wired it behaves as before: no rules
+    // are enforced without it (ADR-078 §2).
+    private readonly separation?: Pick<SeparationOfDutiesCheck, "check">,
   ) {}
 
   async execute(input: ConfirmAndSendInput): Promise<Result<Approval>> {
@@ -43,6 +48,9 @@ export class ConfirmAndSend {
     if (found.data.status !== "pending") {
       return err(domainError("VALIDATION_FAILED", "This approval has already been decided."));
     }
+
+    const barred = await this.barredBySeparation(found.data, input);
+    if (barred) return err(barred);
 
     const updated = await this.approvals.update(input.approvalId, {
       approverUserId: input.approverUserId ?? null,
@@ -71,5 +79,17 @@ export class ConfirmAndSend {
     void this.notifier?.execute({ approval: updated.data }).catch(() => undefined);
 
     return ok(updated.data);
+  }
+
+  private async barredBySeparation(approval: Approval, input: ConfirmAndSendInput): Promise<DomainError | null> {
+    if (!this.separation) return null;
+    const checked = await this.separation.check({
+      sessionId: approval.sessionId,
+      flowId: approval.flowId,
+      nodeId: approval.nodeId,
+      requestedByUserId: approval.requestedByUserId,
+      candidate: { userId: input.approverUserId ?? null, email: input.approverUserId ? null : (input.approverEmail ?? null) },
+    });
+    return checked.error ? checked.error : SeparationOfDutiesCheck.refusalOf(checked.data);
   }
 }

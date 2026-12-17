@@ -4,6 +4,9 @@ export type DomainErrorCode =
   | "VALIDATION_FAILED"
   | "UNAUTHORIZED"
   | "FORBIDDEN"
+  // The approver is barred by a rule the flow designer set on the approval
+  // step: not the requester, not a participant, not an earlier approver (ADR-078).
+  | "SEPARATION_OF_DUTIES"
   // A conditional write found no matching row: the optimistic-version guard lost
   // to a concurrent writer, or a turn lease is already held (scaling wall #3).
   | "CONFLICT"

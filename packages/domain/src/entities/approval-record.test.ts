@@ -4,10 +4,23 @@ import {
   buildApprovalRecord,
   changesRequestedTargetOf,
   deriveStepKeys,
+  separationOfDutiesOf,
 } from "./approval-record";
 import type { ApprovalNodeConfig } from "./flow-node";
 
 const baseConfig: ApprovalNodeConfig = { approverSource: "first_level_supervisor" };
+
+describe("separationOfDutiesOf", () => {
+  it("reads every rule as off from a node that configures none", () => {
+    expect(separationOfDutiesOf(baseConfig)).toBeNull();
+  });
+
+  it("reads the configured rules", () => {
+    expect(separationOfDutiesOf({ ...baseConfig, separationOfDuties: { notRequester: true } })).toEqual({
+      notRequester: true,
+    });
+  });
+});
 
 describe("approvalSubjectOf", () => {
   it("defaults an approval node with no configured subject to the last completed step", () => {

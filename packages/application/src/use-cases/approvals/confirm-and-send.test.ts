@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ConfirmAndSend } from "./confirm-and-send";
-import { InMemoryApprovals, RecordingAuditLogger, session } from "./__fixtures__/approval-doubles";
+import { InMemoryApprovals, RecordingAuditLogger, StubSeparationCheck } from "./__fixtures__/approval-doubles";
 
 describe("ConfirmAndSend", () => {
   const seedPending = async (approvals: InMemoryApprovals) => {
@@ -101,5 +101,43 @@ describe("ConfirmAndSend", () => {
     });
 
     expect(result.data?.requestMessage).toBeNull();
+  });
+
+  it("refuses an approver the step's rules bar, leaving the approval unassigned", async () => {
+    const approvals = new InMemoryApprovals();
+    const approval = await seedPending(approvals);
+    const sut = new ConfirmAndSend(approvals, new RecordingAuditLogger(), undefined, new StubSeparationCheck({ userIds: ["operator-1"] }));
+
+    const result = await sut.execute({ approvalId: approval.id, approverUserId: "operator-1", isOverride: true });
+
+    expect(result.error?.code).toBe("SEPARATION_OF_DUTIES");
+    expect(approvals.rows.get(approval.id)!.approverUserId).toBeNull();
+  });
+
+  it("checks an approver named only by address against the same rules", async () => {
+    const approvals = new InMemoryApprovals();
+    const approval = await seedPending(approvals);
+    const separation = new StubSeparationCheck({ emails: ["boss@corp.test"] });
+    const sut = new ConfirmAndSend(approvals, new RecordingAuditLogger(), undefined, separation);
+
+    const result = await sut.execute({ approvalId: approval.id, approverEmail: "boss@corp.test", isOverride: true });
+
+    expect(result.error?.code).toBe("SEPARATION_OF_DUTIES");
+    expect(separation.checked[0]).toMatchObject({
+      sessionId: "session-1",
+      nodeId: "node-appr",
+      requestedByUserId: "operator-1",
+      candidate: { userId: null, email: "boss@corp.test" },
+    });
+  });
+
+  it("sends to an approver the rules allow", async () => {
+    const approvals = new InMemoryApprovals();
+    const approval = await seedPending(approvals);
+    const sut = new ConfirmAndSend(approvals, new RecordingAuditLogger(), undefined, new StubSeparationCheck({ userIds: ["operator-1"] }));
+
+    const result = await sut.execute({ approvalId: approval.id, approverUserId: "manager-1", isOverride: false });
+
+    expect(result.data?.approverUserId).toBe("manager-1");
   });
 });
