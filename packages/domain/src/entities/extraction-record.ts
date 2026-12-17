@@ -53,6 +53,16 @@ export interface ExtractionFieldResult {
   // Present on a `derived` value: the documented method and the field keys it
   // read. Recorded, never evaluated (ADR-053 §4).
   derivation?: FieldDerivation;
+  // What a person's correction replaced (ADR-073 §5). The first finding is kept:
+  // a field corrected twice still points at what the model originally said.
+  previous?: PreviousFieldFinding;
+}
+
+export interface PreviousFieldFinding {
+  value: string;
+  provenance?: FieldProvenance;
+  sourceRef?: FieldSourceRef;
+  derivation?: FieldDerivation;
 }
 
 // One output record — the unit the schema is filled for and reviewed. Its
@@ -230,6 +240,18 @@ export interface FieldEditResult {
 // what makes that decision machine-readable — before ADR-053 the rationale
 // string carried it as prose that nothing could filter, style or export on.
 // Returns a new record (pure) plus the before/after change for the audit trail.
+const originalFinding = (
+  value: string,
+  provenance: FieldProvenance | undefined,
+  sourceRef: FieldSourceRef | undefined,
+  derivation: FieldDerivation | undefined,
+): PreviousFieldFinding => ({
+  value,
+  ...(provenance ? { provenance } : {}),
+  ...(sourceRef ? { sourceRef } : {}),
+  ...(derivation ? { derivation } : {}),
+});
+
 export const applyFieldEdit = (
   record: ExtractionRecord,
   fieldKey: string,
@@ -248,9 +270,10 @@ export const applyFieldEdit = (
     // before. A person has replaced it, so neither still describes anything —
     // keeping them would have the UI and every export claim a calculation and a
     // locator for a value that has neither.
-    const { derivation: _derivation, sourceRef: _sourceRef, ...retained } = field;
+    const { derivation, sourceRef, previous: earlierFinding, ...retained } = field;
     return {
       ...retained,
+      previous: earlierFinding ?? originalFinding(field.value, field.provenance, sourceRef, derivation),
       value: newValue,
       confidence: 1,
       rationale: `Manually corrected${editorNote}.`,
