@@ -2,6 +2,7 @@ import {
   TtlCache,
   createCachedSessionResolver,
   createSessionRevocationRegistry,
+  DrizzleAuthenticationTimeReader,
   resolveImpersonation,
   resolveSession,
   revokeUserSessions,
@@ -70,6 +71,8 @@ export const buildSessionAuth = ({
     permissionCache,
     sessionRevocations,
     resolveCachedSession,
+    // When a session's person signed in, for approval steps that require it recently (ADR-078 §4).
+    authenticationTime: new DrizzleAuthenticationTimeReader(db),
     revokeSessionsForUser: (userId: string): Promise<Result<number>> =>
       revokeUserSessions(db, sessionRevocations, userId),
   };

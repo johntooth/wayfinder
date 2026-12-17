@@ -7,18 +7,22 @@ import {
   InMemoryApprovals,
   InMemoryFlowNodes,
   InMemoryMessages,
+  InMemorySessions,
   InMemoryStepOutputs,
   InMemoryUsers,
   RecordingAuditLogger,
   StubSeparationCheck,
   approvalNode,
+  session,
   user,
+  InMemoryFlowEdges,
+  unversioned,
 } from "./__fixtures__/approval-doubles";
 
-const seed = async (options: { barred?: string[]; failing?: boolean; assignedEmail?: string } = {}) => {
+const seed = async (options: { barred?: string[]; failing?: boolean; assignedEmail?: string; window?: number; signedInMinutesAgo?: number } = {}) => {
   const approvals = new InMemoryApprovals();
   const nodes = new InMemoryFlowNodes();
-  nodes.add(approvalNode({ id: "node-appr", config: { approverSource: "first_level_supervisor", approvalSubject: { kind: "step", nodeId: "node-analyse" } } }));
+  nodes.add(approvalNode({ id: "node-appr", config: { approverSource: "first_level_supervisor", approvalSubject: { kind: "step", nodeId: "node-analyse" }, ...(options.window ? { requireRecentSignIn: options.window } : {}) } }));
   nodes.add(approvalNode({ id: "node-analyse", type: "analyse", name: "Review contracts", config: {} }));
   const stepOutputs = new InMemoryStepOutputs();
   await stepOutputs.create({ sessionId: "session-1", flowId: "flow-1", nodeId: "node-analyse", fields: [{ key: "documents_analysed", label: "Documents analysed", type: "number", value: "3" }] });
@@ -26,11 +30,26 @@ const seed = async (options: { barred?: string[]; failing?: boolean; assignedEma
   users.add(user("approver", "approver@corp.test"));
   users.add(user("stranger", "stranger@corp.test"));
   const failing = { recordId: "r1", fieldKey: "has_abn", documentId: "d1", from: "holds", to: "fails" };
-  const governance = new DecisionGovernance(new StubSeparationCheck({ userIds: options.barred ?? [] }), new RecordingAuditLogger(), {
-    flowNodes: nodes,
-    runs: { findSessionRun: async () => ok({ id: "run-1" } as never) },
-    reverify: { execute: async () => ok({ checked: 3, changes: options.failing ? [failing] : [], unreadableDocumentIds: [] } as never) },
-  });
+  const now = new Date("2026-12-17T10:00:00Z");
+  const sessions = new InMemorySessions();
+  sessions.add(session());
+  const governance = new DecisionGovernance(
+    new StubSeparationCheck({ userIds: options.barred ?? [] }),
+    new RecordingAuditLogger(),
+    {
+      flowNodes: nodes,
+      runs: { findSessionRun: async () => ok({ id: "run-1" } as never) },
+      reverify: { execute: async () => ok({ checked: 3, changes: options.failing ? [failing] : [], unreadableDocumentIds: [] } as never) },
+    },
+    {
+      flowNodes: nodes,
+      sessions,
+      flowEdges: new InMemoryFlowEdges(),
+      flowVersions: unversioned,
+      now: () => now,
+      reader: { authenticatedAt: async () => ok(new Date(now.getTime() - (options.signedInMinutesAgo ?? 1) * 60_000)) },
+    },
+  );
   const created = await approvals.create({
     sessionId: "session-1",
     flowId: "flow-1",
@@ -47,6 +66,32 @@ const seed = async (options: { barred?: string[]; failing?: boolean; assignedEma
   );
   return { sut, approvalId: created.data!.id };
 };
+
+describe("GetDecisionChecks — recent sign-in", () => {
+  it("tells an approver with a stale sign-in so before they try to decide", async () => {
+    const { sut, approvalId } = await seed({ window: 15, signedInMinutesAgo: 90 });
+
+    const result = await sut.execute({ approvalId, viewerUserId: "approver", authSessionId: "auth-1" });
+
+    expect(result.data!.signIn).toEqual({ windowMinutes: 15, recent: false, skippedForTestRun: false });
+  });
+
+  it("tells an approver with a recent sign-in that they are fine", async () => {
+    const { sut, approvalId } = await seed({ window: 15, signedInMinutesAgo: 2 });
+
+    const result = await sut.execute({ approvalId, viewerUserId: "approver", authSessionId: "auth-1" });
+
+    expect(result.data!.signIn).toEqual({ windowMinutes: 15, recent: true, skippedForTestRun: false });
+  });
+
+  it("reports no window for a step that sets none", async () => {
+    const { sut, approvalId } = await seed();
+
+    const result = await sut.execute({ approvalId, viewerUserId: "approver", authSessionId: "auth-1" });
+
+    expect(result.data!.signIn.windowMinutes).toBeNull();
+  });
+});
 
 describe("GetDecisionChecks", () => {
   it("tells the assigned approver the quotes that no longer hold before they decide", async () => {

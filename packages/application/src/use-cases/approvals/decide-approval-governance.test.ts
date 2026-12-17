@@ -18,6 +18,7 @@ import {
   session,
   unitOfWorkFor,
   user,
+  unversioned,
 } from "./__fixtures__/approval-doubles";
 
 const sha256Hex = (input: string): string => createHash("sha256").update(input, "utf8").digest("hex");
@@ -27,6 +28,8 @@ const seed = async (options: {
   subject?: "analyse" | "draft";
   reverify?: { checked: number; changes: unknown[]; unreadableDocumentIds: string[] };
   withGovernance?: boolean;
+  window?: number;
+  signedInMinutesAgo?: number;
 }) => {
   const approvals = new InMemoryApprovals();
   const sessions = new InMemorySessions();
@@ -38,6 +41,7 @@ const seed = async (options: {
       config: {
         approverSource: "first_level_supervisor",
         approvalSubject: { kind: "step", nodeId: options.subject === "draft" ? "node-draft" : "node-analyse" },
+        ...(options.window ? { requireRecentSignIn: options.window } : {}),
       },
     }),
   );
@@ -52,16 +56,29 @@ const seed = async (options: {
   const audit = new RecordingAuditLogger();
   const separation = new StubSeparationCheck({ userIds: options.barred ?? [] });
   const reverifyCalls: unknown[] = [];
-  const governance = new DecisionGovernance(separation, audit, {
-    flowNodes: nodes,
-    runs: { findSessionRun: async () => ok({ id: "run-1" } as never) },
-    reverify: {
-      execute: async (input) => {
-        reverifyCalls.push(input);
-        return ok((options.reverify ?? { checked: 2, changes: [], unreadableDocumentIds: [] }) as never);
+  const now = new Date("2026-12-17T10:00:00Z");
+  const governance = new DecisionGovernance(
+    separation,
+    audit,
+    {
+      flowNodes: nodes,
+      runs: { findSessionRun: async () => ok({ id: "run-1" } as never) },
+      reverify: {
+        execute: async (input) => {
+          reverifyCalls.push(input);
+          return ok((options.reverify ?? { checked: 2, changes: [], unreadableDocumentIds: [] }) as never);
+        },
       },
     },
-  });
+    {
+      flowNodes: nodes,
+      sessions,
+      flowEdges: new InMemoryFlowEdges(),
+      flowVersions: unversioned,
+      now: () => now,
+      reader: { authenticatedAt: async () => ok(new Date(now.getTime() - (options.signedInMinutesAgo ?? 1) * 60_000)) },
+    },
+  );
   const created = await approvals.create({
     sessionId: "session-1",
     flowId: "flow-1",
@@ -185,5 +202,59 @@ describe("DecideApproval — evidence re-check", () => {
     expect(reverifyCalls).toEqual([]);
     const decided = audit.entries.find((entry) => entry.action === "approval.decided");
     expect(decided!.metadata).not.toHaveProperty("evidenceRecheck");
+  });
+});
+
+describe("DecideApproval — recent sign-in", () => {
+  const decide = (sut: DecideApproval, approvalId: string, extra: Record<string, unknown> = {}) =>
+    sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "approved", authSessionId: "auth-1", ...extra });
+
+  it("decides as before when the step sets no window, however old the sign-in", async () => {
+    const { sut, approvalId } = await seed({ subject: "draft", signedInMinutesAgo: 9000 });
+
+    expect((await decide(sut, approvalId)).error).toBeUndefined();
+  });
+
+  it("refuses a decision from a sign-in older than the window, leaving the approval pending and the refusal audited", async () => {
+    const { sut, approvals, audit, approvalId } = await seed({ subject: "draft", window: 15, signedInMinutesAgo: 40 });
+
+    const result = await decide(sut, approvalId);
+
+    expect(result.error?.code).toBe("REAUTH_REQUIRED");
+    expect(approvals.rows.get(approvalId)!.status).toBe("pending");
+    expect(audit.entries.map((entry) => entry.action)).toEqual(["approval.reauth_required"]);
+  });
+
+  it("refuses before any other decision work, so a stale sign-in re-checks no evidence", async () => {
+    const { sut, reverifyCalls, approvalId } = await seed({ window: 15, signedInMinutesAgo: 40 });
+
+    await decide(sut, approvalId);
+
+    expect(reverifyCalls).toEqual([]);
+  });
+
+  it("accepts a decision from a sign-in inside the window", async () => {
+    const { sut, approvals, approvalId } = await seed({ subject: "draft", window: 15, signedInMinutesAgo: 3 });
+
+    expect((await decide(sut, approvalId)).error).toBeUndefined();
+    expect(approvals.rows.get(approvalId)!.status).toBe("approved");
+  });
+
+  it("refuses a decision that names no sign-in when the step needs a recent one", async () => {
+    const { sut, approvalId } = await seed({ subject: "draft", window: 15 });
+
+    const result = await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "approved" });
+
+    expect(result.error?.code).toBe("REAUTH_REQUIRED");
+  });
+
+  it("is satisfied by a certificate signature, which re-authenticates at the signing provider", async () => {
+    const { sut, approvalId } = await seed({ subject: "draft", window: 15, signedInMinutesAgo: 400 });
+
+    const result = await decide(sut, approvalId, {
+      digitalSignature: { method: "certificate" } as never,
+    });
+
+    expect(result.error?.code).not.toBe("REAUTH_REQUIRED");
   });
 });

@@ -6,12 +6,13 @@ import {
   type IUserRepository,
   type Result,
 } from "@wayfinder/domain";
-import type { DecisionGovernance, EvidenceRecheck } from "./decision-governance";
+import type { DecisionGovernance, EvidenceRecheck, SignInCheck } from "./decision-governance";
 import type { ResolveApprovalSubject } from "./resolve-approval-subject";
 import type { SeparationCheckResult } from "./separation-of-duties-check";
 
 export interface DecisionChecks {
   separation: SeparationCheckResult;
+  signIn: SignInCheck;
   // Null when the subject is not an analyse step's output or could not be checked.
   evidence: EvidenceRecheck | null;
 }
@@ -30,6 +31,8 @@ export class GetDecisionChecks {
   async execute(input: {
     approvalId: string;
     viewerUserId: string;
+    // The session the viewer is signed in with, for a step's sign-in window.
+    authSessionId?: string | null;
     isAdmin?: boolean;
   }): Promise<Result<DecisionChecks>> {
     const found = await this.approvals.findById(input.approvalId);
@@ -43,10 +46,13 @@ export class GetDecisionChecks {
     const separation = await this.governance.checkSeparation(approval, { userId: input.viewerUserId, email: null });
     if (separation.error) return separation;
 
+    const signIn = await this.governance.signIn(approval, input.authSessionId ?? null);
+    if (signIn.error) return signIn;
+
     const subject = await this.approvalSubject.execute({ approvalId: approval.id });
     const subjectNodeId = subject.error ? null : subject.data.subjectNodeId;
     const evidence = await this.governance.recheckEvidence(approval, subjectNodeId, input.viewerUserId);
-    return ok({ separation: separation.data, evidence });
+    return ok({ separation: separation.data, signIn: signIn.data, evidence });
   }
 
   private async isAssignedApprover(

@@ -25,6 +25,7 @@ import {
 import type {
   IApprovalRepository,
   IAuditLogger,
+  IAuthenticationTimeReader,
   IClock,
   IDocumentChunkRepository,
   IDocumentGenerator,
@@ -80,6 +81,8 @@ export interface ApprovalUseCaseDeps {
   // The decision re-checks the evidence an analyse step's output rests on (ADR-078 §3).
   extractionRuns: IExtractionRunRepository;
   reverifyRunEvidence: ReverifyRunEvidence;
+  // When a decision's session signed in, for steps that require a recent sign-in (ADR-078 §4).
+  authenticationTime: IAuthenticationTimeReader;
 }
 
 // The approval use-case cluster, factored out of the main container to keep
@@ -119,6 +122,13 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
     flowNodes: deps.flowNodes,
     runs: deps.extractionRuns,
     reverify: deps.reverifyRunEvidence,
+  }, {
+    flowNodes: deps.flowNodes,
+    flowEdges: deps.flowEdges,
+    flowVersions: deps.flowVersions,
+    sessions: deps.sessions,
+    reader: deps.authenticationTime,
+    now: () => deps.clock.now(),
   });
 
   // Shared with the off-system path, which delegates the decision itself rather

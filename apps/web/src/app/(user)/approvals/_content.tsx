@@ -47,11 +47,13 @@ const EMPTY_COPY: Record<Tab, { heading: string; body: string }> = {
 function ApprovalRow({
   approval,
   emailConfigured,
+  reopen,
 }: {
   approval: ApprovalContext;
   emailConfigured: boolean;
+  reopen: boolean;
 }) {
-  const [decision, setDecision] = useState<Decision | null>(null);
+  const [decision, setDecision] = useState<Decision | null>(reopen ? "approved" : null);
 
   return (
     <div
@@ -138,7 +140,7 @@ function DecidedRow({ approval }: { approval: ApprovalContext }) {
   );
 }
 
-export function ApprovalsContent() {
+export function ApprovalsContent({ reopenApprovalId }: { reopenApprovalId: string | null }) {
   const [tab, setTab] = useState<Tab>("active");
   const scope = TABS.find((entry) => entry.key === tab)!.scope;
 
@@ -194,6 +196,7 @@ export function ApprovalsContent() {
                     key={approval.approval.id}
                     approval={approval}
                     emailConfigured={emailConfigured}
+                    reopen={approval.approval.id === reopenApprovalId}
                   />
                 ),
               )}
