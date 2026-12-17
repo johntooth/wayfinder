@@ -1,7 +1,7 @@
 # Phase — A1 Reference Integrity at Publish and at Load
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.49.0 (bump: MINOR — new phase; **no schema change, no migration**)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new phase; **no schema change, no migration**)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md` (also required by `analyse-node.prd.md`)
 - **ADRs**: ADR-071 (references resolve at publish and at load)
 - **Sequence**: thread A1 of `_delivery-plan-analyse-then-handoffs.md`; no dependencies. The analyse

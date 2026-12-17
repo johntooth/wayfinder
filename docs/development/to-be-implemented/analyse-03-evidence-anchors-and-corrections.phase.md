@@ -1,7 +1,7 @@
 # Phase — A3 Evidence Anchors, Check Labels and Corrections That Keep Originals
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.51.0 (bump: MINOR — new phase; **no migration**, jsonb only)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new phase; **no migration**, jsonb only)
 - **PRD**: `docs/development/prd/analyse-node.prd.md`
 - **ADRs**: ADR-073 (evidence anchors and labelled checks)
 - **Sequence**: thread A3 of `_delivery-plan-analyse-then-handoffs.md`; after A2

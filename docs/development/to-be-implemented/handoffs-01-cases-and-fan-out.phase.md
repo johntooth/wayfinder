@@ -1,7 +1,7 @@
 # Phase — H1 Cases and Fan-out Handoffs
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.57.0 (bump: MINOR — schema change)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — schema change)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md`
 - **ADRs**: ADR-075 (cases and flow handoffs), ADR-071
 - **Sequence**: thread H1 of `_delivery-plan-analyse-then-handoffs.md`; first Handoffs thread, after the Analyse track

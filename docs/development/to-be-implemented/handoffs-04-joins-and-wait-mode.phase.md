@@ -1,7 +1,7 @@
 # Phase — H4 Contribution Slots, Joins and Wait-for-Result
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.60.0 (bump: MINOR — schema change)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — schema change)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md`
 - **ADRs**: ADR-076 §1–§4, §6 (contribution slots and joins), ADR-075
 - **Sequence**: thread H4 of `_delivery-plan-analyse-then-handoffs.md`; after H1 (merges after H3 by order)

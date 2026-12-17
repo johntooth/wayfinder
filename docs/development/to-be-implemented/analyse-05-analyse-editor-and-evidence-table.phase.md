@@ -1,7 +1,7 @@
 # Phase — A5 Analyse Node Editor, Result Card and Evidence Table
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.53.0 (bump: MINOR — new feature surface; **no migration**)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new feature surface; **no migration**)
 - **PRD**: `docs/development/prd/analyse-node.prd.md`
 - **ADRs**: ADR-072, ADR-073
 - **Sequence**: thread A5 of `_delivery-plan-analyse-then-handoffs.md`; after A4

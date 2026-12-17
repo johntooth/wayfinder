@@ -1,7 +1,7 @@
 # Phase — A4 Analyse Node and Rule Verdicts (engine)
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.52.0 (bump: MINOR — new node type; **no migration**, config is jsonb)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new node type; **no migration**, config is jsonb)
 - **PRD**: `docs/development/prd/analyse-node.prd.md`
 - **ADRs**: ADR-072, ADR-073
 - **Sequence**: thread A4 of `_delivery-plan-analyse-then-handoffs.md`; after A1, A2, A3

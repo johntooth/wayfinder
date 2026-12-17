@@ -1,7 +1,7 @@
 # Phase — A7 Governance: Separation of Duties and Evidence Re-check at Decision
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.55.0 (bump: MINOR — new capability; **no migration**)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new capability; **no migration**)
 - **PRD**: `docs/development/prd/approval-governance.prd.md`
 - **ADRs**: ADR-078 §1–§3 (separation of duties and decision-time checks), ADR-073 §4
 - **Sequence**: thread A7 of `_delivery-plan-analyse-then-handoffs.md`; after A3 and A4. The case rule

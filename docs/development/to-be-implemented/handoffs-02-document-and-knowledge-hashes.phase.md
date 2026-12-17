@@ -1,7 +1,7 @@
 # Phase — H2 Document and Knowledge Hashes, Carried Documents
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.58.0 (bump: MINOR — schema change)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — schema change)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md`
 - **ADRs**: ADR-077 §2–§4
 - **Sequence**: thread H2 of `_delivery-plan-analyse-then-handoffs.md`; after H1

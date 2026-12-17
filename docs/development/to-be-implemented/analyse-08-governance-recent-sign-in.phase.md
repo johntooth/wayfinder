@@ -1,7 +1,7 @@
 # Phase — A8 Governance: Recent Sign-in at Critical Approvals
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.56.0 (bump: MINOR — new capability; **no migration**)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new capability; **no migration**)
 - **PRD**: `docs/development/prd/approval-governance.prd.md`
 - **ADRs**: ADR-078 §4
 - **Sequence**: thread A8 of `_delivery-plan-analyse-then-handoffs.md`; after A7 (shares the approval node panel)

@@ -3,7 +3,7 @@
 - **Status**: Draft
 - **Date**: 2026-12-17
 - **Author**: Claude Code, drafted for the repo owner's review
-- **Target version**: MINOR per thread, planned 0.49.0 (reference integrity, A1) and 0.57.0–0.63.0 (H1–H7) of `to-be-implemented/_delivery-plan-analyse-then-handoffs.md`
+- **Version**: not bumped on the fork; set when sent upstream (MINOR per thread). Threads: `to-be-implemented/_delivery-plan-analyse-then-handoffs.md`
 
 ## 1. Problem
 

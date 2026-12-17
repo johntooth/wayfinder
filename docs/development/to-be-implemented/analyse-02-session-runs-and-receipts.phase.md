@@ -1,7 +1,7 @@
 # Phase — A2 Session-Linked Extraction Runs, Stages and Receipts
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.50.0 (bump: MINOR — schema change)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — schema change)
 - **PRD**: `docs/development/prd/analyse-node.prd.md`
 - **ADRs**: ADR-072 (analyse node waits on an extraction run) §1, §3–§7
 - **Sequence**: thread A2 of `_delivery-plan-analyse-then-handoffs.md`; after A1

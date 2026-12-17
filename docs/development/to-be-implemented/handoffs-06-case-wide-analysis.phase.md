@@ -1,7 +1,7 @@
 # Phase — H6 Analysing a Case's Contributions
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.62.0 (bump: MINOR — new feature; **no migration**)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new feature; **no migration**)
 - **PRD**: `docs/development/prd/analyse-node.prd.md` §11, `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md`
 - **ADRs**: ADR-072 (consequences), ADR-074, ADR-076
 - **Sequence**: thread H6 of `_delivery-plan-analyse-then-handoffs.md`; after A6 and H4

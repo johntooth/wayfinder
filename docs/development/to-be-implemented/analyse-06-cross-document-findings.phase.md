@@ -1,7 +1,7 @@
 # Phase — A6 Computed Cross-Document Findings
 
 - **Status**: Awaiting review
-- **Target version**: next MINOR at build, planned 0.54.0 (bump: MINOR — schema change)
+- **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — schema change)
 - **PRD**: `docs/development/prd/analyse-node.prd.md`
 - **ADRs**: ADR-074 (findings are computed; the model explains them), ADR-073
 - **Sequence**: thread A6 of `_delivery-plan-analyse-then-handoffs.md`; after A5
