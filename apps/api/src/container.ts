@@ -19,6 +19,7 @@ import {
   NotifyOnStepComplete,
   PingJob,
   GetAnalyseResult,
+  RunFindingsStage,
   ProcessExtractionTask,
   WriteEvidenceTable,
   analyseSessionRunSupport,
@@ -60,6 +61,7 @@ import {
   DrizzleUsageRepository,
   DrizzleUserRepository,
   DrizzleExtractionRunRepository,
+  DrizzleFindingRepository,
   DrizzleStageReceiptRepository,
   DrizzleFlowVersionRepository,
   DocumentExtractorService,
@@ -338,6 +340,7 @@ export const buildContainer = (env: Env) => {
   );
 
   const stageReceipts = new DrizzleStageReceiptRepository(db);
+  const findings = new DrizzleFindingRepository(db);
   const resolvePromptBudget = () => runtimeConfig.resolveExtractionPromptBudget();
   const advanceBatchRuns = new AdvanceBatchRuns(
     extractionRuns,
@@ -359,7 +362,12 @@ export const buildContainer = (env: Env) => {
       new AdjudicateRun(extractionRuns, flowVersions, objectStorage, documentExtractor, llm, stageReceipts, {
         resolvePromptBudget,
       }),
-      new WriteEvidenceTable(new GetAnalyseResult(extractionRuns, flowVersions), new XlsxWriter(), objectStorage),
+      new WriteEvidenceTable(
+        new GetAnalyseResult(extractionRuns, flowVersions, findings),
+        new XlsxWriter(),
+        objectStorage,
+      ),
+      new RunFindingsStage(extractionRuns, flowVersions, findings, llm),
     ),
   );
   const extractionWorkers = env.EXTRACTION_WORKER_ENABLED

@@ -21,6 +21,7 @@ const result: AnalyseResult = {
     },
   ],
   excluded: [],
+  findings: [],
 };
 
 const build = (overrides: { analyse?: unknown; write?: unknown; put?: unknown } = {}) => {

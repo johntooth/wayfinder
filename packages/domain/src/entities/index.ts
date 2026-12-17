@@ -35,6 +35,8 @@ export * from "./extraction-draft-document";
 export * from "./field-provenance";
 export * from "./evidence-anchor";
 export * from "./analyse-node";
+export * from "./finding";
+export * from "./finding-detection";
 export * from "./analyse-uploads";
 export * from "./verbatim-handling";
 export * from "./extraction-record";
