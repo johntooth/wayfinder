@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ExtractionFieldEditor } from "@/components/extraction/extraction-field-editor";
+import { AnalyseFindingsSettings } from "./analyse-findings-settings";
 import {
   analyseConfigFromForm,
   analyseFormFromConfig,
@@ -239,6 +240,11 @@ export function AnalyseStepModal({
                   always listed.
                 </p>
               </div>
+
+              <AnalyseFindingsSettings
+                form={form}
+                onChange={(findings) => set("findings", findings)}
+              />
             </div>
           </>
         </DialogBody>

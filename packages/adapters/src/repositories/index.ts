@@ -48,6 +48,7 @@ export * from "./drizzle-mcp-call-queue";
 export * from "./drizzle-document-generation-job-queue";
 export * from "./drizzle-budget-repository";
 export * from "./drizzle-extraction-run-repository";
+export * from "./drizzle-finding-repository";
 export * from "./drizzle-stage-receipt-repository";
 export * from "./drizzle-extraction-draft-repository";
 export * from "./drizzle-flow-observation-repository";

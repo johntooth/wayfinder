@@ -1,4 +1,4 @@
-import type { SpreadsheetColumn, SpreadsheetSheet } from "@wayfinder/domain";
+import type { Finding, SpreadsheetColumn, SpreadsheetSheet } from "@wayfinder/domain";
 import type { AnalyseResult, AnalyseVerdictView } from "./analyse-result";
 
 const EVIDENCE_COLUMNS: SpreadsheetColumn[] = [
@@ -33,20 +33,52 @@ const rowOf = (filename: string, verdict: AnalyseVerdictView): Record<string, st
   rationale: verdict.rationale,
 });
 
+const basisText = (basis: Finding["computedBasis"]): string =>
+  Object.entries(basis)
+    .map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(", ") : value}`)
+    .join("; ");
+
+const findingsSheet = (result: AnalyseResult): SpreadsheetSheet => {
+  const filenames = new Map(
+    result.documents.map((document) => [document.recordId, document.filename]),
+  );
+  return {
+    name: "Findings",
+    columns: [
+      { key: "kind", label: "Kind" },
+      { key: "statement", label: "Finding" },
+      { key: "documents", label: "Documents" },
+      { key: "basis", label: "Computed from" },
+    ],
+    rows: result.findings.map((finding) => ({
+      kind: finding.kind,
+      statement: finding.statement,
+      documents: finding.recordIds
+        .map((recordId) => filenames.get(recordId) ?? recordId)
+        .join(", "),
+      basis: basisText(finding.computedBasis),
+    })),
+  };
+};
+
 // The evidence table (ADR-073): every verdict beside its passage and the label
 // saying whether the passage was found, so the document can be read without the
-// product. Documents left out are listed so the table never reads as complete
+// product. Findings follow the verdicts. Documents left out are listed so the table never reads as complete
 // when it is not.
 export const evidenceTableSheets = (result: AnalyseResult): SpreadsheetSheet[] => {
   const evidence: SpreadsheetSheet = {
     name: "Evidence",
     columns: EVIDENCE_COLUMNS,
-    rows: result.documents.flatMap((document) => document.verdicts.map((verdict) => rowOf(document.filename, verdict))),
+    rows: result.documents.flatMap((document) =>
+      document.verdicts.map((verdict) => rowOf(document.filename, verdict)),
+    ),
   };
-  if (result.excluded.length === 0) return [evidence];
+  const sheets = [evidence];
+  if (result.findings.length > 0) sheets.push(findingsSheet(result));
+  if (result.excluded.length === 0) return sheets;
 
   return [
-    evidence,
+    ...sheets,
     {
       name: "Not analysed",
       columns: [
