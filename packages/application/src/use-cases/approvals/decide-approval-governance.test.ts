@@ -62,6 +62,9 @@ const seed = async (options: {
     audit,
     {
       flowNodes: nodes,
+      flowEdges: new InMemoryFlowEdges(),
+      flowVersions: unversioned,
+      sessions,
       runs: { findSessionRun: async () => ok({ id: "run-1" } as never) },
       reverify: {
         execute: async (input) => {

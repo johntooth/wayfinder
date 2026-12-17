@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
 import { evidenceTableKey } from "@wayfinder/application";
 import type { ResolvedSession } from "@wayfinder/adapters";
 import { getContainer } from "@/lib/container";
@@ -8,11 +9,18 @@ import { resolveCanOversee } from "@/lib/oversight";
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
+const stepId = z.string().guid();
+
 async function handleGET(
   principal: ResolvedSession,
   { params }: { params: Promise<{ sessionId: string; nodeId: string }> },
 ): Promise<NextResponse> {
   const { sessionId, nodeId } = await params;
+  // A step id is a UUID; anything else names no analysis, and would otherwise
+  // reach the uuid column as a server error.
+  if (!stepId.safeParse(nodeId).success) {
+    return NextResponse.json({ error: "No analysis for this step" }, { status: 404 });
+  }
   const container = getContainer();
 
   // Knowing the session id is not authorisation: the owner, an admin and an
