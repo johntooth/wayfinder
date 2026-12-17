@@ -59,3 +59,9 @@ floor is `^6.4.4`).
 
 **Fix plan.** Raise the root `pnpm.overrides`: `cross-spawn` ≥ 7.1.1, `minimatch`
 11 ≥ 11.0.7, `vite` ^6.4.6. Reinstall, re-run the suites and `validate.sh`.
+
+## Deviation: e2e analyse seed returned 500
+
+Found during verification, outside the approved plan. `seedAnalyseSession` set the
+flow's status to published but recorded no flow version, so the session was unpinned
+and the analyse run refused to start. The seed now publishes a version.

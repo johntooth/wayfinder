@@ -45,3 +45,11 @@ regression tests above are the guard.
 
 Every evidence re-check, the decision modal's preview included, keeps writing its
 `extraction_run.evidence_reverified` audit entry.
+
+## Deviations
+
+The e2e analyse seed (`apps/web/src/lib/e2e-fixtures-analyse.ts`) marked its flow
+published without recording a version. Its session was therefore unpinned, the
+analyse run failed with "This run is not pinned to an analyse step", and
+`POST /api/test/seed` returned 500. The seed now calls `publishFlowVersion`. This was
+found while capturing the before/after screenshots and is outside the approved plan.
