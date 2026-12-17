@@ -50,6 +50,7 @@ import {
   DrizzleFlowRepository,
   DrizzleJobRepository,
   DrizzleNotificationLogRepository,
+  DrizzleDecisionLineageRepository,
   DrizzleRetentionRepository,
   DrizzleSessionMessageRepository,
   DrizzleSessionRepository,
@@ -251,6 +252,7 @@ export const buildContainer = (env: Env) => {
     retentionPolicies,
     new SystemClock(),
     legalHolds,
+    new DrizzleDecisionLineageRepository(db),
     {
       batchSize: env.RETENTION_BATCH_SIZE,
       maxBatchesPerTarget: env.RETENTION_MAX_BATCHES_PER_TARGET,
