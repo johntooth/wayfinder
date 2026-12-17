@@ -60,6 +60,8 @@ table is rendered through the existing document generator.
 - [ ] The session waits and resumes without an operator turn.
 - [ ] An override is audited and keeps the original.
 - [ ] The analyse output can be named as an approval subject (ADR-040).
+- [ ] Publishing a version that changes only rules re-runs `adjudicate` onward and skips `extract` for
+  unchanged documents.
 
 ## 8. Playwright e2e
 

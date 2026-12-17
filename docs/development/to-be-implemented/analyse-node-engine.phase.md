@@ -65,7 +65,8 @@ stage scaffolding. Evidence changes are applied in `extract-document-fields.ts` 
 - [ ] Offsets are only ever taken from the verified match; never searched for.
 - [ ] A failed quote is stored with `check: "fails"`.
 - [ ] A correction leaves the original value and evidence in `previous`.
-- [ ] Re-running with only adjudication config changed skips `extract` for unchanged documents.
+- [ ] Re-running with unchanged `extract` config skips `extract` for unchanged documents (the
+  adjudication-only case is asserted in phase 2, once `adjudicate` exists).
 
 ## 8. Playwright e2e
 

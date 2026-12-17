@@ -31,9 +31,12 @@ expects, the fields it carries, and `required: boolean`.
 ### 2. A join finds or creates the case's session
 
 A handoff with a `slot` joins the case: the use case finds the target flow's session for that
-case, or creates it. A unique index on `(case_id, to_flow_id, slot)` in
-`app_session_handoffs`, plus a find-or-create inside one transaction, stops two arrivals from
-creating two endpoint sessions. In `wait` mode the joining session is the source itself: its
+case, or creates it. The find-or-create runs in one transaction that first locks the case row
+(`SELECT … FOR UPDATE` on `app_cases`), so two arrivals, for the same slot or different ones,
+cannot create two endpoint sessions. A partial unique index on `(case_id, to_flow_id, slot)`
+in `app_session_handoffs`, over rows whose `slot` is set and whose `status` is not
+`superseded` or `failed`, stops a slot holding two active contributions while keeping the
+superseded rows §6 requires. In `wait` mode the joining session is the source itself: its
 handoff node declares implicit slots, one per target.
 
 ### 3. The session waits in a derived state
@@ -86,5 +89,6 @@ endpoint's approval decides `changes_requested` with that target:
 ## Consequences
 
 - One mechanism covers fan-in and wait-for-result.
-- A unique index on a new, empty table (declared `-- data-impact: preserved`).
+- A partial unique index on `app_session_handoffs`, added in the joins phase after the table
+  may hold rows (declared `-- data-impact: preserved`).
 - Branch rules gain slot-status conditions.

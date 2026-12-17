@@ -3,7 +3,7 @@
 - **Status**: Awaiting review
 - **Target version**: 0.55.0 (bump: MINOR — new capability and permission; back-fill migration)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md`
-- **ADRs**: ADR-075 §6, ADR-077 §6; assumes ADR-037/038 (organisations as sharing scope)
+- **ADRs**: ADR-075 §6, ADR-077 §6; assumes ADR-037 and `038-organisations-as-sharing-scope.adr.md`
 - **Sequence**: phase 6 of 8; depends on phase 5 (`flow-handoffs-joins.phase.md`)
 
 ## 1. Problem
@@ -41,8 +41,8 @@ organisation's directory and HR data.
 
 ## 6. Implementation steps (test-first per CLAUDE.md)
 
-1. Domain tests: cross-organisation predicate requires the permission and an explicit acceptance; "any"
-   acceptance never matches across organisations.
+1. Domain tests: cross-organisation predicate requires the permission and an acceptance list that names
+   the source flow; an absent or non-matching list never matches.
 2. Use-case tests: assignee resolved in the target organisation; refusal writes `run_error` and an audit event.
 3. Implement, seed, back-fill.
 4. Component tests for the target picker and acceptance editor.
@@ -56,7 +56,8 @@ organisation's directory and HR data.
 ## 8. Playwright e2e
 
 Group 4 (navigation state across a page load, including organisation switching) applies to the lineage
-page across organisations: one spec that opens a case from each organisation.
+page: one spec that opens a cross-organisation case, switches organisation, reloads, and asserts which
+sessions show in full and which show payload, outcome and hashes only.
 
 ## 9. Migration
 

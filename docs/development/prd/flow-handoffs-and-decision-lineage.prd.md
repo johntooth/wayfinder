@@ -74,7 +74,7 @@ sessions, and no record ties the final decision to the flows, approvals and docu
 | Table | Change | Prefix valid? |
 | ----- | ------ | ------------- |
 | `app_cases` | NEW | yes (app_) |
-| `app_session_handoffs` | NEW, unique `(case_id, to_flow_id, slot)` | yes (app_) |
+| `app_session_handoffs` | NEW (phase 4); partial unique `(case_id, to_flow_id, slot)` on active rows (phase 5) | yes (app_) |
 | `app_sessions` | add nullable `case_id`; `origin` gains `handoff` | n/a |
 | `app_session_uploads` | add nullable `sha256`, `handed_off_from_upload_id` | n/a |
 | `admin_role_permissions` | back-fill `flow:handoff`, `flow:handoff_cross_org` | n/a |
@@ -85,7 +85,8 @@ sessions, and no record ties the final decision to the flows, approvals and docu
 - ADR-075 — cases and flow handoffs.
 - ADR-076 — contribution slots and joins.
 - ADR-077 — decision lineage and retention.
-- Assumes ADR-064, ADR-065, ADR-040, ADR-044, ADR-033, ADR-036/038.
+- Assumes ADR-064, ADR-065, ADR-040, ADR-044, `033-immutable-audit-log-and-legal-hold.adr.md`, ADR-036,
+  `038-organisations-as-sharing-scope.adr.md`.
 
 ## 10. Acceptance criteria
 
@@ -94,7 +95,8 @@ sessions, and no record ties the final decision to the flows, approvals and docu
 - [ ] A handoff node creates the target session through `StartUnattendedRun` with `origin: "handoff"`, owned by the resolved assignee, within the source's case.
 - [ ] A target that does not accept the source flow refuses the handoff before any session exists; the source records `run_error`.
 - [ ] The source user cannot open the target session unless `ResolveSessionAccess` allows it independently.
-- [ ] Two contributions arriving together for the same slot create one endpoint session.
+- [ ] Two contributions arriving together for the same case create one endpoint session, whether they fill
+  the same slot or different ones.
 - [ ] A join releases when required slots are filled, or at its deadline with `missing` slots; branch rules route on slot status.
 - [ ] Changes requested on a contribution reopen that session; its re-completion supersedes the prior handoff row.
 - [ ] A decision's `record_snapshot.lineage` lists contributing sessions, approvals, handoff hashes, document hashes and knowledge used; it cannot change after the decision.

@@ -55,7 +55,8 @@ and writes `flow.reference_unresolved` audit events.
 
 ## 7. Acceptance criteria
 
-- [ ] All five codes are produced by the checker for their fixtures.
+- [ ] `input_missing`, `input_out_of_order` and `input_unreachable` are produced by the checker for their
+  fixtures (the two handoff codes are wired and tested in phases 4 and 5).
 - [ ] Publish collects every issue before refusing.
 - [ ] A running session is never halted by a load-time issue.
 - [ ] Existing published versions are not altered.
@@ -118,7 +119,7 @@ field provenance, trigger inputs, unattended runs, the immutable approval record
 ### Database & migration impact
 - New: `app_cases`, `app_session_handoffs`, `app_extraction_findings`, `app_extraction_stage_receipts`.
 - Nullable columns on `app_extraction_runs`, `app_session_uploads`, `app_sessions`; `origin` gains `handoff`.
-- Unique index on a new, empty table, declared `-- data-impact: preserved`.
+- Partial unique index on `app_session_handoffs` (active rows with a slot), declared `-- data-impact: preserved`.
 - jsonb-only additions: source-reference anchor/check, `record_snapshot.lineage`, retrieved chunks, knowledge hashes, node config.
 - Permissions `flow:handoff`, `flow:handoff_cross_org` seeded and back-filled; all migrations generated and additive.
 

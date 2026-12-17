@@ -2,7 +2,7 @@
 
 - **Status**: Proposed (scoped by `flow-handoffs-and-decision-lineage.prd.md`)
 - **Date**: 2026-12-17
-- **Builds on**: ADR-015 (flow versioning snapshots), ADR-040 (`FieldValueSource` reuse),
+- **Builds on**: ADR-015 (`015-flow-versioning-snapshots.adr.md`), ADR-040 (`FieldValueSource` reuse),
   ADR-064 (trigger inputs)
 - **Needed by**: ADR-075 (handoffs), ADR-076 (contribution slots), ADR-072 (analyse node inputs)
 
@@ -55,7 +55,7 @@ edges. The checker is pure and unit-tested; it lives beside `flow-graph.ts`.
   refusing, so an author fixes them in one pass.
 - **Load** (when a session is started on, or resumes, a version): the same checker runs
   again, because a version can outlive the rules it passed, and a handoff target can be
-  republished after the source was. At load, issues are **reported**, never fatal:
+  republished after the source was. At load, a running session is never halted:
   - a session that has not started is refused with the same codes;
   - a session already running records the issue as a system message and an audit event
     (`flow.reference_unresolved`) and continues.

@@ -80,7 +80,8 @@ verify by re-reading the sources.
 - ADR-072 — the analyse node waits on an extraction run; the session never batches.
 - ADR-073 — evidence anchors and labelled checks.
 - ADR-074 — findings are computed; the model explains them.
-- Assumes ADR-060, `033-extraction-flows.adr.md`, ADR-053, ADR-015.
+- Assumes `060-analysis-is-an-extraction-run-mode.adr.md`, `033-extraction-flows.adr.md`, ADR-053,
+  `015-flow-versioning-snapshots.adr.md`.
 
 ## 10. Acceptance criteria
 

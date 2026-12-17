@@ -2,7 +2,7 @@
 
 - **Status**: Proposed (scoped by `flow-handoffs-and-decision-lineage.prd.md`)
 - **Date**: 2026-12-17
-- **Builds on**: ADR-040 (decision-time snapshot, immutable once decided), ADR-033 (append-only
+- **Builds on**: ADR-040 (decision-time snapshot, immutable once decided), `033-immutable-audit-log-and-legal-hold.adr.md` (append-only
   audit log, hash chain, legal hold), ADR-068 (frozen PDF as the signed record), ADR-075,
   ADR-076, ADR-028 (knowledge curation, chunk versions)
 

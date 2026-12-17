@@ -4,7 +4,7 @@
 - **Date**: 2026-12-17
 - **Builds on**: ADR-064 (trigger inputs, `trigger_input` value source, session origin),
   ADR-065 (unattended runs, run-as user, hand-off to people), ADR-018 (approver resolution),
-  ADR-036/038 (group and organisation scoping), ADR-071 (reference checks)
+  ADR-036 and `038-organisations-as-sharing-scope.adr.md` (group and organisation scoping), ADR-071 (reference checks)
 
 ## Context
 
@@ -46,7 +46,8 @@ has:
   modes (`first_level_supervisor`, `second_level_supervisor`, `dynamic`, `named_user`,
   `run_owner`) plus `source_owner`;
 - `carryDocuments` — `none` (default) | `selected` | `all` (ADR-077 §3);
-- optional `perGroupItem` — one handoff per item of a repeating group (ADR-032).
+- optional `perGroupItem` — one handoff per item of a repeating group
+  (`032-repeating-structured-groups.adr.md`).
 
 Routing from a triage flow uses existing branch rules: each branch leads to its own handoff
 node, or one node fans out to several targets.
@@ -64,7 +65,7 @@ node, or one node fans out to several targets.
 
 ### 4. Handoff rows
 
-New table `app_session_handoffs`: `case_id`, `from_session_id`, `from_node_id`,
+New table `app_session_handoffs`: `id`, `case_id`, `from_session_id`, `from_node_id`,
 `to_session_id`, `to_flow_id`, `to_flow_version_id`, `slot`, `mode`, `inputs` (jsonb),
 `inputs_sha256`, `status` (`created` | `delivered` | `completed` | `failed` | `superseded`),
 `result` (jsonb), `result_sha256`, timestamps. It is the source of truth for lineage
@@ -94,7 +95,7 @@ Both follow the `flow:webhook_trigger` pattern: registered in `permission.ts`, s
 
 `handoff.created`, `handoff.delivered`, `handoff.completed` and `handoff.failed` events go
 through the audit logger with `case_id` and the handoff id in metadata, so they join the
-hash chain (ADR-033).
+hash chain (`033-immutable-audit-log-and-legal-hold.adr.md`).
 
 ## Alternatives considered
 

@@ -3,8 +3,9 @@
 - **Status**: Proposed (scoped by `analyse-node.prd.md`)
 - **Date**: 2026-12-17
 - **Builds on**: `033-extraction-flows.adr.md` (separate batch engine; cited by filename
-  because a second ADR-033 exists), ADR-060 (analysis is a run mode, not a new aggregate),
-  ADR-015 (version snapshots), ADR-053 (field provenance)
+  because a second ADR-033 exists), `060-analysis-is-an-extraction-run-mode.adr.md` (analysis
+  is a run mode, not a new aggregate), `015-flow-versioning-snapshots.adr.md`, ADR-053 (field
+  provenance)
 
 ## Context
 
