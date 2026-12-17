@@ -21,6 +21,7 @@ import {
   UpdateEventWatch,
   type ConfirmAndSend,
   type NotificationConfig,
+  type SessionReferenceReporter,
 } from "@wayfinder/application";
 import {
   DrizzleEventWatchRepository,
@@ -67,6 +68,7 @@ export interface AutomationDependencies {
   approvals: IApprovalRepository;
   confirmAndSend: ConfirmAndSend;
   reportingLineResolver: IReportingLineResolver;
+  referenceReporter: SessionReferenceReporter;
   users: IUserRepository;
   groups: IGroupRepository;
   objectStorage: IObjectStorage;
@@ -130,6 +132,7 @@ export const buildAutomation = (deps: AutomationDependencies) => {
         deps.approvals,
         deps.confirmAndSend,
         deps.reportingLineResolver,
+        deps.referenceReporter,
       ),
       runEmailNode: new RunEmailNode({
         users: deps.users,

@@ -1,4 +1,5 @@
 import type { MessageRole } from "./conversation";
+import type { ReferenceIssue, UnresolvedReference } from "./flow-references";
 import type { McpToolCallRecord } from "./mcp-server";
 import type { CitedSource } from "./tool-citation";
 
@@ -94,6 +95,12 @@ export interface AiTurnPayload {
   // reads this, so the message's wording is free to change. Absent on messages
   // written before 0.46.0, which fall back to their wording.
   stepOutcome?: "completed" | "failed";
+  // References a step read that found nothing, resolved blank (ADR-071 §3).
+  unresolvedReferences?: UnresolvedReference[];
+  // On a system message written when a running session's pinned version failed
+  // the reference check at load (ADR-071 §2). Kept so the same issues are not
+  // announced again on every turn.
+  referenceIssues?: ReferenceIssue[];
 }
 
 export type DocumentStatus = "pending" | "complete" | "failed";
