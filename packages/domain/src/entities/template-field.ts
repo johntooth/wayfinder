@@ -20,7 +20,10 @@ export type TemplateFieldType =
   // it rather than only inside the signature's attestation block. Filled by the
   // same decision that fills the signature it names, and gathered no more than
   // a signature is.
-  | "approval_comment";
+  | "approval_comment"
+  // A rule's verdict on one document: pass, fail, partial or na. Filled by an
+  // analyse step's adjudication, never by the conversation.
+  | "verdict";
 
 export interface TemplateField {
   key: string;

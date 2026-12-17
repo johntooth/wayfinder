@@ -137,6 +137,9 @@ const fieldRowTypeOf = (field: TemplateField): FieldRowType => {
     case "section":
     case "group":
       return "text";
+    // Only an analyse step's rules produce one; no Word template carries it.
+    case "verdict":
+      return "text";
   }
 };
 

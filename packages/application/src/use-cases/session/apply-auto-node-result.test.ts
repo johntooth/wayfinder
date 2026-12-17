@@ -101,6 +101,28 @@ const pending = (): PendingExecutions => ({
   "corr-1": { nodeId: "node-1", status: "pending", sentAt: "2026-05-30T10:00:00.000Z" },
 });
 
+describe("ApplyAutoNodeResult — step output supplied by the caller", () => {
+  it("persists the fields it is given instead of coercing the node's response fields", async () => {
+    const session = makeSession(pending());
+    const { repo: sessions } = makeSessions(session);
+    const stepOutputs = makeStepOutputs();
+    const useCase = new ApplyAutoNodeResult(sessions, makeNodes(), makeEdges([edge("node-1", "node-2")]), stepOutputs);
+    const stepFields = [{ key: "documents_analysed", label: "Documents analysed", type: "number" as const, value: "3" }];
+
+    const result = await useCase.execute({
+      sessionId: "sess-1",
+      correlationId: "corr-1",
+      nodeId: "node-1",
+      status: "completed",
+      data: {},
+      stepFields,
+    });
+
+    expect(result.data).toEqual({ applied: true, advanced: true });
+    expect(stepOutputs.create).toHaveBeenCalledWith(expect.objectContaining({ nodeId: "node-1", fields: stepFields }));
+  });
+});
+
 describe("ApplyAutoNodeResult", () => {
   it("coerces the response, persists a step output, clears the pending entry and advances", async () => {
     const session = makeSession(pending());

@@ -101,3 +101,4 @@ export * from "./signature-services-probe";
 export * from "./remote-signing-provider";
 export * from "./signature-engine";
 export * from "./pdf-anchor-locator";
+export * from "./pending-extraction-run-source";

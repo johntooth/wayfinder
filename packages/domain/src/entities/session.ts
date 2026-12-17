@@ -35,6 +35,8 @@ export interface PendingExecution {
   request?: Record<string, string>;
   // executor "a2a": the agent's task, polled until it finishes or the deadline passes.
   a2aTask?: A2aTaskHandle;
+  // An analyse step's session run: the step resumes when this run settles.
+  extractionRunId?: string;
 }
 
 // Where an A2A task lives and how to ask about it.
