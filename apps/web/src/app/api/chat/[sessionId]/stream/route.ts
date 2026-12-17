@@ -85,6 +85,7 @@ async function handlePOST(
     gatheredContext: gatheredContextItems,
     currentNodeAssistantMessages,
     acceptedLessons,
+    referenceIssues,
   } = sessionResult.data;
 
   if (session.status !== "active") {
@@ -136,6 +137,16 @@ async function handlePOST(
       : "A turn is already in progress on this session. Please wait for it to finish.";
     return new Response(message, { status: 409 });
   }
+
+  // A running session is told about references its pinned version can no longer
+  // resolve, and carries on (ADR-071 §2). Under the lease so concurrent windows
+  // cannot announce the same issue twice.
+  await container.services.sessionReferenceReporter.reportLoadIssues({
+    sessionId: session.id,
+    flowId: flow.id,
+    actorId: principal.userId,
+    issues: referenceIssues,
+  });
 
   const nodeConfig = currentNode.config as unknown as ConversationalNodeConfig & { neverDone?: boolean };
   const isNeverDone = Boolean(nodeConfig.neverDone);

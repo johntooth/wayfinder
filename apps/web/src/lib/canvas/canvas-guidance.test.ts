@@ -6,6 +6,7 @@ import {
   findDisconnectedNodeIds,
   findForksMissingBranchRule,
   findNextStepAnchor,
+  findReferenceIssues,
   findUnclaimedSignatureSlots,
   isForkedEdge,
   type GuidanceEdge,
@@ -418,5 +419,59 @@ describe("findForksMissingBranchRule", () => {
     const forks = findForksMissingBranchRule(nodes, [ruledEdge("a", "b"), ruledEdge("a", "c")]);
 
     expect(forks[0]!.stepName).toBe("this step");
+  });
+});
+
+// ── unresolved references (ADR-071) ──────────────────────────────────────────
+
+describe("findReferenceIssues", () => {
+  const producerStep = (id: string, x: number): GuidanceNode =>
+    step(id, x, 0, {
+      type: "autoNode",
+      data: {
+        name: "Lookup",
+        config: { responseFields: [{ key: "vendor", label: "Vendor", type: "text" }] },
+      },
+    });
+
+  const readerStep = (id: string, x: number, source: unknown): GuidanceNode =>
+    step(id, x, 0, {
+      type: "autoNode",
+      data: { name: "Send order", config: { requestFieldValues: { total: source } } },
+    });
+
+  it("is empty when every reference names an earlier step that produces the field", () => {
+    const issues = findReferenceIssues(
+      [producerStep("a", 0), readerStep("b", 300, { kind: "step_field", nodeId: "a", fieldKey: "vendor" })],
+      [{ source: "a", target: "b" }],
+      [],
+    );
+
+    expect(issues).toEqual([]);
+  });
+
+  it("names the step holding a reference that cannot resolve", () => {
+    const issues = findReferenceIssues(
+      [readerStep("b", 0, { kind: "step_field", nodeId: "gone", fieldKey: "vendor" })],
+      [],
+      [],
+    );
+
+    expect(issues).toEqual([
+      expect.objectContaining({ code: "input_missing", nodeId: "b", nodeName: "Send order" }),
+    ]);
+  });
+
+  it("checks trigger inputs against the flow's declared inputs", () => {
+    const source = { kind: "trigger_input", inputKey: "claim" };
+
+    expect(findReferenceIssues([readerStep("b", 0, source)], [], [])).toHaveLength(1);
+    expect(
+      findReferenceIssues(
+        [readerStep("b", 0, source)],
+        [],
+        [{ key: "claim", label: "Claim", type: "text", required: true }],
+      ),
+    ).toEqual([]);
   });
 });

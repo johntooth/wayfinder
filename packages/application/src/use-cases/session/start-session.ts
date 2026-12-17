@@ -1,10 +1,13 @@
 import {
   canUserEditFlow,
+  checkFlowReferences,
+  describeReferenceIssues,
   domainError,
   err,
   flowEdgesFromSnapshot,
   flowNodesFromSnapshot,
   ok,
+  type Flow,
   type FlowEdge,
   type FlowNode,
   type IFlowEdgeRepository,
@@ -17,6 +20,7 @@ import {
   type SessionMode,
   type SessionOrigin,
   type SessionTriggerPayload,
+  type TriggerInput,
 } from "@wayfinder/domain";
 
 export interface StartSessionInput {
@@ -32,6 +36,13 @@ export interface StartSessionInput {
   origin?: SessionOrigin;
   triggerSourceId?: string | null;
   triggerPayload?: SessionTriggerPayload | null;
+}
+
+interface ResolvedDefinition {
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  pinnedVersionId: string | null;
+  triggerInputs: TriggerInput[];
 }
 
 export class StartSession {
@@ -62,12 +73,25 @@ export class StartSession {
     }
 
     const resolved =
-      mode === "test" ? await this.resolveLive(input.flowId) : await this.resolvePinned(input.flowId);
+      mode === "test" ? await this.resolveLive(flowResult.data) : await this.resolvePinned(flowResult.data);
     if (resolved.error) return resolved;
-    const { nodes, edges, pinnedVersionId } = resolved.data;
+    const { nodes, edges, pinnedVersionId, triggerInputs } = resolved.data;
 
     if (nodes.length === 0) {
       return err(domainError("VALIDATION_FAILED", "Flow has no nodes."));
+    }
+
+    // A version can outlive the rules it passed at publish, so a session that
+    // has not started is refused here. One already running is only told, and
+    // never halted (ADR-071 §2).
+    const referenceIssues = checkFlowReferences(edges, nodes, { triggerInputs });
+    if (referenceIssues.length > 0) {
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          `This flow cannot be started because a step reads a value that cannot resolve: ${describeReferenceIssues(referenceIssues).join("; ")}.`,
+        ),
+      );
     }
 
     const firstNodeResult = this.resolveStartNode(nodes, edges, input.startNodeId);
@@ -89,35 +113,41 @@ export class StartSession {
   // published snapshot would test the thing they already shipped, so
   // `flowVersionId` stays null and the runner falls through to the live rows.
   private async resolveLive(
-    flowId: string,
-  ): Promise<Result<{ nodes: FlowNode[]; edges: FlowEdge[]; pinnedVersionId: string | null }>> {
+    flow: Flow,
+  ): Promise<Result<ResolvedDefinition>> {
     const [nodesResult, edgesResult] = await Promise.all([
-      this.flowNodes.listByFlow(flowId),
-      this.flowEdges.listByFlow(flowId),
+      this.flowNodes.listByFlow(flow.id),
+      this.flowEdges.listByFlow(flow.id),
     ]);
     if (nodesResult.error) return nodesResult;
     if (edgesResult.error) return edgesResult;
-    return ok({ nodes: nodesResult.data, edges: edgesResult.data, pinnedVersionId: null });
+    return ok({
+      nodes: nodesResult.data,
+      edges: edgesResult.data,
+      pinnedVersionId: null,
+      triggerInputs: flow.triggerInputs ?? [],
+    });
   }
 
   // Pin the chat to the latest published version. The runner then reads this
   // snapshot, so later edits/publishes/restores never move an in-progress chat.
   private async resolvePinned(
-    flowId: string,
-  ): Promise<Result<{ nodes: FlowNode[]; edges: FlowEdge[]; pinnedVersionId: string | null }>> {
-    const versionResult = await this.flowVersions.latestPublished(flowId);
+    flow: Flow,
+  ): Promise<Result<ResolvedDefinition>> {
+    const versionResult = await this.flowVersions.latestPublished(flow.id);
     if (versionResult.error) return versionResult;
     const pinnedVersion = versionResult.data;
 
     if (!pinnedVersion) {
-      const live = await this.resolveLive(flowId);
+      const live = await this.resolveLive(flow);
       return live;
     }
 
     return ok({
-      nodes: flowNodesFromSnapshot(flowId, pinnedVersion.snapshot, pinnedVersion.createdAt),
-      edges: flowEdgesFromSnapshot(flowId, pinnedVersion.snapshot, pinnedVersion.createdAt),
+      nodes: flowNodesFromSnapshot(flow.id, pinnedVersion.snapshot, pinnedVersion.createdAt),
+      edges: flowEdgesFromSnapshot(flow.id, pinnedVersion.snapshot, pinnedVersion.createdAt),
       pinnedVersionId: pinnedVersion.id,
+      triggerInputs: pinnedVersion.snapshot.flow.triggerInputs ?? [],
     });
   }
 

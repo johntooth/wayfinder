@@ -1,6 +1,6 @@
 # Phase — A1 Reference Integrity at Publish and at Load
 
-- **Status**: Awaiting review
+- **Status**: Implemented
 - **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new phase; **no schema change, no migration**)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md` (also required by `analyse-node.prd.md`)
 - **ADRs**: ADR-071 (references resolve at publish and at load)
@@ -73,3 +73,23 @@ None.
 ## 10. Risks / open questions
 
 - Flows that publish today with dangling references are refused at their next publish.
+
+## 11. Change summary (approved)
+
+Approved as part of the delivery plan's approved change summary (§8 of `_delivery-plan-analyse-then-handoffs.md`).
+
+A flow can no longer be published, or a session started on it, while a step reads a value that cannot
+resolve. A running session is told once and carries on, and a read that finds nothing at run time is
+recorded instead of passing silently.
+
+- **Business rules changing**
+  - Publish refuses every `step_field` reference to a missing node, a missing field, a later step or a
+    sibling branch, and every `trigger_input` the flow does not declare, listing all issues by step name.
+  - Starting a session (live or test) on a version that fails the same check is refused with the same codes.
+  - A running session whose pinned version fails the check gets one system message and a
+    `flow.reference_unresolved` audit event per distinct set of issues, and is never halted.
+  - A step that reads a value which found nothing records `ai_payload.unresolvedReferences` and an audit event; the value stays blank.
+- **UI** — the flow editor canvas warns, while drawing, about every reference publish would refuse.
+- **Database & migration** — none (`ai_payload` is jsonb).
+- **Out of scope** — handoff and slot codes; email-template placeholders.
+- **Version** — upstream bump: MINOR (new phase, no schema change). Not bumped on the fork.

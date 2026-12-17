@@ -6,6 +6,7 @@ import type {
   Result,
   SessionStepOutput,
   TemplateField,
+  UnresolvedReference,
 } from "@wayfinder/domain";
 import { extractStructuredFields } from "../use-cases/document/structured-fields";
 
@@ -29,22 +30,30 @@ export interface ResolveFieldValuesInput {
   // What the watch or webhook that started the session supplied (ADR-064 §2).
   // Absent for a session a person started.
   triggerInputs?: Record<string, unknown>;
+  // Told of each reference that found nothing (ADR-071 §3). The value still
+  // resolves to an empty string, so a running step behaves as it did before.
+  onUnresolvedReference?: (reference: UnresolvedReference) => void;
 }
 
-export const lookupStepField = (
+const findStepField = (
   outputs: SessionStepOutput[],
   nodeId: string,
   fieldKey: string,
-): string => {
+): string | undefined => {
   const latest = outputs
     .filter((output) => output.nodeId === nodeId)
     .reduce<SessionStepOutput | null>(
       (acc, output) => (!acc || output.createdAt > acc.createdAt ? output : acc),
       null,
     );
-  if (!latest) return "";
-  return latest.fields.find((field) => field.key === fieldKey)?.value ?? "";
+  return latest?.fields.find((field) => field.key === fieldKey)?.value;
 };
+
+export const lookupStepField = (
+  outputs: SessionStepOutput[],
+  nodeId: string,
+  fieldKey: string,
+): string => findStepField(outputs, nodeId, fieldKey) ?? "";
 
 const triggerInputText = (value: unknown): string => {
   if (value === undefined || value === null) return "";
@@ -72,11 +81,30 @@ export const resolveFieldValues = async (
       continue;
     }
     if (source.kind === "trigger_input") {
-      resolved[field.key] = triggerInputText(input.triggerInputs?.[source.inputKey]);
+      const supplied = input.triggerInputs?.[source.inputKey];
+      // A hand-started session has no trigger inputs at all and blanks by
+      // design (ADR-064 §2); only a trigger that omitted a key is a miss.
+      if (input.triggerInputs && (supplied === undefined || supplied === null)) {
+        input.onUnresolvedReference?.({
+          location: field.key,
+          source: "trigger_input",
+          detail: `The trigger did not supply "${source.inputKey}".`,
+        });
+      }
+      resolved[field.key] = triggerInputText(supplied);
       continue;
     }
     if (source.kind === "step_field") {
-      resolved[field.key] = lookupStepField(input.priorStepOutputs, source.nodeId, source.fieldKey);
+      const value = findStepField(input.priorStepOutputs, source.nodeId, source.fieldKey);
+      if (value === undefined) {
+        input.onUnresolvedReference?.({
+          location: field.key,
+          source: "step_field",
+          referencedNodeId: source.nodeId,
+          detail: `No "${source.fieldKey}" was recorded by the step ${source.nodeId}.`,
+        });
+      }
+      resolved[field.key] = value ?? "";
       continue;
     }
     aiFields.push(field);
