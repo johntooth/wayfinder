@@ -4,6 +4,7 @@ import {
   hasReachedPreviewBoundary,
   isExtractionSnapshot,
   isAnalysisRun,
+  isSessionRun,
   isRunActive,
   isTerminalRun,
   ok,
@@ -16,7 +17,8 @@ import {
   type IFlowVersionRepository,
   type Result,
 } from "@wayfinder/domain";
-import { ProcessExtractionTask } from "./process-extraction-task";
+import { ProcessExtractionTask, type SessionRunContext } from "./process-extraction-task";
+import { SessionRunStages, type SessionRunSupport } from "./session-run-stages";
 import type { ProposeExtractionFields } from "./propose-extraction-fields";
 
 export interface AdvanceBatchRunsOptions {
@@ -54,6 +56,7 @@ export class AdvanceBatchRuns {
   private readonly analysisClaimStaleAfterMs: number;
   private readonly staticCostCeilingUsd: number;
   private readonly resolveCostCeilingUsd?: () => Promise<number>;
+  private readonly sessionStages: SessionRunStages | null;
 
   constructor(
     private readonly runs: IExtractionRunRepository,
@@ -63,7 +66,13 @@ export class AdvanceBatchRuns {
     // Absent where analysis is not wired (the API container wires it; a caller
     // that does not simply never advances an analyse run).
     private readonly proposeFields?: ProposeExtractionFields,
+    // Absent where session runs are not wired: a session run is then left alone
+    // rather than advanced against the wrong kind of schema.
+    sessionRunSupport?: SessionRunSupport,
   ) {
+    this.sessionStages = sessionRunSupport
+      ? new SessionRunStages(runs, flowVersions, sessionRunSupport)
+      : null;
     this.claimBatchSize = options.claimBatchSize ?? DEFAULT_CLAIM_BATCH_SIZE;
     this.analysisClaimStaleAfterMs =
       options.analysisClaimStaleAfterMs ?? DEFAULT_ANALYSIS_CLAIM_STALE_AFTER_MS;
@@ -110,6 +119,7 @@ export class AdvanceBatchRuns {
     // settle it complete having done nothing. It claims the run itself instead
     // (ADR-060 §4) — the ceiling check above already applies.
     if (isAnalysisRun(run)) return this.advanceAnalysis(run);
+    if (isSessionRun(run)) return this.advanceSessionRun(run, ceiling);
 
     const schema = await this.loadSchema(run.flowVersionId);
     if (schema.error) return schema;
@@ -141,6 +151,35 @@ export class AdvanceBatchRuns {
     return ok(undefined);
   }
 
+  // A session run extracts the documents of its session against the schema its
+  // analyse node holds, then runs the remaining declared stages once they have
+  // all settled (ADR-072 §3).
+  private async advanceSessionRun(run: ExtractionRun, ceilingUsd: number): Promise<Result<void>> {
+    if (!this.sessionStages) return ok(undefined);
+
+    const loaded = await this.sessionStages.load(run);
+    if (loaded.error) return loaded;
+    const begun = await this.sessionStages.begin(run);
+    if (begun.error) return begun;
+
+    const claimed = await this.runs.claimPendingDocuments(run.id, this.claimLimit(run));
+    if (claimed.error) return claimed;
+    if (claimed.data.length === 0) return this.settleSessionRun(run.id);
+
+    return this.processBatch(run.id, loaded.data.schema, claimed.data, ceilingUsd, loaded.data.context);
+  }
+
+  private async settleSessionRun(runId: string): Promise<Result<void>> {
+    const counts = await this.runs.countByStatus(runId);
+    if (counts.error) return counts;
+    if (counts.data.pending > 0 || counts.data.extracting > 0) return ok(undefined);
+
+    const run = await this.runs.getRun(runId);
+    if (run.error) return run;
+    if (isTerminalRun(run.data) || !this.sessionStages) return ok(undefined);
+    return this.sessionStages.finish(run.data);
+  }
+
   // Bound the claim so a run with a preview breakpoint never processes past it
   // in one tick — no claimed-but-unprocessed document is left stranded.
   private claimLimit(run: ExtractionRun): number {
@@ -154,9 +193,10 @@ export class AdvanceBatchRuns {
     schema: ExtractionSchema,
     claimed: ExtractionDocument[],
     ceilingUsd: number,
+    sessionRun?: SessionRunContext,
   ): Promise<Result<void>> {
     for (let index = 0; index < claimed.length; index += 1) {
-      const processed = await this.processTask.execute({ document: claimed[index]!, schema });
+      const processed = await this.processOne(claimed[index]!, schema, sessionRun);
       if (processed.error) {
         await this.requeue(claimed.slice(index + 1));
         if (processed.error.code === "QUOTA_EXCEEDED") {
@@ -175,7 +215,27 @@ export class AdvanceBatchRuns {
     if (hasReachedPreviewBoundary(refreshed.data)) {
       return this.runs.updateRunStatus(runId, "paused_preview");
     }
-    return this.settleIfDrained(runId);
+    return sessionRun ? this.settleSessionRun(runId) : this.settleIfDrained(runId);
+  }
+
+  // A standalone document goes through `execute` exactly as before; a session
+  // run's goes through `processDocument` so a skipped unit can be counted.
+  private async processOne(
+    document: ExtractionDocument,
+    schema: ExtractionSchema,
+    sessionRun: SessionRunContext | undefined,
+  ): Promise<Result<ExtractionRun>> {
+    if (!sessionRun || !this.sessionStages) return this.processTask.execute({ document, schema });
+
+    const processed = await this.processTask.processDocument({ document, schema, sessionRun });
+    if (processed.error) return processed;
+    if (processed.data.skipped) {
+      const latest = await this.runs.getRun(document.runId);
+      if (latest.error) return latest;
+      const counted = await this.sessionStages.countSkipped(latest.data);
+      if (counted.error) return counted;
+    }
+    return ok(processed.data.run);
   }
 
   // Returns unprocessed-but-claimed documents to the queue so an early pause

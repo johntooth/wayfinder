@@ -25,6 +25,9 @@ interface RetentionTarget {
   // Column linking a row to a session, used to skip rows under a by_session
   // legal hold (ADR-033). Absent for targets that are not session-scoped.
   readonly sessionColumn?: SQLWrapper;
+  // Column that must be null for a row to be swept: a row linked to a session is
+  // owned by that session's lifetime and never expires on its own age.
+  readonly mustBeUnlinkedColumn?: SQLWrapper;
 }
 
 // The fixed allowlist that turns a retention key into real identifiers. The key
@@ -80,6 +83,9 @@ const RETENTION_TARGETS: Record<RetentionTargetKey, RetentionTarget> = {
     table: app_extraction_runs,
     idColumn: app_extraction_runs.id,
     timestampColumn: app_extraction_runs.created_at,
+    // A run serving an analyse node is session data: it goes with its session
+    // (which nulls this link), never on the standalone window (ADR-072 §5).
+    mustBeUnlinkedColumn: app_extraction_runs.session_id,
   },
 };
 
@@ -112,6 +118,7 @@ export const buildDeleteExpiredStatement = (
     WHERE ${target.idColumn} IN (
       SELECT ${target.idColumn} FROM ${target.table}
       WHERE ${target.timestampColumn} < ${cutoff}
+      ${target.mustBeUnlinkedColumn ? sql`AND ${target.mustBeUnlinkedColumn} IS NULL` : sql``}
       ${exclusion ?? sql``}
       ORDER BY ${target.timestampColumn} ASC
       LIMIT ${batchSize}
