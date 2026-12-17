@@ -40,6 +40,9 @@ export interface SessionRunSupport {
   // Stages beyond the built-in extract and summary, supplied by the threads that
   // introduce them. A declared stage with no handler is refused when the run is
   // started, never left pending.
+  // What the summary stage does for this kind of step, in place of settling the
+  // run alone: the analyse step writes its evidence table here.
+  summary?: StageHandler;
   stageHandlers?: Partial<Record<Exclude<RunStageName, "extract" | "summary">, StageDefinition>>;
 }
 
@@ -48,9 +51,8 @@ export interface LoadedSessionSchema {
   context: SessionRunContext;
 }
 
-// The summary stage in this thread settles the run's completeness: it is the one
-// unit of work that always has the run it summarises. The step output and the
-// evidence-table document it feeds are built on top of it by later threads.
+// Without a handler of its own, the summary stage only settles the run's
+// completeness: it is the one unit of work that always has the run it summarises.
 const summaryHandler: StageHandler = async () => ok({ done: 1, failed: 0, skipped: 0 });
 
 const stageNamed = (stages: RunStage[], name: RunStageName): RunStage | undefined =>
@@ -167,7 +169,7 @@ export class SessionRunStages {
   }
 
   private handlerFor(name: RunStageName): StageHandler {
-    if (name === "summary") return summaryHandler;
+    if (name === "summary") return this.support.summary ?? summaryHandler;
     return this.support.stageHandlers?.[name as "adjudicate" | "findings"]?.run ?? summaryHandler;
   }
 }

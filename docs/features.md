@@ -205,6 +205,11 @@ Schedule recurrence is configured using a plain-language input (e.g. "every week
 
 _Why it matters:_ Cron syntax is exactly the kind of technical gate Wayfinder is meant to remove. A plain-language input keeps scheduling with the business owner and makes a misconfiguration visible before it fires.
 
+### Analyse Step — Rules Applied to Documents
+An Analyse step reads the documents a user uploaded and judges each against a rubric the flow author writes: one verdict per rule per document (pass, fail, partial or not applicable), each with the passage that supports it and a label saying whether that passage was found in the document. The session waits for the analysis and carries on by itself; a reviewer can filter to the verdicts that need a person's eye (low confidence, partial, or a quote that cannot be found), correct any verdict with the AI's original kept beside it, and download the whole evidence table as a workbook.
+
+_Why it matters:_ Checking a stack of contracts or applications against a checklist is the work people most want to hand to an AI and least want to take on trust. Evidence on every verdict, and a record of every human correction, make the result something a person can sign off.
+
 ### Microsoft 365 Email Provider
 Admins can configure Microsoft 365/Exchange as the outbound email provider for notifications, alongside SMTP, and control which events (session complete, flow shared) trigger an email.
 
