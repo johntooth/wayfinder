@@ -98,6 +98,12 @@ export const seedAnalyseSession = async (
     ),
     "publish analyse flow",
   );
+  // Marking the flow published does not record a version, and the analyse run
+  // reads its step from the version the session is pinned to (ADR-072 §1).
+  unwrap(
+    await container.useCases.publishFlowVersion.execute({ flowId: flow.id, publishedByUserId: ownerUserId }),
+    "publish analyse flow version",
+  );
 
   const session = unwrap(
     await container.useCases.startSession.execute({ flowId: flow.id, userId: ownerUserId }),

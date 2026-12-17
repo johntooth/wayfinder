@@ -121,6 +121,9 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
   );
   const decisionGovernance = new DecisionGovernance(separationCheck, deps.auditLogger, {
     flowNodes: deps.flowNodes,
+    flowEdges: deps.flowEdges,
+    flowVersions: deps.flowVersions,
+    sessions: deps.sessions,
     runs: deps.extractionRuns,
     reverify: deps.reverifyRunEvidence,
   }, {

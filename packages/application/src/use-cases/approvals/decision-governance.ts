@@ -4,7 +4,6 @@ import {
   type IAuditLogger,
   type IAuthenticationTimeReader,
   type IExtractionRunRepository,
-  type IFlowNodeRepository,
   type ISessionRepository,
   type Result,
   type SeparationIdentity,
@@ -29,8 +28,10 @@ export interface EvidenceRecheck {
   unreadableDocumentIds: string[];
 }
 
-export interface EvidenceRecheckDeps {
-  flowNodes: Pick<IFlowNodeRepository, "findById">;
+// The subject step is looked up in the graph the session runs on, so a draft that
+// retypes or deletes it never skips the re-check for a pinned session (ADR-015).
+export interface EvidenceRecheckDeps extends SessionGraphDependencies {
+  sessions: Pick<ISessionRepository, "findById">;
   runs: Pick<IExtractionRunRepository, "findSessionRun">;
   reverify: Pick<ReverifyRunEvidence, "execute">;
 }
@@ -162,8 +163,12 @@ export class DecisionGovernance {
     actorId: string,
   ): Promise<EvidenceRecheck | null> {
     if (!this.evidence || !subjectNodeId) return null;
-    const node = await this.evidence.flowNodes.findById(subjectNodeId);
-    if (node.error || node.data?.type !== "analyse") return null;
+    const session = await this.evidence.sessions.findById(approval.sessionId);
+    if (session.error || !session.data) return null;
+    const graph = await resolveSessionGraph(session.data, this.evidence);
+    if (graph.error) return null;
+    const subject = graph.data.nodes.find((candidate) => candidate.id === subjectNodeId);
+    if (subject?.type !== "analyse") return null;
     const run = await this.evidence.runs.findSessionRun(approval.sessionId, subjectNodeId);
     if (run.error || !run.data) return null;
 

@@ -41,9 +41,18 @@ const contextWith = (container: Container, userId = "user-1", isAdmin = false): 
   headers: new Headers(),
 });
 
-const step = { sessionId, nodeId: "analyse-1" };
+const step = { sessionId, nodeId: "00000000-0000-4000-8000-000000000003" };
 
 describe("analyse.getResult", () => {
+  it("rejects a step id that is not a step id before reading anything", async () => {
+    const { container, getAnalyseResult } = makeContainer();
+
+    await expect(
+      createCaller(contextWith(container)).analyse.getResult({ sessionId, nodeId: "not-a-uuid" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(getAnalyseResult).not.toHaveBeenCalled();
+  });
+
   it("returns the result to the session's owner", async () => {
     const { container, getAnalyseResult } = makeContainer();
 
