@@ -3,7 +3,7 @@ import {
   type NewApproval,
 } from "@wayfinder/domain";
 import { ReassignApproval } from "./reassign-approval";
-import { InMemoryApprovals, InMemoryMessages, InMemorySessions, InMemoryUsers, RecordingAuditLogger, RecordingReassignedNotifier, RecordingRequestedNotifier, session, user } from "./__fixtures__/approval-doubles";
+import { InMemoryApprovals, InMemoryMessages, InMemorySessions, InMemoryUsers, RecordingAuditLogger, RecordingReassignedNotifier, RecordingRequestedNotifier, StubSeparationCheck, session, user } from "./__fixtures__/approval-doubles";
 
 describe("ReassignApproval", () => {
   // The chained shape this exists for: the row for the second approval is
@@ -35,6 +35,7 @@ describe("ReassignApproval", () => {
     audit?: RecordingAuditLogger;
     reassigned?: RecordingReassignedNotifier;
     requested?: RecordingRequestedNotifier;
+    separation?: StubSeparationCheck;
   }) =>
     new ReassignApproval(
       parts.approvals,
@@ -44,6 +45,7 @@ describe("ReassignApproval", () => {
       parts.users ?? new InMemoryUsers(),
       parts.reassigned,
       parts.requested,
+      parts.separation,
     );
 
   const withUsers = () => {
@@ -354,5 +356,45 @@ describe("ReassignApproval", () => {
     expect(approvals.rows.get(approval.id)?.approverUserId).toBe("manager-1");
     expect(messages.rows).toHaveLength(0);
     expect(audit.entries).toHaveLength(0);
+  });
+
+  it("refuses a new approver the step's rules bar and leaves the request with its current approver", async () => {
+    const approvals = new InMemoryApprovals();
+    const approval = await seedChained(approvals);
+    const sessions = new InMemorySessions();
+    sessions.add(session());
+    const separation = new StubSeparationCheck({ userIds: ["manager-2"] });
+    const sut = reassignSut({ approvals, sessions, users: withUsers(), separation });
+
+    const result = await sut.execute({
+      approvalId: approval.id,
+      reassignedByUserId: "operator-1",
+      approverUserId: "manager-2",
+    });
+
+    expect(result.error?.code).toBe("SEPARATION_OF_DUTIES");
+    expect(approvals.rows.get(approval.id)?.approverUserId).toBe("manager-1");
+    expect(separation.checked[0]).toMatchObject({
+      flowId: "flow-1",
+      nodeId: "node-appr",
+      requestedByUserId: "approver-a",
+      candidate: { userId: "manager-2", email: null },
+    });
+  });
+
+  it("reassigns to an approver the rules allow", async () => {
+    const approvals = new InMemoryApprovals();
+    const approval = await seedChained(approvals);
+    const sessions = new InMemorySessions();
+    sessions.add(session());
+    const sut = reassignSut({ approvals, sessions, users: withUsers(), separation: new StubSeparationCheck({ userIds: ["manager-1"] }) });
+
+    const result = await sut.execute({
+      approvalId: approval.id,
+      reassignedByUserId: "operator-1",
+      approverUserId: "manager-2",
+    });
+
+    expect(result.data?.approval.approverUserId).toBe("manager-2");
   });
 });

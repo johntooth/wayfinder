@@ -97,6 +97,9 @@ describe("scheduledConfigFromValues", () => {
     signatureFieldKey: "",
   allowOffSystemApproval: true,
     convertToPdfOnSigning: false,
+    separationNotRequester: false,
+    separationNotParticipant: false,
+    separationDistinctFromNodeIds: [],
     changesRequestedTargetNodeId: "",
     notifyOnComplete: true,
   };

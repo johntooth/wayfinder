@@ -18,6 +18,7 @@ import {
   signatureSlotsFor,
   type PriorStep,
 } from "./approval-node-config";
+import { ApprovalSeparationSettings } from "./approval-separation-settings";
 import type { ApproverSourceMode, NodeConfigValues } from "./node-config-modal";
 
 const SELECT_CLASS =
@@ -272,6 +273,8 @@ export function NodeConfigModalApprovalAdvanced({
         checked={values.convertToPdfOnSigning}
         onToggle={() => set("convertToPdfOnSigning", !values.convertToPdfOnSigning)}
       />
+
+      <ApprovalSeparationSettings values={values} set={set} priorSteps={priorSteps} />
 
       <div className="space-y-1">
         <Label htmlFor="approval-instructions">Instructions (optional)</Label>

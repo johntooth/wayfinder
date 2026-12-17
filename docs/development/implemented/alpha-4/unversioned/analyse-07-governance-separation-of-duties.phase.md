@@ -1,6 +1,6 @@
 # Phase — A7 Governance: Separation of Duties and Evidence Re-check at Decision
 
-- **Status**: Awaiting review
+- **Status**: Implemented
 - **Version**: not bumped on the fork; set when sent upstream (upstream bump: MINOR — new capability; **no migration**)
 - **PRD**: `docs/development/prd/approval-governance.prd.md`
 - **ADRs**: ADR-078 §1–§3 (separation of duties and decision-time checks), ADR-073 §4
@@ -68,3 +68,25 @@ None. Config lives in `app_flow_nodes.config` jsonb.
 ## 10. Risks / open questions
 
 - Small approver pools can block a flow when rules are on; assignment-time checks surface this early.
+
+## 11. Change summary (approved)
+
+Approved as part of the delivery plan's approved change summary (§8 of `_delivery-plan-analyse-then-handoffs.md`).
+
+- **Goal** — a flow designer can stop self-approval and require distinct approvers, and an approval of an analysis
+  is not given on evidence that has stopped being true without the approver being told.
+- **Business rules**
+  - An approval node may set `notRequester`, `notParticipant` and `distinctFromNodes`. Absent means every rule is off.
+  - The rules are applied when an approver is suggested (a barred suggestion is dropped), confirmed, reassigned, and
+    when a decision is made, including an off-system nomination, which is held against the assigned approver.
+  - A decision by a barred approver is refused with `SEPARATION_OF_DUTIES`, naming the rules broken, and the attempt
+    is audited as `approval.separation_refused`.
+  - A test run skips the rules, and the modal says so.
+  - An approval whose subject is an analyse step's output re-checks that run's evidence first. Quotes that no longer
+    hold, and documents that cannot be read, are shown to the approver before they confirm and recorded in the
+    decision's audit event; they do not refuse the decision.
+- **UI** — rules in the approval step's editor; a notice in the approver picker when a suggestion was dropped or a
+  test run skips the rules; checks in the decision modal, with the confirm button held while a rule bars the approver.
+- **Database & migration** — none; the rules live in the node's config.
+- **Out of scope** — `distinctInCase` and re-checks through lineage (H8); recent sign-in (A8).
+- **Version** — upstream bump: MINOR (new capability). Not bumped on the fork.

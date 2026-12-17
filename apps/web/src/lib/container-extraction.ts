@@ -3,6 +3,7 @@ import {
   AdvanceBatchRuns,
   analyseSessionRunSupport,
   GetAnalyseResult,
+  ReverifyRunEvidence,
   RunFindingsStage,
   OverrideVerdict,
   WriteEvidenceTable,
@@ -205,6 +206,7 @@ export const buildExtractionModule = ({
         { resolveModel: resolveModelName, now: () => new Date() },
       ),
       getAnalyseResult,
+      reverifyRunEvidence: new ReverifyRunEvidence(extractionRuns, objectStorage, documentExtractor, auditLogger),
       overrideVerdict: new OverrideVerdict(
         extractionRuns,
         flowVersions,

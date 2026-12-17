@@ -15,6 +15,7 @@ const build = (suggestedApproverUserId: string | null, approverUserId: string | 
             approval: { id: "approval-1", suggestedApproverUserId, approverUserId } as Approval,
             suggestedApprover: null,
             assignedApprover: null,
+            separation: null,
           }),
         confirm: async (input) => {
           confirmed.push(input);

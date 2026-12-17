@@ -4,6 +4,7 @@ import {
   err,
   ok,
   type Approval,
+  type DomainError,
   type IApprovalRepository,
   type IAuditLogger,
   type ISessionMessageRepository,
@@ -13,6 +14,7 @@ import {
 } from "@wayfinder/domain";
 import type { IApprovalReassignedNotifier } from "../notifications/notify-on-approval-reassigned";
 import type { IApprovalRequestedNotifier } from "../notifications/notify-on-approval-requested";
+import { SeparationOfDutiesCheck } from "./separation-of-duties-check";
 
 export interface ReassignApprovalInput {
   approvalId: string;
@@ -64,6 +66,7 @@ export class ReassignApproval {
     private readonly users?: IUserRepository,
     private readonly reassignedNotifier?: IApprovalReassignedNotifier,
     private readonly requestedNotifier?: IApprovalRequestedNotifier,
+    private readonly separation?: Pick<SeparationOfDutiesCheck, "check">,
   ) {}
 
   async execute(input: ReassignApprovalInput): Promise<Result<ReassignApprovalOutput>> {
@@ -89,6 +92,9 @@ export class ReassignApproval {
         domainError("FORBIDDEN", "Only the person who owns this chat can change the approver."),
       );
     }
+
+    const barred = await this.barredBySeparation(approval, input);
+    if (barred) return err(barred);
 
     const previousApproverUserId = approval.approverUserId;
     const previousApproverEmail = approval.approverEmail;
@@ -136,6 +142,18 @@ export class ReassignApproval {
       previousApproverUserId,
       previousApproverEmail,
     });
+  }
+
+  private async barredBySeparation(approval: Approval, input: ReassignApprovalInput): Promise<DomainError | null> {
+    if (!this.separation) return null;
+    const checked = await this.separation.check({
+      sessionId: approval.sessionId,
+      flowId: approval.flowId,
+      nodeId: approval.nodeId,
+      requestedByUserId: approval.requestedByUserId,
+      candidate: { userId: input.approverUserId ?? null, email: input.approverUserId ? null : (input.approverEmail ?? null) },
+    });
+    return checked.error ? checked.error : SeparationOfDutiesCheck.refusalOf(checked.data);
   }
 
   private async isAuthorised(
