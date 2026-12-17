@@ -7,8 +7,8 @@ import {
   type ApprovalNodeConfig,
   type DomainError,
   type EarlierApprover,
+  type FlowNode,
   type IApprovalRepository,
-  type IFlowNodeRepository,
   type ISessionParticipantRepository,
   type ISessionRepository,
   type IUserRepository,
@@ -17,6 +17,7 @@ import {
   type SeparationRule,
   type SeparationViolation,
 } from "@wayfinder/domain";
+import { resolveSessionGraph, type SessionGraphDependencies } from "../../services/resolve-session-graph";
 
 export interface SeparationCheckInput {
   sessionId: string;
@@ -43,7 +44,9 @@ const NO_RULES: SeparationCheckResult = { rules: [], violations: [], skippedForT
 // so every route to an approval is held to the same rules.
 export class SeparationOfDutiesCheck {
   constructor(
-    private readonly flowNodes: Pick<IFlowNodeRepository, "findById" | "listByFlow">,
+    // The rules come from the graph the session runs on, so editing the draft
+    // never loosens them for a session already pinned to a version (ADR-015).
+    private readonly graph: SessionGraphDependencies,
     private readonly sessions: Pick<ISessionRepository, "findById">,
     private readonly approvals: Pick<IApprovalRepository, "listBySession">,
     private readonly participants: Pick<ISessionParticipantRepository, "listBySession">,
@@ -56,21 +59,22 @@ export class SeparationOfDutiesCheck {
   }
 
   async check(input: SeparationCheckInput): Promise<Result<SeparationCheckResult>> {
-    const node = await this.flowNodes.findById(input.nodeId);
-    if (node.error) return node;
-    if (!node.data) return ok(NO_RULES);
-    const config = separationOfDutiesOf(node.data.config as unknown as ApprovalNodeConfig);
-    const rules = activeSeparationRules(config);
-    if (rules.length === 0) return ok(NO_RULES);
-
     const session = await this.sessions.findById(input.sessionId);
     if (session.error) return session;
-    if (!session.data) return ok({ rules, violations: [], skippedForTestRun: false });
+    if (!session.data) return ok(NO_RULES);
+
+    const graph = await resolveSessionGraph(session.data, this.graph);
+    if (graph.error) return graph;
+    const node = graph.data.nodes.find((candidate) => candidate.id === input.nodeId);
+    if (!node) return ok(NO_RULES);
+    const config = separationOfDutiesOf(node.config as unknown as ApprovalNodeConfig);
+    const rules = activeSeparationRules(config);
+    if (rules.length === 0) return ok(NO_RULES);
     if ((session.data.mode ?? "live") === "test") return ok({ rules, violations: [], skippedForTestRun: true });
 
     const participantRows = await this.participants.listBySession(input.sessionId);
     if (participantRows.error) return participantRows;
-    const earlierApprovers = await this.earlierApproversOf(input, config?.distinctFromNodes ?? []);
+    const earlierApprovers = await this.earlierApproversOf(input, config?.distinctFromNodes ?? [], graph.data.nodes);
     if (earlierApprovers.error) return earlierApprovers;
 
     const participantIds = [session.data.userId, ...participantRows.data.map((participant) => participant.userId)];
@@ -86,12 +90,11 @@ export class SeparationOfDutiesCheck {
   private async earlierApproversOf(
     input: SeparationCheckInput,
     namedNodeIds: string[],
+    nodes: FlowNode[],
   ): Promise<Result<EarlierApprover[]>> {
     if (namedNodeIds.length === 0) return ok([]);
     const approvals = await this.approvals.listBySession(input.sessionId);
     if (approvals.error) return approvals;
-    const nodes = await this.flowNodes.listByFlow(input.flowId);
-    if (nodes.error) return nodes;
 
     const decided = approvals.data.filter(
       (approval) => namedNodeIds.includes(approval.nodeId) && approval.decidedByUserId !== null,
@@ -100,7 +103,7 @@ export class SeparationOfDutiesCheck {
       await Promise.all(
         decided.map(async (approval): Promise<EarlierApprover> => ({
           nodeId: approval.nodeId,
-          nodeName: nodes.data.find((node) => node.id === approval.nodeId)?.name ?? "an earlier approval",
+          nodeName: nodes.find((node) => node.id === approval.nodeId)?.name ?? "an earlier approval",
           ...(await this.identityOf(approval.decidedByUserId)),
         })),
       ),
