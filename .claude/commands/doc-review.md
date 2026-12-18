@@ -14,8 +14,6 @@ says "let's build this."
 
 ### Checks
 
-> **Temporary fork override:** do not bump versions; docs go to `implemented/<release line>/unversioned/`. See the override at the top of **Versioning** in `CLAUDE.md`. Remove this note when that override is remediated.
-
 | # | Check | Fail condition |
 |---|-------|----------------|
 | 1 | PRD exists and is complete | Missing required sections |
