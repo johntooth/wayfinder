@@ -26,6 +26,20 @@ describe("separation of duties in the approval config", () => {
       separationNotRequester: false,
       separationNotParticipant: false,
       separationDistinctFromNodeIds: [],
+      separationDistinctInCase: false,
+    });
+  });
+
+  it("stores the case rule only when it is switched on", () => {
+    expect(approvalConfigFromValues({ ...DEFAULT_VALUES, separationDistinctInCase: true }).separationOfDuties).toEqual({
+      distinctInCase: true,
+    });
+    expect(approvalConfigFromValues(DEFAULT_VALUES)).not.toHaveProperty("separationOfDuties");
+  });
+
+  it("reads the case rule back into the form", () => {
+    expect(approvalValuesFromConfig({ separationOfDuties: { distinctInCase: true } })).toMatchObject({
+      separationDistinctInCase: true,
     });
   });
 

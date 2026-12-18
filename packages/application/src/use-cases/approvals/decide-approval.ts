@@ -234,6 +234,14 @@ export class DecideApproval {
       input.decision === "approved"
         ? await this.governance?.recheckEvidence(approval, subject.nodeId, input.decidedByUserId)
         : null;
+    const lineageEvidenceRecheck =
+      input.decision === "approved"
+        ? await this.governance?.recheckLineage(
+            approval,
+            input.decidedByUserId,
+            evidenceRecheck ? [evidenceRecheck.runId] : [],
+          )
+        : [];
     const signing = await decisionSigningGate(this.signing, approval, input, subject.signatureFieldKey);
     if (signing.error) return signing;
     const edits = await this.approverEdits(approval, input, subject.nodeId);
@@ -285,6 +293,8 @@ export class DecideApproval {
         // Present only when the approval was of an analyse step's output, so the
         // trail shows what the approver was told about its evidence.
         ...(evidenceRecheck ? { evidenceRecheck } : {}),
+        // Analyse runs reached through the decision's lineage, per contributing session.
+        ...(lineageEvidenceRecheck?.length ? { lineageEvidenceRecheck } : {}),
         // Present only on a nomination, so the decision trail shows how the
         // approval arrived without every ordinary entry carrying empty keys.
         ...(input.offSystem

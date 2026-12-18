@@ -335,3 +335,108 @@ describe("DecisionGovernance.signIn", () => {
     expect((await governance.requireRecentSignIn(await approval(), { authSessionId: null, actorId: "approver" })).error).toBeUndefined();
   });
 });
+
+describe("DecisionGovernance.recheckLineage", () => {
+  const failing = { recordId: "r1", fieldKey: "has_abn", documentId: "d1", from: "holds", to: "fails" };
+  const lineageOf = (analyseRuns: Array<{ id: string; sessionId: string }>) => ({
+    decidingSessionId: "session-1",
+    decidedAt: "2026-12-18T00:00:00.000Z",
+    sessions: [
+      { id: "session-1", flowId: "f-end", flowName: "Sign-off", flowVersionId: "v", assigneeUserId: "u", outcome: "active" },
+      { id: "session-legal", flowId: "f-legal", flowName: "Legal review", flowVersionId: "v", assigneeUserId: "u", outcome: "complete" },
+      { id: "session-finance", flowId: "f-fin", flowName: "Finance review", flowVersionId: "v", assigneeUserId: "u", outcome: "complete" },
+    ],
+    approvals: [],
+    handoffs: [],
+    documents: [],
+    analyseRuns: analyseRuns.map((run) => ({ ...run, nodeId: "node-analyse", model: null })),
+    knowledge: { documents: [], chunks: [], injected: [] },
+  });
+
+  const build = (options: {
+    lineage?: ReturnType<typeof lineageOf> | null;
+    lineageError?: boolean;
+    results?: Record<string, { checked: number; changes: unknown[]; unreadableDocumentIds: string[] }>;
+    reverifyError?: string;
+  }) => {
+    const calls: { runId: string; actorId: string | null }[] = [];
+    const governance = new DecisionGovernance(undefined, new RecordingAuditLogger(), undefined, undefined, {
+      lineage: {
+        execute: async () =>
+          options.lineageError ? { error: { code: "INFRA_FAILURE", message: "down" } } : ok((options.lineage ?? null) as never),
+      } as never,
+      reverify: {
+        execute: async (input: { runId: string; actorId: string | null }) => {
+          calls.push(input);
+          if (input.runId === options.reverifyError) return { error: { code: "INFRA_FAILURE", message: "storage" } } as never;
+          return ok((options.results?.[input.runId] ?? { checked: 2, changes: [], unreadableDocumentIds: [] }) as never);
+        },
+      },
+    });
+    return { governance, calls };
+  };
+
+  it("re-checks the analyse runs of every contributing session, naming each session's flow", async () => {
+    const { governance, calls } = build({
+      lineage: lineageOf([
+        { id: "run-legal", sessionId: "session-legal" },
+        { id: "run-finance", sessionId: "session-finance" },
+      ]),
+      results: { "run-finance": { checked: 5, changes: [failing], unreadableDocumentIds: ["d9"] } },
+    });
+
+    const rechecks = await governance.recheckLineage(await approval(), "approver", []);
+
+    expect(calls).toEqual([
+      { runId: "run-legal", actorId: "approver" },
+      { runId: "run-finance", actorId: "approver" },
+    ]);
+    expect(rechecks).toEqual([
+      { sessionId: "session-legal", flowName: "Legal review", runId: "run-legal", checked: 2, nowFailing: [], unreadableDocumentIds: [] },
+      { sessionId: "session-finance", flowName: "Finance review", runId: "run-finance", checked: 5, nowFailing: [failing], unreadableDocumentIds: ["d9"] },
+    ]);
+  });
+
+  it("leaves out a run the decision already re-checked", async () => {
+    const { governance, calls } = build({
+      lineage: lineageOf([
+        { id: "run-own", sessionId: "session-1" },
+        { id: "run-legal", sessionId: "session-legal" },
+      ]),
+    });
+
+    const rechecks = await governance.recheckLineage(await approval(), "approver", ["run-own"]);
+
+    expect(calls.map((call) => call.runId)).toEqual(["run-legal"]);
+    expect(rechecks.map((entry) => entry.runId)).toEqual(["run-legal"]);
+  });
+
+  it("re-checks nothing for a decision that followed no handoff", async () => {
+    const { governance, calls } = build({ lineage: null });
+
+    expect(await governance.recheckLineage(await approval(), "approver", [])).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("is never a reason to block: an unreadable lineage or a run that cannot be re-checked is left out", async () => {
+    const unreadable = build({ lineageError: true });
+    expect(await unreadable.governance.recheckLineage(await approval(), "approver", [])).toEqual([]);
+
+    const partial = build({
+      lineage: lineageOf([
+        { id: "run-legal", sessionId: "session-legal" },
+        { id: "run-finance", sessionId: "session-finance" },
+      ]),
+      reverifyError: "run-legal",
+    });
+    const rechecks = await partial.governance.recheckLineage(await approval(), "approver", []);
+
+    expect(rechecks.map((entry) => entry.runId)).toEqual(["run-finance"]);
+  });
+
+  it("does nothing when no lineage is wired", async () => {
+    const governance = new DecisionGovernance(undefined, new RecordingAuditLogger());
+
+    expect(await governance.recheckLineage(await approval(), "approver", [])).toEqual([]);
+  });
+});

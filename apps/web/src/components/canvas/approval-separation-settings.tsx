@@ -44,6 +44,14 @@ export function ApprovalSeparationSettings({
         />
         The session&apos;s owner or any participant
       </label>
+      <label className="flex items-center gap-2 text-[13px] text-[#1c1b19]">
+        <input
+          type="checkbox"
+          checked={values.separationDistinctInCase}
+          onChange={(event) => set("separationDistinctInCase", event.target.checked)}
+        />
+        Whoever decided another contribution to the same case
+      </label>
       {earlier.length > 0 && (
         <div className="space-y-1">
           <p className="text-[12px] text-[#666055]">Whoever approved these earlier steps:</p>

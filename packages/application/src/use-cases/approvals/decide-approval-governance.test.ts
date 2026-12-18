@@ -30,6 +30,8 @@ const seed = async (options: {
   withGovernance?: boolean;
   window?: number;
   signedInMinutesAgo?: number;
+  // Analyse runs in the case's other sessions, reached through the lineage.
+  lineageRuns?: Array<{ id: string; sessionId: string }>;
 }) => {
   const approvals = new InMemoryApprovals();
   const sessions = new InMemorySessions();
@@ -81,6 +83,23 @@ const seed = async (options: {
       now: () => now,
       reader: { authenticatedAt: async () => ok(new Date(now.getTime() - (options.signedInMinutesAgo ?? 1) * 60_000)) },
     },
+    options.lineageRuns
+      ? {
+          lineage: {
+            execute: async () =>
+              ok({
+                sessions: [{ id: "session-legal", flowName: "Legal review" }],
+                analyseRuns: options.lineageRuns!.map((run) => ({ ...run, nodeId: "node-analyse", model: null })),
+              } as never),
+          },
+          reverify: {
+            execute: async (input: { runId: string; actorId: string | null }) => {
+              reverifyCalls.push(input);
+              return ok({ checked: 3, changes: [], unreadableDocumentIds: [] } as never);
+            },
+          },
+        }
+      : undefined,
   );
   const created = await approvals.create({
     sessionId: "session-1",
@@ -205,6 +224,53 @@ describe("DecideApproval — evidence re-check", () => {
     expect(reverifyCalls).toEqual([]);
     const decided = audit.entries.find((entry) => entry.action === "approval.decided");
     expect(decided!.metadata).not.toHaveProperty("evidenceRecheck");
+  });
+});
+
+describe("DecideApproval — evidence re-check through lineage", () => {
+  const lineageRuns = [{ id: "run-legal", sessionId: "session-legal" }];
+
+  it("re-checks the runs of the contributing sessions and records them beside the subject's own", async () => {
+    const { sut, audit, reverifyCalls, approvalId } = await seed({ lineageRuns });
+
+    const result = await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "approved" });
+
+    expect(result.error).toBeUndefined();
+    expect(reverifyCalls).toEqual([
+      { runId: "run-1", actorId: "manager-1" },
+      { runId: "run-legal", actorId: "manager-1" },
+    ]);
+    const decided = audit.entries.find((entry) => entry.action === "approval.decided");
+    expect(decided!.metadata).toMatchObject({
+      evidenceRecheck: { runId: "run-1" },
+      lineageEvidenceRecheck: [
+        { sessionId: "session-legal", flowName: "Legal review", runId: "run-legal", checked: 3, nowFailing: [], unreadableDocumentIds: [] },
+      ],
+    });
+  });
+
+  it("does not re-check the subject's run a second time", async () => {
+    const { sut, reverifyCalls, approvalId } = await seed({ lineageRuns: [{ id: "run-1", sessionId: "session-1" }, ...lineageRuns] });
+
+    await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "approved" });
+
+    expect(reverifyCalls.map((call) => (call as { runId: string }).runId)).toEqual(["run-1", "run-legal"]);
+  });
+
+  it("does not re-check lineage for a rejection", async () => {
+    const { sut, reverifyCalls, approvalId } = await seed({ lineageRuns });
+
+    await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "rejected" });
+
+    expect(reverifyCalls).toEqual([]);
+  });
+
+  it("leaves the audit event without a lineage re-check when nothing is reached", async () => {
+    const { sut, audit, approvalId } = await seed({});
+
+    await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "approved" });
+
+    expect(audit.entries.find((entry) => entry.action === "approval.decided")!.metadata).not.toHaveProperty("lineageEvidenceRecheck");
   });
 });
 
