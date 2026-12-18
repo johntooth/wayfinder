@@ -220,6 +220,11 @@ An Analyse step reads the documents a user uploaded and judges each against a ru
 
 _Why it matters:_ Checking a stack of contracts or applications against a checklist is the work people most want to hand to an AI and least want to take on trust. Evidence on every verdict, and a record of every human correction, make the result something a person can sign off.
 
+### Handoff Step — Passing Work to Another Flow
+A Handoff step ends one flow's part of a process and starts the next: it picks one or more published flows, maps values the session already holds (fields, documents or earlier step outputs) onto each target flow's inputs, and names who the new session is assigned to — the person running the flow, their first- or second-level supervisor, a position holder, or a named user. Every target session is created and driven by the engine, so the receiving person finds it ready to work on, and the sessions a handoff creates share one case. A flow only receives handoffs from the flows it lists as accepted sources, and only people allowed to hand off between flows (and who can see the target) can add the step. Handing work over gives the sender no access to what happens next; the assignee owns the new session. Each handoff is recorded and audited with the case it belongs to, and publishing refuses a step whose target is not published or whose required input is not mapped.
+
+_Why it matters:_ Real processes cross teams: intake in one flow, assessment in another, approval in a third. A handoff lets each team own its flow while the work moves between them with the right inputs and the right owner, and without anyone being given access they were not meant to have.
+
 ### Microsoft 365 Email Provider
 Admins can configure Microsoft 365/Exchange as the outbound email provider for notifications, alongside SMTP, and control which events (session complete, flow shared) trigger an email.
 

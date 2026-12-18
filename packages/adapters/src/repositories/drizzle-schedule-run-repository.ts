@@ -10,12 +10,8 @@ import {
 } from "@wayfinder/domain";
 import { desc, eq } from "drizzle-orm";
 import type { Database } from "../db/client";
-import {
-  app_flow_nodes,
-  app_flows,
-  app_session_schedule_runs,
-  app_sessions,
-} from "../db/schema/wayfinder";
+import { app_session_schedule_runs } from "../db/schema/schedule";
+import { app_flow_nodes, app_flows, app_sessions } from "../db/schema/wayfinder";
 
 const toEntity = (row: typeof app_session_schedule_runs.$inferSelect): ScheduleRun => ({
   id: row.id,

@@ -22,6 +22,7 @@ import {
   type SessionTriggerPayload,
   type TriggerInput,
 } from "@wayfinder/domain";
+import { loadHandoffTargets } from "../../services/load-handoff-targets";
 
 export interface StartSessionInput {
   flowId: string;
@@ -36,6 +37,8 @@ export interface StartSessionInput {
   origin?: SessionOrigin;
   triggerSourceId?: string | null;
   triggerPayload?: SessionTriggerPayload | null;
+  // Set only for a session a handoff starts (ADR-075 §1).
+  caseId?: string | null;
 }
 
 interface ResolvedDefinition {
@@ -84,7 +87,12 @@ export class StartSession {
     // A version can outlive the rules it passed at publish, so a session that
     // has not started is refused here. One already running is only told, and
     // never halted (ADR-071 §2).
-    const referenceIssues = checkFlowReferences(edges, nodes, { triggerInputs });
+    const handoffTargets = await loadHandoffTargets(nodes, {
+      flows: this.flows,
+      flowVersions: this.flowVersions,
+    });
+    if (handoffTargets.error) return handoffTargets;
+    const referenceIssues = checkFlowReferences(edges, nodes, { triggerInputs, handoffTargets: handoffTargets.data });
     if (referenceIssues.length > 0) {
       return err(
         domainError(
@@ -106,6 +114,7 @@ export class StartSession {
       origin: input.origin,
       triggerSourceId: input.triggerSourceId ?? null,
       triggerPayload: input.triggerPayload ?? null,
+      caseId: input.caseId ?? null,
     });
   }
 

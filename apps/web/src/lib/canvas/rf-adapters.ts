@@ -2,6 +2,7 @@ import { MarkerType, type Edge, type Node } from "@xyflow/react";
 import { normaliseOutputType, readBranchRule } from "@wayfinder/domain";
 import type { AnalyseNodeConfig, TemplateField } from "@wayfinder/domain";
 import { analyseSubtitle } from "@/components/canvas/analyse-step-model";
+import { handoffSubtitle } from "@/components/canvas/handoff-step-model";
 import { BranchRuleEdge } from "@/components/canvas/branch-rule-edge";
 import type { AutoNodeData } from "@/components/canvas/auto-node";
 import { AutoNode } from "@/components/canvas/auto-node";
@@ -13,7 +14,7 @@ import type { ScheduledNodeData } from "@/components/canvas/scheduled-node";
 import { ScheduledNode } from "@/components/canvas/scheduled-node";
 import type { McpNodeData } from "@/components/canvas/mcp-node";
 import { McpNode } from "@/components/canvas/mcp-node";
-import { AiTaskNode, AnalyseNode, EmailNode, type AutomationNodeData } from "@/components/canvas/automation-node";
+import { AiTaskNode, AnalyseNode, EmailNode, HandoffNode, type AutomationNodeData } from "@/components/canvas/automation-node";
 
 // Shared React Flow adapters and constants for the canonical flow-config canvas
 // page (`(user)/flows/[id]/config`). The former admin duplicate
@@ -28,6 +29,7 @@ export const NODE_TYPES = {
   aiTaskNode: AiTaskNode,
   emailNode: EmailNode,
   analyseNode: AnalyseNode,
+  handoffNode: HandoffNode,
 };
 
 // Delay between an in-flight change and its persist. Long enough to
@@ -38,7 +40,7 @@ export interface RawNode {
   id: string;
   name: string;
   colour: string | null;
-  type?: "conversational" | "auto" | "scheduled" | "approval" | "mcp" | "ai_task" | "email" | "analyse";
+  type?: "conversational" | "auto" | "scheduled" | "approval" | "mcp" | "ai_task" | "email" | "analyse" | "handoff";
   positionX: number;
   positionY: number;
   config: Record<string, unknown>;
@@ -47,7 +49,11 @@ export interface RawNode {
 export const readFields = (value: unknown): TemplateField[] =>
   Array.isArray(value) ? (value as TemplateField[]) : [];
 
-const automationSubtitle = (type: "ai_task" | "email" | "analyse", config: Record<string, unknown>): string => {
+const automationSubtitle = (
+  type: "ai_task" | "email" | "analyse" | "handoff",
+  config: Record<string, unknown>,
+): string => {
+  if (type === "handoff") return handoffSubtitle(config);
   if (type === "analyse") return analyseSubtitle(config as AnalyseNodeConfig);
   if (type === "ai_task") {
     const instruction = typeof config.instruction === "string" ? config.instruction.trim() : "";
@@ -58,7 +64,12 @@ const automationSubtitle = (type: "ai_task" | "email" | "analyse", config: Recor
   return recipientCount === 1 ? "Sends to 1 recipient" : `Sends to ${recipientCount} recipients`;
 };
 
-const AUTOMATION_RF_TYPE = { ai_task: "aiTaskNode", email: "emailNode", analyse: "analyseNode" } as const;
+const AUTOMATION_RF_TYPE = {
+  ai_task: "aiTaskNode",
+  email: "emailNode",
+  analyse: "analyseNode",
+  handoff: "handoffNode",
+} as const;
 
 // Node → React Flow node adapter. Each node type has its own React Flow
 // node component and data shape; this walks the discriminator and returns
@@ -112,7 +123,7 @@ export const toRfNode = (node: RawNode, stepNumber: number | null): Node => {
     return { id: node.id, type: "mcpNode", position: { x: node.positionX, y: node.positionY }, data };
   }
 
-  if (node.type === "ai_task" || node.type === "email" || node.type === "analyse") {
+  if (node.type === "ai_task" || node.type === "email" || node.type === "analyse" || node.type === "handoff") {
     const data: AutomationNodeData = {
       name: node.name,
       colour: node.colour,

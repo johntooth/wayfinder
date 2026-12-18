@@ -34,4 +34,4 @@ export const deriveRunStatus = (input: DeriveRunStatusInput): UnattendedRunStatu
 };
 
 export const isUnattendedOrigin = (origin: SessionOrigin | undefined): boolean =>
-  origin === "watch" || origin === "webhook";
+  origin === "watch" || origin === "webhook" || origin === "handoff";

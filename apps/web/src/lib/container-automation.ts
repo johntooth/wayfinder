@@ -12,6 +12,8 @@ import {
   RotateWebhookToken,
   RunAiTaskNode,
   RunEmailNode,
+  RunHandoffNode,
+  SetHandoffAcceptance,
   SetTriggerInputs,
   SetWebhookHmac,
   StartFlowFromWebhook,
@@ -24,13 +26,16 @@ import {
   type SessionReferenceReporter,
 } from "@wayfinder/application";
 import {
+  DrizzleCaseRepository,
   DrizzleEventWatchRepository,
   DrizzleFlowTriggerRepository,
+  DrizzleSessionHandoffRepository,
   FetchOutboundHttpClient,
   DrizzleUnattendedRunRepository,
   InMemoryRateLimiter,
   SystemClock,
   nodeWebhookCrypto,
+  sha256Hex,
   type createDatabase,
   type SecretCipher,
 } from "@wayfinder/adapters";
@@ -85,6 +90,8 @@ export interface AutomationDependencies {
 export const buildAutomation = (deps: AutomationDependencies) => {
   const flowTriggers = new DrizzleFlowTriggerRepository(deps.db, deps.secretCipher);
   const unattendedRuns = new DrizzleUnattendedRunRepository(deps.db);
+  const cases = new DrizzleCaseRepository(deps.db);
+  const sessionHandoffs = new DrizzleSessionHandoffRepository(deps.db);
   const eventWatches = new DrizzleEventWatchRepository(deps.db, deps.secretCipher);
   const outboundHttp = new FetchOutboundHttpClient();
   const graph = { flowVersions: deps.flowVersions, flowNodes: deps.flowNodes, flowEdges: deps.flowEdges };
@@ -123,7 +130,7 @@ export const buildAutomation = (deps: AutomationDependencies) => {
 
   return {
     services: { webhookRateLimiter, outboundHttp },
-    repos: { flowTriggers, unattendedRuns, eventWatches },
+    repos: { flowTriggers, unattendedRuns, eventWatches, cases, sessionHandoffs },
     useCases: {
       runAiTaskNode: new RunAiTaskNode(
         deps.languageModel,
@@ -144,6 +151,23 @@ export const buildAutomation = (deps: AutomationDependencies) => {
         auditLogger: deps.auditLogger,
         loadAutomationConfig: deps.loadAutomationConfig,
       }),
+      runHandoffNode: new RunHandoffNode({
+        flows: deps.flows,
+        flowVersions: deps.flowVersions,
+        users: deps.users,
+        reportingLine: deps.reportingLineResolver,
+        sessions: deps.sessions,
+        cases,
+        handoffs: sessionHandoffs,
+        startRun: startUnattendedRun,
+        languageModel: deps.languageModel,
+        sessionMessages: deps.sessionMessages,
+        sessionStepOutputs: deps.sessionStepOutputs,
+        auditLogger: deps.auditLogger,
+        sha256Hex,
+        newId: () => globalThis.crypto.randomUUID(),
+      }),
+      setHandoffAcceptance: new SetHandoffAcceptance(deps.flows),
       notifyUnattendedIncident: new NotifyUnattendedIncident(
         deps.notificationLog,
         deps.emailSender,

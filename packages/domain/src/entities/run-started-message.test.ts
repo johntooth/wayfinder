@@ -13,6 +13,15 @@ describe("buildRunStartedMessage", () => {
   });
 });
 
+describe("handoff run-started line", () => {
+  it("names the flow that handed off, and reads back what it wrote", () => {
+    const content = buildRunStartedMessage({ origin: "handoff", sourceName: "Triage" });
+
+    expect(content).toBe('Started by a handoff from "Triage".');
+    expect(parseRunStartedMessage(content)).toEqual({ origin: "handoff", sourceName: "Triage" });
+  });
+});
+
 describe("parseRunStartedMessage", () => {
   it("reads back what the builder wrote", () => {
     expect(parseRunStartedMessage('Started by Event Watch "ParlView hearings".')).toEqual({

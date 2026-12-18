@@ -66,6 +66,7 @@ describe("buildFlowSnapshot", () => {
       expertRole: "Procurement Officer",
       contextDocs: [],
       triggerInputs: [],
+      acceptsHandoffsFrom: [],
     });
     expect(snapshot.flow).not.toHaveProperty("ownerUserId");
     expect(snapshot.flow).not.toHaveProperty("createdAt");

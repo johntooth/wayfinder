@@ -16,7 +16,8 @@ export type FlowNodeType =
   | "mcp"
   | "ai_task"
   | "email"
-  | "analyse";
+  | "analyse"
+  | "handoff";
 
 export type ApproverSourceMode =
   | "first_level_supervisor"
@@ -200,6 +201,32 @@ export interface EmailNodeConfig {
   bodyTemplate: string;
   // Prior steps whose generated docx/xlsx is attached.
   attachStepIds: string[];
+}
+
+// Who owns the session a handoff starts (ADR-075 §2). The approver source modes
+// resolve through the reporting line; `source_owner` keeps the work with the
+// person who owns the source session.
+export type HandoffAssignee =
+  | { mode: "source_owner" }
+  | { mode: "first_level_supervisor" }
+  | { mode: "second_level_supervisor" }
+  | { mode: "dynamic"; roleHint?: string }
+  | { mode: "named_user"; userId: string };
+
+// One flow a handoff step starts (ADR-075 §2). `inputMapping` binds each of the
+// target's declared trigger inputs, keyed by input key, through the usual
+// value-source picker. Waiting for the result (`wait`) arrives with joins.
+export interface HandoffTarget {
+  flowId: string;
+  inputMapping: Record<string, FieldValueSource>;
+  mode: "continue";
+  assignee: HandoffAssignee;
+}
+
+// Starts one or more other flows from inside this one (ADR-075). Read through
+// `handoffTargetsOf`, never directly.
+export interface HandoffNodeConfig {
+  targets: HandoffTarget[];
 }
 
 export interface ScheduledNodeConfig {
