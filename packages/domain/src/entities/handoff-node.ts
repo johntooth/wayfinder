@@ -52,6 +52,7 @@ export const validateHandoffNodeConfig = (config: Record<string, unknown>): stri
     if ((target.mode as string) !== "continue") {
       problems.push(`${label} must continue; waiting for a result is not available.`);
     }
+    if (!target.assignee?.mode) problems.push(`${label} has no owner chosen.`);
     if (target.assignee?.mode === "named_user" && !target.assignee.userId) {
       problems.push(`${label} names a user to assign but none is chosen.`);
     }

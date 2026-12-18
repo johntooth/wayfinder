@@ -5,6 +5,7 @@ import {
   domainError,
   err,
   ok,
+  validateHandoffNodeConfig,
   verbatimTransformViolations,
   type Flow,
   type FlowSnapshot,
@@ -20,6 +21,13 @@ import {
   type Result,
 } from "@wayfinder/domain";
 import { loadHandoffTargets } from "../../services/load-handoff-targets";
+
+// A handoff step is saved as the author types, so an incomplete one is refused
+// here rather than failing in front of whoever reaches it in a chat.
+const describeHandoffConfigProblems = (nodes: FlowNode[]): string[] =>
+  nodes
+    .filter((node) => node.type === "handoff")
+    .flatMap((node) => validateHandoffNodeConfig(node.config).map((problem) => `${node.name} — ${problem}`));
 
 // An imported flow whose skills or MCP tools did not resolve carries them on the
 // nodes that wanted them (ADR-049 §4). Publishing such a flow would put a step
@@ -122,6 +130,16 @@ export class PublishFlowVersion {
         domainError(
           "VALIDATION_FAILED",
           `This flow cannot be published because a step would transform results from a verbatim-only connection: ${verbatim.data.join("; ")}.`,
+        ),
+      );
+    }
+
+    const handoffProblems = describeHandoffConfigProblems(nodesResult.data);
+    if (handoffProblems.length > 0) {
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          `This flow cannot be published until every handoff step is complete: ${handoffProblems.join("; ")}`,
         ),
       );
     }
