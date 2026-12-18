@@ -20,3 +20,4 @@ export * from "./approval-values";
 export * from "./approval-record-keys";
 export * from "./resolve-decision-notify-targets";
 export * from "./load-decision-lineage";
+export * from "./send-changes-to-contribution";

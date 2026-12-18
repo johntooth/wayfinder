@@ -60,7 +60,7 @@ const legalContribution = {
   result: { status: "approved", decidedByUserId: OTHER, decidedAt: "2026-12-17T01:00:00.000Z" },
 };
 
-const makeContainer = (options: { lineage?: unknown; case?: unknown[] } = {}) => {
+const makeContainer = (options: { lineage?: unknown; case?: unknown[]; schedules?: unknown[] } = {}) => {
   const sessions: Record<string, Record<string, unknown>> = {
     [SIGN_OFF]: {
       id: SIGN_OFF,
@@ -93,6 +93,7 @@ const makeContainer = (options: { lineage?: unknown; case?: unknown[] } = {}) =>
         listBySession: async () => ({ data: [] }),
       },
       users: { findById: async () => ({ data: { email: "viewer@corp.test" } }) },
+      schedules: { listForSession: async () => ({ data: options.schedules ?? [] }) },
       flowVersions: { getById: async () => ({ data: { snapshot: { flow: { contributionSlots: [LEGAL_SLOT] } } } }) },
       cases: { findById: async () => ({ data: { id: CASE, rootSessionId: TRIAGE, title: "Claim" } }) },
       sessionHandoffs: {
@@ -241,6 +242,18 @@ describe("handoff.joinStatus", () => {
       released: true,
       slots: [{ key: "legal", state: "approved", decidedByUserId: OTHER, fields: { clause: "4.2" } }],
     });
+  });
+
+  it("reads a slot whose time has run out as missing and the join as released", async () => {
+    const { container } = makeContainer({
+      schedules: [
+        { id: "s1", status: "completed", payload: { joinDeadlineSlot: "legal" }, nextFireAt: new Date("2020-01-01T00:00:00.000Z") },
+      ],
+    });
+
+    const status = await caller(container).handoff.joinStatus({ sessionId: SIGN_OFF });
+
+    expect(status).toMatchObject({ released: true, slots: [{ key: "legal", state: "missing" }] });
   });
 
   it("is empty for a session no handoff started", async () => {

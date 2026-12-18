@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { contributionSlotsOfSnapshot, joinStateOf, slotStatusesOf, triggerInputsOfSnapshot } from "@wayfinder/domain";
+import { contributionSlotsOfSnapshot, expiredJoinSlots, joinStateOf, slotStatusesOf, triggerInputsOfSnapshot } from "@wayfinder/domain";
 import { authenticatedProcedure, canOversee, router, type TrpcContext } from "../trpc";
 import { discoverablePublishedFlows } from "../discoverable-flows";
 import { canOpenSession } from "../session-openable";
@@ -15,6 +15,7 @@ const slotInput = z.object({
   sourceFlowIds: z.array(z.string().guid()).max(100),
   fields: z.array(z.object({ key: z.string().max(60), label: z.string().max(120) })).max(50),
   required: z.boolean(),
+  deadline: z.object({ spec: z.string().max(20), anchor: z.enum(["flow_started", "node_reached"]) }).optional(),
 });
 
 // Handoff configuration follows the "Hand off between flows" permission, as the
@@ -179,11 +180,16 @@ export const handoffRouter = router({
       const slots = version.data ? contributionSlotsOfSnapshot(version.data.snapshot) : [];
       if (slots.length === 0) return null;
 
-      const rows = await ctx.container.repos.sessionHandoffs.listByCase(data.caseId);
+      const [rows, schedules] = await Promise.all([
+        ctx.container.repos.sessionHandoffs.listByCase(data.caseId),
+        ctx.container.repos.schedules.listForSession(input.sessionId),
+      ]);
       if (rows.error) throw toTrpcError(rows.error);
+      if (schedules.error) throw toTrpcError(schedules.error);
       const statuses = slotStatusesOf(
         slots,
         rows.data.filter((handoff) => handoff.toSessionId === input.sessionId),
+        expiredJoinSlots(schedules.data, new Date()),
       );
       return { released: joinStateOf(statuses).released, slots: statuses };
     }),

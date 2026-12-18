@@ -245,6 +245,11 @@ A flow can declare **contribution slots**: named places where other flows' work 
 
 _Why it matters:_ Real approvals need several teams to answer before anyone moves on. Joining on recorded outcomes means the receiving team starts with everything it needs, and the person who asked can see exactly who is still holding things up.
 
+### Join Deadlines and Sending Changes Back to a Contribution
+A contribution slot can carry a **deadline**: how long the receiving session waits for it, counted from when the session started or from when it began waiting. When time runs out the session carries on, and the slot reads as *missing* wherever steps can read a slot's status, so a branch rule can escalate, proceed, remind or cancel using the steps a flow already has. A contribution that arrives after that is still recorded. An approval step can also be set to **send changes back to the flow that filled a slot**: the contributing session is reopened at its nearest editable step, the approving session returns to its first step and waits on that slot again, and when the contributor finishes, the new contribution replaces the old one. The replaced contribution stays visible on the decision's lineage, marked as replaced.
+
+_Why it matters:_ A join that can wait forever is a stalled process. A deadline turns "nobody answered" into something the flow can route on, and sending changes back to the team that produced the work, instead of to the approver's own steps, keeps the correction with the people who can make it without losing what the decision first rested on.
+
 ### Microsoft 365 Email Provider
 Admins can configure Microsoft 365/Exchange as the outbound email provider for notifications, alongside SMTP, and control which events (session complete, flow shared) trigger an email.
 

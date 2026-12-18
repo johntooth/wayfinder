@@ -7,6 +7,7 @@ import {
   GetDecisionChecks,
   GetSigningRequirement,
   LoadDecisionLineage,
+  SendChangesToContribution,
   ListApprovals,
   ListApprovalsWithContext,
   LoadPendingApproval,
@@ -167,6 +168,13 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
       sessionMessages: deps.sessionMessages,
       flowVersions: deps.flowVersions,
       extractionRuns: deps.extractionRuns,
+    }),
+    new SendChangesToContribution({
+      handoffs: new DrizzleSessionHandoffRepository(deps.db),
+      sessions: deps.sessions,
+      flowNodes: deps.flowNodes,
+      flowEdges: deps.flowEdges,
+      sessionStepOutputs: deps.sessionStepOutputs,
     }),
   );
 

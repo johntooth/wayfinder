@@ -139,6 +139,11 @@ describe("changes-requested target encoding", () => {
     });
   });
 
+  it("round-trips sending the changes back to a contribution slot", () => {
+    expect(encodeChangesRequestedTarget({ kind: "contribution", slot: "legal" })).toBe("contribution:legal");
+    expect(decodeChangesRequestedTarget("contribution:legal")).toEqual({ kind: "contribution", slot: "legal" });
+  });
+
   it("stores nothing for the default choice", () => {
     expect(decodeChangesRequestedTarget("")).toBeUndefined();
   });

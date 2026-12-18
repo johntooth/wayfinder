@@ -3,6 +3,8 @@ import {
   buildFlowSnapshot,
   ok,
   type ContributionSlot,
+  type NewSessionSchedule,
+  type SessionSchedule,
   type Flow,
   type FlowEdge,
   type FlowNode,
@@ -51,7 +53,12 @@ const build = (options: {
   rows?: SessionHandoff[];
   session?: Partial<Session>;
   outputs?: SessionStepOutput[];
+  schedules?: SessionSchedule[];
+  now?: Date;
 }) => {
+  const created: NewSessionSchedule[] = [];
+  const cancelled: string[] = [];
+  const schedules = [...(options.schedules ?? [])];
   const written: Array<{ nodeId: string; fields: Array<{ key: string; value: string }> }> = [];
   const audit: Array<{ action: string; metadata?: Record<string, unknown> | null }> = [];
   const useCase = new EvaluateJoin({
@@ -64,6 +71,20 @@ const build = (options: {
         return ok({ id: "o" } as never);
       },
     },
+    schedules: {
+      listForSession: async () => ok(schedules),
+      create: async (input: NewSessionSchedule) => {
+        created.push(input);
+        const row = { ...input, id: `s${created.length}`, status: "active", lastFiredAt: null, occurrenceCount: 0 } as unknown as SessionSchedule;
+        schedules.push(row);
+        return ok(row);
+      },
+      cancel: async (id: string) => {
+        cancelled.push(id);
+        return ok({} as SessionSchedule);
+      },
+    },
+    clock: { now: () => options.now ?? new Date("2026-12-18T00:00:00.000Z") },
     auditLogger: { log: async (event: { action: string; metadata?: Record<string, unknown> | null }) => { audit.push(event); } },
   });
   const session = {
@@ -77,7 +98,7 @@ const build = (options: {
     ...options.session,
   } as Session;
   const graph = { nodes: [nodeOf("first"), nodeOf("second")], edges: [edge("first", "second")] };
-  return { run: () => useCase.execute({ session, graph }), written, audit };
+  return { run: () => useCase.execute({ session, graph }), written, audit, created, cancelled };
 };
 
 describe("EvaluateJoin", () => {
@@ -137,5 +158,85 @@ describe("EvaluateJoin", () => {
     const { run } = build({ slots: [slot("finance")], rows: [elsewhere] });
 
     expect((await run()).data).toMatchObject({ held: true });
+  });
+
+  describe("deadlines", () => {
+    const timed = (key: string, anchor: "flow_started" | "node_reached" = "node_reached") => ({
+      ...slot(key),
+      deadline: { spec: "3d", anchor },
+    });
+    const due = (key: string, nextFireAt: string, id = `s-${key}`, status = "active") =>
+      ({ id, payload: { joinDeadlineSlot: key }, nextFireAt: new Date(nextFireAt), status }) as unknown as SessionSchedule;
+
+    it("schedules a wake-up for each slot with a deadline, once", async () => {
+      const first = build({ slots: [timed("finance"), timed("legal", "flow_started")], session: { createdAt: new Date("2026-12-10T00:00:00.000Z") } });
+
+      await first.run();
+      await first.run();
+
+      expect(first.created.map((entry) => [entry.payload, entry.nextFireAt.toISOString()])).toEqual([
+        [{ joinDeadlineSlot: "finance" }, "2026-12-21T00:00:00.000Z"],
+        [{ joinDeadlineSlot: "legal" }, "2026-12-13T00:00:00.000Z"],
+      ]);
+    });
+
+    it("releases with a missing slot once its time has run out, and says so", async () => {
+      const { run, written, audit } = build({
+        slots: [timed("finance"), timed("legal")],
+        rows: [contribution("finance")],
+        schedules: [due("finance", "2026-12-21T00:00:00.000Z"), due("legal", "2026-12-17T00:00:00.000Z")],
+      });
+
+      const result = await run();
+
+      expect(result.data).toEqual({ held: false });
+      expect(written[0]!.fields.find((field) => field.key === "slot_legal_status")?.value).toBe("missing");
+      expect(audit[0]!.metadata).toMatchObject({ filled: ["finance"], missing: ["legal"] });
+    });
+
+    it("keeps holding while the time has not run out", async () => {
+      const { run } = build({
+        slots: [timed("finance")],
+        schedules: [due("finance", "2026-12-21T00:00:00.000Z")],
+      });
+
+      expect((await run()).data).toMatchObject({ held: true });
+    });
+
+    it("cancels the deadlines still waiting once the join releases", async () => {
+      const { run, cancelled } = build({
+        slots: [timed("finance"), timed("legal")],
+        rows: [contribution("finance"), contribution("legal")],
+        schedules: [due("finance", "2026-12-21T00:00:00.000Z"), due("legal", "2026-12-21T00:00:00.000Z", "s-legal")],
+      });
+
+      await run();
+
+      expect(cancelled).toEqual(["s-finance", "s-legal"]);
+    });
+  });
+
+  describe("after a change request", () => {
+    it("holds again when a contribution was replaced since the join released", async () => {
+      const replaced = { ...contribution("finance"), status: "superseded", updatedAt: new Date("2026-12-18T00:00:00.000Z") } as SessionHandoff;
+      const outputs = [
+        { nodeId: "first", fields: [{ key: "slot_finance_status", value: "approved" }], createdAt: new Date("2026-12-17T00:00:00.000Z") },
+      ] as unknown as SessionStepOutput[];
+      const { run, written } = build({ slots: [slot("finance")], rows: [replaced], outputs });
+
+      expect((await run()).data).toMatchObject({ held: true });
+      expect(written).toEqual([]);
+    });
+
+    it("releases again, with the new contribution, once it arrives", async () => {
+      const replaced = { ...contribution("finance"), id: "old", status: "superseded", updatedAt: new Date("2026-12-18T00:00:00.000Z") } as SessionHandoff;
+      const outputs = [
+        { nodeId: "first", fields: [{ key: "slot_finance_status", value: "approved" }], createdAt: new Date("2026-12-17T00:00:00.000Z") },
+      ] as unknown as SessionStepOutput[];
+      const { run, written } = build({ slots: [slot("finance")], rows: [replaced, { ...contribution("finance"), id: "new", createdAt: new Date("2026-12-19T00:00:00.000Z") } as SessionHandoff], outputs });
+
+      expect((await run()).data).toEqual({ held: false });
+      expect(written).toHaveLength(1);
+    });
   });
 });

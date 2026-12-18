@@ -82,6 +82,20 @@ describe("contributingSessionIds", () => {
 });
 
 describe("buildDecisionLineage", () => {
+  it("keeps a superseded handoff beside the one that replaced it, marked as superseded", () => {
+    const handoffs = [
+      handoff({ id: "old", fromSessionId: "triage", toSessionId: "sign-off", status: "superseded" }),
+      handoff({ id: "new", fromSessionId: "triage", toSessionId: "sign-off" }),
+    ];
+
+    const lineage = buildDecisionLineage(baseInput({ handoffs }))!;
+
+    expect(lineage.handoffs.map((entry) => [entry.id, entry.superseded])).toEqual([
+      ["old", true],
+      ["new", false],
+    ]);
+  });
+
   it("records nothing for a decision in a session no handoff fed", () => {
     expect(buildDecisionLineage(baseInput({ handoffs: [] }))).toBeNull();
   });
