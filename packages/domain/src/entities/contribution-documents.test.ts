@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   contributionCoverageOf,
+  latestContributionTo,
   contributionOfTreePath,
   contributionsOfRecord,
   contributionTreePath,
 } from "./contribution-documents";
 import type { SlotStatus } from "./contribution-slot";
+import type { SessionHandoff } from "./session-handoff";
 
 const status = (key: string, state: SlotStatus["state"] = "approved"): SlotStatus => ({
   key,
@@ -47,6 +49,7 @@ describe("contributionCoverageOf", () => {
         label: "Legal review",
         state: "approved",
         sessionId: "s1",
+        withheld: false,
         documents: [
           { documentId: "d1", filename: "contract.pdf", analysed: true },
           { documentId: "d2", filename: "terms.pdf", analysed: false },
@@ -63,13 +66,20 @@ describe("contributionCoverageOf", () => {
       label: "Finance",
       state: "missing",
       sessionId: null,
+      withheld: false,
       documents: [],
     });
   });
 
+  it("marks a withheld slot, which supplied no documents to the run", () => {
+    const coverage = contributionCoverageOf(["legal"], [status("legal")], [], new Set(), new Set(["legal"]));
+
+    expect(coverage[0]).toMatchObject({ slot: "legal", state: "approved", withheld: true, documents: [] });
+  });
+
   it("lists a slot no longer declared by its key", () => {
     expect(contributionCoverageOf(["gone"], [], [], new Set())).toEqual([
-      { slot: "gone", label: "gone", state: "missing", sessionId: null, documents: [] },
+      { slot: "gone", label: "gone", state: "missing", sessionId: null, withheld: false, documents: [] },
     ]);
   });
 });
@@ -87,5 +97,27 @@ describe("contributionsOfRecord", () => {
       { slot: "legal", sessionId: "s1" },
       { slot: "finance", sessionId: "s2" },
     ]);
+  });
+});
+
+describe("latestContributionTo", () => {
+  const handoff = (overrides: Partial<SessionHandoff>): SessionHandoff =>
+    ({ toSessionId: "endpoint", slot: "legal", status: "completed", createdAt: new Date(0), ...overrides }) as SessionHandoff;
+
+  it("picks the newest handoff that fills the slot, ignoring replaced and failed ones", () => {
+    const rows = [
+      handoff({ id: "old", createdAt: new Date(1) }),
+      handoff({ id: "new", createdAt: new Date(2) }),
+      handoff({ id: "replaced", status: "superseded", createdAt: new Date(3) }),
+      handoff({ id: "failed", status: "failed", createdAt: new Date(4) }),
+      handoff({ id: "other", slot: "finance", createdAt: new Date(5) }),
+      handoff({ id: "elsewhere", toSessionId: "someone-else", createdAt: new Date(6) }),
+    ];
+
+    expect(latestContributionTo(rows, "endpoint", "legal")?.id).toBe("new");
+  });
+
+  it("is null when nothing fills the slot", () => {
+    expect(latestContributionTo([], "endpoint", "legal")).toBeNull();
   });
 });

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ASSIGNEE_OPTIONS,
   assigneeFromChoice,
+  candidateLabel,
+  crossOrganisationWarning,
   emptyTargetForm,
   handoffConfigFromForm,
   handoffFormFromConfig,
@@ -11,6 +13,28 @@ import {
   setTargetFlow,
   toggleCarryStep,
 } from "./handoff-step-model";
+
+describe("across organisations", () => {
+  const local = { name: "Executive sign-off", otherOrganisation: false };
+  const partner = { name: "Partner review", otherOrganisation: true };
+
+  it("labels a target in another organisation as such", () => {
+    expect(candidateLabel(partner)).toBe("Partner review (another organisation)");
+    expect(candidateLabel(local)).toBe("Executive sign-off");
+  });
+
+  it("warns when a target in another organisation is assigned through the source's own people", () => {
+    expect(crossOrganisationWarning(partner, { mode: "source_owner" })).toContain("is in another organisation");
+    expect(crossOrganisationWarning(partner, { mode: "first_level_supervisor" })).not.toBeNull();
+  });
+
+  it("does not warn for a named person or position, or a target in the same organisation", () => {
+    expect(crossOrganisationWarning(partner, { mode: "named_user", userId: "u1" })).toBeNull();
+    expect(crossOrganisationWarning(partner, { mode: "dynamic", roleHint: "Director" })).toBeNull();
+    expect(crossOrganisationWarning(local, { mode: "source_owner" })).toBeNull();
+    expect(crossOrganisationWarning(undefined, { mode: "source_owner" })).toBeNull();
+  });
+});
 
 describe("handoffSubtitle", () => {
   it("asks for a flow when the step has none", () => {
