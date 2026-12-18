@@ -2,6 +2,15 @@
 // `wait` parks until the target reports a result (joins).
 export type HandoffMode = "continue" | "wait";
 
+// One upload copied into the target session by a handoff (ADR-077 §3). The hash
+// is the copy's; it equals the source's whenever the source had one.
+export interface CarriedDocumentRecord {
+  fromUploadId: string;
+  toUploadId: string;
+  filename: string;
+  sha256: string | null;
+}
+
 export type HandoffStatus = "created" | "delivered" | "completed" | "failed" | "superseded";
 
 // One edge of a case's lineage (ADR-075 §4): a source session handing work to a
@@ -24,6 +33,9 @@ export interface SessionHandoff {
   status: HandoffStatus;
   result: Record<string, unknown> | null;
   resultSha256: string | null;
+  // The uploads this handoff copied into the target session; empty when it
+  // carried none.
+  carriedDocuments: CarriedDocumentRecord[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,6 +58,7 @@ export interface NewSessionHandoff {
 export interface SessionHandoffUpdate {
   toSessionId?: string | null;
   status?: HandoffStatus;
+  carriedDocuments?: CarriedDocumentRecord[];
 }
 
 // The audit actions a handoff writes (ADR-075 §7).

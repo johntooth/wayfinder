@@ -3,6 +3,7 @@ import {
   acceptsHandoffFrom,
   canConfigureHandoff,
   handoffTargetsOf,
+  selectCarriedUploads,
   validateHandoffNodeConfig,
 } from "./handoff-node";
 import type { HandoffTarget } from "./flow-node";
@@ -115,5 +116,52 @@ describe("validateHandoffNodeConfig", () => {
     });
 
     expect(problems).toEqual(["Target 1 must continue; waiting for a result is not available."]);
+  });
+});
+
+describe("validateHandoffNodeConfig — carried documents", () => {
+  it("accepts a target that carries every upload", () => {
+    expect(validateHandoffNodeConfig({ targets: [target({ carryDocuments: "all" })] })).toEqual([]);
+  });
+
+  it("accepts a target that carries the uploads of chosen steps", () => {
+    const carrying = target({ carryDocuments: "selected", carryFromSteps: ["step-1"] });
+
+    expect(validateHandoffNodeConfig({ targets: [carrying] })).toEqual([]);
+  });
+
+  it("asks which steps' uploads to carry when selected carries none", () => {
+    const problems = validateHandoffNodeConfig({
+      targets: [target({ carryDocuments: "selected", carryFromSteps: [] })],
+    });
+
+    expect(problems).toEqual(["Target 1 carries selected documents but no step is chosen."]);
+  });
+});
+
+describe("selectCarriedUploads", () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 10, minute));
+  const messages = [
+    { stepNodeId: "step-1", createdAt: at(0) },
+    { stepNodeId: "step-2", createdAt: at(10) },
+  ];
+  const uploads = [
+    { id: "early", createdAt: at(5) },
+    { id: "late", createdAt: at(15) },
+  ];
+
+  it("carries nothing unless the target asks for documents", () => {
+    expect(selectCarriedUploads(target(), uploads, messages)).toEqual([]);
+    expect(selectCarriedUploads(target({ carryDocuments: "none" }), uploads, messages)).toEqual([]);
+  });
+
+  it("carries every upload when the target asks for all", () => {
+    expect(selectCarriedUploads(target({ carryDocuments: "all" }), uploads, messages)).toEqual(uploads);
+  });
+
+  it("carries only the uploads made during the chosen steps", () => {
+    const carrying = target({ carryDocuments: "selected", carryFromSteps: ["step-2"] });
+
+    expect(selectCarriedUploads(carrying, uploads, messages)).toEqual([uploads[1]]);
   });
 });

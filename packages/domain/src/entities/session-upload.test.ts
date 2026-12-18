@@ -11,6 +11,8 @@ const makeUpload = (extractedText: string | null): SessionUpload => ({
   storagePath: "session/session-1/doc.pdf",
   extractedText,
   extractionStatus: extractedText ? "complete" : "failed",
+  sha256: null,
+  handedOffFromUploadId: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 });

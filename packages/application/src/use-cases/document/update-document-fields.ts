@@ -18,6 +18,7 @@ import {
   type ISessionStepOutputRepository,
   type Result,
   type SessionDocument,
+  type Sha256Bytes,
   type StepOutputField,
   type TemplateField,
 } from "@wayfinder/domain";
@@ -77,6 +78,7 @@ export class UpdateDocumentFields {
     private readonly flowNodes: IFlowNodeRepository,
     private readonly approvals: IApprovalRepository,
     private readonly auditLogger: IAuditLogger,
+    private readonly hashBytes: Sha256Bytes,
   ) {}
 
   async execute(
@@ -210,6 +212,9 @@ export class UpdateDocumentFields {
     const document: SessionDocument = {
       ...documentWithoutPdf,
       storagePath: newStoragePath,
+      // The edit wrote a new file, so the generated file's hash no longer
+      // describes this document (ADR-077 §2).
+      sha256: this.hashBytes(generateResult.data.bytes),
       summary,
       editedAt,
       editedByUserId: input.editedByUserId,
@@ -224,7 +229,7 @@ export class UpdateDocumentFields {
       action: "document.fields_edited",
       resourceType: "document",
       resourceId: input.messageId,
-      metadata: { changedKeys: changes.map((change) => change.key) },
+      metadata: { changedKeys: changes.map((change) => change.key), sha256: document.sha256 },
     });
 
     return ok({ document });

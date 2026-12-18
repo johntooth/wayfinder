@@ -4,6 +4,7 @@ import {
   type FieldValueSource,
   type HandoffAssignee,
   type HandoffNodeConfig,
+  type HandoffTarget,
   type TriggerInput,
 } from "@wayfinder/domain";
 
@@ -14,7 +15,11 @@ export interface HandoffTargetForm {
   flowId: string;
   inputMapping: Record<string, FieldValueSource>;
   assignee: HandoffAssignee;
+  carryDocuments: CarryDocumentsChoice;
+  carryFromSteps: string[];
 }
+
+export type CarryDocumentsChoice = NonNullable<HandoffTarget["carryDocuments"]>;
 
 export interface HandoffForm {
   targets: HandoffTargetForm[];
@@ -24,6 +29,28 @@ export const emptyTargetForm = (): HandoffTargetForm => ({
   flowId: "",
   inputMapping: {},
   assignee: { mode: "source_owner" },
+  carryDocuments: "none",
+  carryFromSteps: [],
+});
+
+export const CARRY_OPTIONS: { value: CarryDocumentsChoice; label: string }[] = [
+  { value: "none", label: "No documents" },
+  { value: "selected", label: "Uploads from chosen steps" },
+  { value: "all", label: "Every upload in the session" },
+];
+
+// Chosen steps only mean something while the choice is `selected`.
+export const setCarryChoice = (target: HandoffTargetForm, choice: CarryDocumentsChoice): HandoffTargetForm => ({
+  ...target,
+  carryDocuments: choice,
+  carryFromSteps: choice === "selected" ? target.carryFromSteps : [],
+});
+
+export const toggleCarryStep = (target: HandoffTargetForm, stepNodeId: string): HandoffTargetForm => ({
+  ...target,
+  carryFromSteps: target.carryFromSteps.includes(stepNodeId)
+    ? target.carryFromSteps.filter((candidate) => candidate !== stepNodeId)
+    : [...target.carryFromSteps, stepNodeId],
 });
 
 export const handoffSubtitle = (config: Record<string, unknown>): string => {
@@ -37,6 +64,8 @@ export const handoffFormFromConfig = (config: Record<string, unknown>): HandoffF
     flowId: target.flowId,
     inputMapping: target.inputMapping ?? {},
     assignee: target.assignee ?? { mode: "source_owner" as const },
+    carryDocuments: target.carryDocuments ?? "none",
+    carryFromSteps: target.carryFromSteps ?? [],
   }));
   return { targets: targets.length > 0 ? targets : [emptyTargetForm()] };
 };
@@ -78,6 +107,12 @@ export const handoffConfigFromForm = (
       inputMapping: target.inputMapping,
       mode: "continue",
       assignee: target.assignee,
+      ...(target.carryDocuments === "none"
+        ? {}
+        : {
+            carryDocuments: target.carryDocuments,
+            ...(target.carryDocuments === "selected" ? { carryFromSteps: target.carryFromSteps } : {}),
+          }),
     })),
   };
   return { config, problems: validateHandoffNodeConfig(config as unknown as Record<string, unknown>) };

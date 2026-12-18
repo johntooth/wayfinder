@@ -10,6 +10,7 @@ import {
   HANDOFF_AUDIT_ACTIONS,
   handoffTargetsOf,
   ok,
+  selectCarriedUploads,
   triggerInputsOfSnapshot,
   validateHandoffNodeConfig,
   validateTriggerPayload,
@@ -27,18 +28,21 @@ import {
   type ISessionMessageRepository,
   type ISessionRepository,
   type ISessionStepOutputRepository,
+  type ISessionUploadRepository,
   type IUserRepository,
   type Result,
   type Session,
   type SessionHandoff,
   type SessionMessage,
   type SessionStepOutput,
+  type SessionUpload,
   type Sha256Hex,
   type TemplateField,
   type TriggerInput,
 } from "@wayfinder/domain";
 import { accumulateInsights } from "../../services/accumulate-insights";
 import { resolveFieldValues } from "../../services/resolve-field-values";
+import type { CarryHandoffDocuments } from "./carry-handoff-documents";
 import type { StartUnattendedRun } from "./start-unattended-run";
 
 export interface RunHandoffNodeDependencies {
@@ -50,6 +54,8 @@ export interface RunHandoffNodeDependencies {
   cases: Pick<ICaseRepository, "create">;
   handoffs: Pick<ISessionHandoffRepository, "create" | "update" | "listBySourceNode">;
   startRun: Pick<StartUnattendedRun, "execute">;
+  sessionUploads: Pick<ISessionUploadRepository, "listBySession">;
+  documentCarrier: Pick<CarryHandoffDocuments, "execute">;
   languageModel: ILanguageModel;
   sessionMessages: Pick<ISessionMessageRepository, "create">;
   sessionStepOutputs: Pick<ISessionStepOutputRepository, "create">;
@@ -80,6 +86,7 @@ interface PreparedHandoff {
   assigneeId: string;
   assigneeName: string;
   inputs: Record<string, unknown>;
+  carried: SessionUpload[];
 }
 
 const toField = (input: TriggerInput): TemplateField =>
@@ -182,6 +189,8 @@ export class RunHandoffNode {
 
     const assignee = await this.resolveAssignee(input.session, target, targetName);
     if (assignee.error) return assignee;
+    const carried = await this.selectDocuments(input, target);
+    if (carried.error) return carried;
     return ok({
       target,
       targetFlow: targetFlow.data!,
@@ -189,7 +198,15 @@ export class RunHandoffNode {
       assigneeId: assignee.data.id,
       assigneeName: assignee.data.name,
       inputs: validated.data,
+      carried: carried.data,
     });
+  }
+
+  private async selectDocuments(input: RunHandoffNodeInput, target: HandoffTarget): Promise<Result<SessionUpload[]>> {
+    if (!target.carryDocuments || target.carryDocuments === "none") return ok([]);
+    const uploads = await this.dependencies.sessionUploads.listBySession(input.session.id);
+    if (uploads.error) return uploads;
+    return ok(selectCarriedUploads(target, uploads.data, input.messages));
   }
 
   private async resolveInputs(
@@ -300,14 +317,22 @@ export class RunHandoffNode {
       return this.fail(input, caseId, created.data, started.data.message, domainError("VALIDATION_FAILED", started.data.message));
     }
 
+    const carried = await this.dependencies.documentCarrier.execute({
+      toSessionId: started.data.session.id,
+      uploads: prepared.carried,
+    });
+    if (carried.error) return this.fail(input, caseId, created.data, carried.error.message, carried.error);
+
     const delivered = await this.dependencies.handoffs.update(handoffId, {
       toSessionId: started.data.session.id,
       status: "delivered",
+      carriedDocuments: carried.data,
     });
     if (delivered.error) return delivered;
     await this.audit(HANDOFF_AUDIT_ACTIONS.delivered, input, caseId, delivered.data, {
       toSessionId: started.data.session.id,
       assigneeId: prepared.assigneeId,
+      carriedDocuments: carried.data.map((document) => ({ toUploadId: document.toUploadId, sha256: document.sha256 })),
     });
     return ok(started.data.session);
   }

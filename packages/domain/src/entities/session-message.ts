@@ -1,3 +1,4 @@
+import type { RetrievedChunk } from "./document-chunk";
 import type { MessageRole } from "./conversation";
 import type { ReferenceIssue, UnresolvedReference } from "./flow-references";
 import type { McpToolCallRecord } from "./mcp-server";
@@ -26,6 +27,9 @@ export interface SessionDocument {
   storagePath: string;
   summary: string | null;
   generatedAt: string;
+  // SHA-256 of the generated file, taken when it was produced (ADR-077 §2).
+  // Absent on a document generated before hashes were taken.
+  sha256?: string | null;
   // Live edit stamps — set on a manual edit, cleared by regeneration.
   editedAt?: string | null;
   editedByUserId?: string | null;
@@ -68,6 +72,34 @@ export interface DocumentGenerationConfidence {
   criteriaAlignmentRationale: string;
 }
 
+// One retrieved chunk as a turn records it: where it came from and how well it
+// matched, never its text.
+export interface RetrievedChunkRecord {
+  chunkId: string;
+  chunkVersion: number;
+  source: string;
+  sourceType: RetrievedChunk["sourceType"];
+  score: number;
+}
+
+// A document a step put into a prompt whole. `sha256` is null for one written
+// before hashes were taken.
+export interface InjectedDocumentRecord {
+  kind: "session_upload" | "flow_context_doc";
+  id: string;
+  filename: string;
+  sha256: string | null;
+}
+
+export const retrievedChunkRecords = (chunks: readonly RetrievedChunk[]): RetrievedChunkRecord[] =>
+  chunks.map((chunk) => ({
+    chunkId: chunk.chunkId,
+    chunkVersion: chunk.chunkVersion,
+    source: chunk.filename,
+    sourceType: chunk.sourceType,
+    score: chunk.similarity,
+  }));
+
 export interface AiTurnPayload {
   response: string;
   rationale: string;
@@ -88,6 +120,11 @@ export interface AiTurnPayload {
   // release, which reads as "not recorded" and never as a gap.
   missingInformation?: string[];
   retrievedChunkCount?: number;
+  // The chunks retrieval put in this turn's prompt, by reference (ADR-077 §4).
+  // Absent on turns written before this was recorded or that retrieved none.
+  retrievedChunks?: RetrievedChunkRecord[];
+  // Whole documents a step injected into the turn rather than retrieving them.
+  injectedDocuments?: InjectedDocumentRecord[];
   // On an automated or MCP step's completion message: the request it sent, by
   // field key (tool arguments for MCP), so the result card can show it.
   stepRequest?: Record<string, unknown>;

@@ -225,6 +225,16 @@ A Handoff step ends one flow's part of a process and starts the next: it picks o
 
 _Why it matters:_ Real processes cross teams: intake in one flow, assessment in another, approval in a third. A handoff lets each team own its flow while the work moves between them with the right inputs and the right owner, and without anyone being given access they were not meant to have.
 
+### Document and Knowledge Fingerprints
+Every file a user uploads to a session is fingerprinted (SHA-256) when it arrives, and every document Wayfinder generates is fingerprinted when it is produced, and again when someone edits its fields, with an audit entry naming the document and its fingerprint. When a flow is published, each knowledge document it is grounded in is fingerprinted into that version. Each AI turn records which knowledge passages it was shown (the passage, its version, its source and how well it matched) and which documents were put in front of it whole. Files that predate fingerprinting simply show as unfingerprinted.
+
+_Why it matters:_ A decision is only as defensible as the material behind it. Fingerprints let a reviewer or auditor show that the document they are looking at is the one that was used, and which version of the guidance an answer drew on, even after the file or the knowledge base has changed.
+
+### Carrying Documents Through a Handoff
+A Handoff step can send documents along with the work: none, the uploads from steps the author chooses, or every upload in the session. Each document is copied into the new session, so its owner can open it from the chat without any access to the session it came from, and the copy keeps its fingerprint and a note of where it came from. If any document cannot be copied, the handoff does not go ahead.
+
+_Why it matters:_ The person receiving a handoff needs the paperwork, not just the form fields. Copies keep them independent of the sender's session, which may later be archived or removed.
+
 ### Microsoft 365 Email Provider
 Admins can configure Microsoft 365/Exchange as the outbound email provider for notifications, alongside SMTP, and control which events (session complete, flow shared) trigger an email.
 

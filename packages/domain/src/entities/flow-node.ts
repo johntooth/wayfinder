@@ -221,6 +221,11 @@ export interface HandoffTarget {
   inputMapping: Record<string, FieldValueSource>;
   mode: "continue";
   assignee: HandoffAssignee;
+  // Which of the source session's uploads are copied into the target session
+  // (ADR-077 §3). Absent reads as `none`. `selected` copies the uploads made
+  // during `carryFromSteps`; `all` copies every upload.
+  carryDocuments?: "none" | "selected" | "all";
+  carryFromSteps?: string[];
 }
 
 // Starts one or more other flows from inside this one (ADR-075). Read through
