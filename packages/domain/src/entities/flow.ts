@@ -49,6 +49,9 @@ export interface Flow {
   // Inputs a watch or webhook supplies when it starts the flow (ADR-064 §1).
   // Optional so fixtures from before triggers satisfy the type; absent is none.
   triggerInputs?: TriggerInput[];
+  // Ids of the flows whose handoff steps may start this flow (ADR-075 §3).
+  // Absent or empty accepts none; copied into each published snapshot.
+  acceptsHandoffsFrom?: string[];
   deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;

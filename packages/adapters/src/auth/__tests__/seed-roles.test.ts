@@ -93,6 +93,7 @@ describe("seedRoles", () => {
         "extraction:author",
         "extraction:run",
         "flow:webhook_trigger",
+        "flow:handoff",
       ].sort(),
     );
 

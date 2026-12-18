@@ -27,14 +27,16 @@ export interface StartUnattendedRunDependencies {
 export interface StartUnattendedRunInput {
   flowId: string;
   runAsUserId: string;
-  origin: "watch" | "webhook";
-  // The watch or flow-trigger id — what run history is queried by.
+  origin: "watch" | "webhook" | "handoff";
+  // The watch, flow-trigger or handoff id — what run history is queried by.
   triggerSourceId: string;
   // The watch's name, for the line that opens the run's chat; null for a webhook.
   sourceName: string | null;
   inputs: unknown;
   raw: unknown;
   itemId?: string | null;
+  // The case a handoff session belongs to (ADR-075 §1).
+  caseId?: string | null;
 }
 
 export type StartUnattendedRunOutput =
@@ -89,6 +91,7 @@ export class StartUnattendedRun {
       origin: input.origin,
       triggerSourceId: input.triggerSourceId,
       triggerPayload: { inputs: validated.data, raw, itemId: input.itemId ?? null },
+      ...(input.caseId ? { caseId: input.caseId } : {}),
     });
     if (session.error) return session;
 

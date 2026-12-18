@@ -6,3 +6,5 @@ export * from "./start-flow-from-webhook";
 export * from "./webhook-trigger";
 export * from "./set-trigger-inputs";
 export * from "./resume-stalled-runs";
+export * from "./run-handoff-node";
+export * from "./set-handoff-acceptance";

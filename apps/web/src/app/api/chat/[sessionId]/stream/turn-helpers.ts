@@ -721,10 +721,15 @@ export async function openNextStep(input: ApplyAdvanceSideEffectsInput): Promise
     return;
   }
 
-  // AI task, Email and Analyse steps run through the unattended driver even in a manual
-  // session, which carries on to the next step that needs a person (ADR-065 §2).
+  // AI task, Email, Analyse and Handoff steps run through the unattended driver even in a
+  // manual session, which carries on to the next step that needs a person (ADR-065 §2).
   // Imported lazily: the driver's module imports this one.
-  if (newNode.type === "ai_task" || newNode.type === "email" || newNode.type === "analyse") {
+  if (
+    newNode.type === "ai_task" ||
+    newNode.type === "email" ||
+    newNode.type === "analyse" ||
+    newNode.type === "handoff"
+  ) {
     const { buildAdvanceUnattendedRun } = await import("@/lib/automation/unattended-runs");
     await buildAdvanceUnattendedRun(container).execute({ sessionId: session.id, alreadyHoldsLease: true });
     return;

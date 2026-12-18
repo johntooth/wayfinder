@@ -11,6 +11,7 @@ export interface FlowUpdate {
   visibility?: FlowVisibility;
   ownerUserId?: string;
   triggerInputs?: TriggerInput[];
+  acceptsHandoffsFrom?: string[];
 }
 
 export interface IFlowRepository {

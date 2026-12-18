@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigserial,
   boolean,
   check,
@@ -67,6 +68,9 @@ export const app_flows = pgTable(
     // Inputs the flow expects from a watch or webhook (ADR-064 §1). Null reads
     // as none; copied into each published snapshot.
     trigger_inputs: jsonb("trigger_inputs").$type<TriggerInput[]>(),
+    // Flow ids whose handoff steps may start this flow (ADR-075 §3). Null reads
+    // as none; copied into each published snapshot.
+    accepts_handoffs_from: jsonb("accepts_handoffs_from").$type<string[]>(),
     deleted_at: timestamp("deleted_at", { withTimezone: true }),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -81,7 +85,7 @@ export const app_flow_nodes = pgTable(
       .notNull()
       .references(() => app_flows.id, { onDelete: "cascade" }),
     type: text("type", {
-      enum: ["conversational", "auto", "scheduled", "approval", "mcp", "ai_task", "email", "analyse"],
+      enum: ["conversational", "auto", "scheduled", "approval", "mcp", "ai_task", "email", "analyse", "handoff"],
     })
       .notNull()
       .default("conversational"),
@@ -163,6 +167,18 @@ export const app_flow_versions = pgTable(
   }),
 );
 
+// The thread an engine-created handoff chain shares (ADR-075 §1). Nobody authors
+// a case id and no client supplies one.
+export const app_cases = pgTable("app_cases", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  root_session_id: uuid("root_session_id").references((): AnyPgColumn => app_sessions.id, {
+    onDelete: "set null",
+  }),
+  title: text("title"),
+  created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const app_sessions = pgTable(
   "app_sessions",
   {
@@ -205,7 +221,7 @@ export const app_sessions = pgTable(
     manual_estimate_minutes: integer("manual_estimate_minutes"),
     // How the session started (ADR-064 §4). Existing rows were all started by a
     // person, so the default carries them across as `manual`.
-    origin: text("origin", { enum: ["manual", "watch", "webhook"] })
+    origin: text("origin", { enum: ["manual", "watch", "webhook", "handoff"] })
       .notNull()
       .default("manual"),
     // The watch or webhook trigger that started it; run history reads by this.
@@ -213,10 +229,14 @@ export const app_sessions = pgTable(
     trigger_payload: jsonb("trigger_payload").$type<SessionTriggerPayload>(),
     // Why an unattended run stopped (ADR-065 §5). Cleared on retry.
     run_error: jsonb("run_error").$type<SessionRunError>(),
+    // The case a handoff put this session in (ADR-075 §1). Null for a session in
+    // no case; the case outlives the session it was started from.
+    case_id: uuid("case_id").references(() => app_cases.id, { onDelete: "set null" }),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
+    by_case: index("app_sessions_case_id_idx").on(t.case_id),
     // `mode` sits inside the two indexes that back the filtered reads rather
     // than getting one of its own: it is 'live' for almost every row, so a
     // standalone index on it would never be chosen (ADR-048 §4).
@@ -227,79 +247,6 @@ export const app_sessions = pgTable(
     ),
     by_flow: index("app_sessions_flow_id_idx").on(t.flow_id, t.mode),
     by_flow_version: index("app_sessions_flow_version_id_idx").on(t.flow_version_id),
-  }),
-);
-
-export const app_session_schedules = pgTable(
-  "app_session_schedules",
-  {
-    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-    session_id: uuid("session_id")
-      .notNull()
-      .references(() => app_sessions.id, { onDelete: "cascade" }),
-    flow_id: uuid("flow_id")
-      .notNull()
-      .references(() => app_flows.id, { onDelete: "cascade" }),
-    node_id: uuid("node_id")
-      .notNull()
-      .references(() => app_flow_nodes.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["relative", "cron", "at", "recurrence"] }).notNull(),
-    spec: text("spec").notNull(),
-    recurring: boolean("recurring").notNull().default(false),
-    next_fire_at: timestamp("next_fire_at", { withTimezone: true }).notNull(),
-    last_fired_at: timestamp("last_fired_at", { withTimezone: true }),
-    occurrence_count: integer("occurrence_count").notNull().default(0),
-    max_occurrences: integer("max_occurrences"),
-    status: text("status", { enum: ["active", "completed", "cancelled", "failed"] })
-      .notNull()
-      .default("active"),
-    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
-    created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => ({
-    by_due: index("app_session_schedules_status_next_fire_at_idx").on(t.status, t.next_fire_at),
-    by_session: index("app_session_schedules_session_id_idx").on(t.session_id),
-  }),
-);
-
-// Append-only audit of every schedule fire. Rows are never updated; this is the
-// per-fire history that app_session_schedules (current state only) cannot give.
-export const app_session_schedule_runs = pgTable(
-  "app_session_schedule_runs",
-  {
-    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-    // The foreign key is declared below with an explicit name: the one drizzle
-    // derives from the column (…_schedule_id_app_session_schedules_id_fk) is 65
-    // characters, and Postgres truncates identifiers at 63 — so the name in the
-    // database never matches the snapshot and drizzle-kit push re-creates the
-    // constraint on every run.
-    schedule_id: uuid("schedule_id").notNull(),
-    session_id: uuid("session_id")
-      .notNull()
-      .references(() => app_sessions.id, { onDelete: "cascade" }),
-    flow_id: uuid("flow_id")
-      .notNull()
-      .references(() => app_flows.id, { onDelete: "cascade" }),
-    node_id: uuid("node_id")
-      .notNull()
-      .references(() => app_flow_nodes.id, { onDelete: "cascade" }),
-    outcome: text("outcome", { enum: ["recurred", "completed", "failed"] }).notNull(),
-    occurrence: integer("occurrence").notNull(),
-    fired_at: timestamp("fired_at", { withTimezone: true }).notNull(),
-    next_fire_at: timestamp("next_fire_at", { withTimezone: true }),
-    error: text("error"),
-    created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => ({
-    by_created: index("app_session_schedule_runs_created_at_idx").on(t.created_at),
-    by_schedule: index("app_session_schedule_runs_schedule_id_idx").on(t.schedule_id),
-    schedule_fk: foreignKey({
-      columns: [t.schedule_id],
-      foreignColumns: [app_session_schedules.id],
-      name: "app_session_schedule_runs_schedule_id_fk",
-    }).onDelete("cascade"),
   }),
 );
 

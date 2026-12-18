@@ -10,7 +10,7 @@ import {
 } from "@wayfinder/domain";
 import { asc, eq, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../db/client";
-import { app_session_schedules } from "../db/schema/wayfinder";
+import { app_session_schedules } from "../db/schema/schedule";
 
 // How long a claimed-but-not-yet-fired schedule is hidden from other claimants.
 // A normal fire overwrites next_fire_at (markFired) or the status (complete/

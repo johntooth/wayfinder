@@ -1,12 +1,12 @@
-import { FileSearch, Mail, MessageSquare, Plug, Sparkles, Stamp, Timer, Zap } from "lucide-react";
+import { FileSearch, Forward, Mail, MessageSquare, Plug, Sparkles, Stamp, Timer, Zap } from "lucide-react";
 import { DATA_INDIGO } from "@/lib/data-colours";
 
-export type StepType = "conversational" | "auto" | "scheduled" | "approval" | "mcp" | "ai_task" | "email" | "analyse";
+export type StepType = "conversational" | "auto" | "scheduled" | "approval" | "mcp" | "ai_task" | "email" | "analyse" | "handoff";
 
 // Per-type accent colours, shared between the canvas nodes and the config
 // modal so a step's type reads the same everywhere: conversational = blue,
 // automated (n8n) = purple, scheduled = green, approval = amber, MCP = teal,
-// AI task = plum, email = slate blue, analyse = brick.
+// AI task = plum, email = slate blue, analyse = brick, handoff = ochre.
 export const STEP_TYPE_ACCENT: Record<StepType, string> = {
   conversational: DATA_INDIGO,
   auto: "#5b3fa8",
@@ -16,6 +16,7 @@ export const STEP_TYPE_ACCENT: Record<StepType, string> = {
   ai_task: "#9d3f8a",
   email: "#2f6f8f",
   analyse: "#a8452b",
+  handoff: "#8a6a1f",
 };
 
 const ICONS = {
@@ -27,6 +28,7 @@ const ICONS = {
   ai_task: Sparkles,
   email: Mail,
   analyse: FileSearch,
+  handoff: Forward,
 } as const;
 
 // A small type icon pinned to a node's top-right corner.
