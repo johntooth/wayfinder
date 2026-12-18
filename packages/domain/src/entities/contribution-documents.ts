@@ -1,4 +1,5 @@
 import type { SlotState, SlotStatus } from "./contribution-slot";
+import type { SessionHandoff } from "./session-handoff";
 
 // Where an analysed document came from travels in its tree path, which the run
 // already stores per document, so a case-wide analysis needs no new column
@@ -20,6 +21,23 @@ export const contributionOfTreePath = (treePath: string): ContributionOrigin | n
   return { slot, sessionId };
 };
 
+// The handoff that currently fills a slot of a session: its newest one that was
+// neither replaced nor failed.
+export const latestContributionTo = (
+  handoffs: readonly SessionHandoff[],
+  sessionId: string,
+  slot: string,
+): SessionHandoff | null =>
+  handoffs
+    .filter(
+      (handoff) =>
+        handoff.toSessionId === sessionId &&
+        handoff.slot === slot &&
+        handoff.status !== "superseded" &&
+        handoff.status !== "failed",
+    )
+    .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())[0] ?? null;
+
 interface RunDocument {
   id: string;
   filename: string;
@@ -31,6 +49,9 @@ export interface ContributionCoverage {
   label: string;
   state: SlotState;
   sessionId: string | null;
+  // The contribution is in another organisation whose acceptance does not allow
+  // a case-wide analysis, so its documents were not read (ADR-075 §6).
+  withheld: boolean;
   documents: Array<{ documentId: string; filename: string; analysed: boolean }>;
 }
 
@@ -42,6 +63,7 @@ export const contributionCoverageOf = (
   statuses: readonly SlotStatus[],
   documents: readonly RunDocument[],
   analysedDocumentIds: ReadonlySet<string>,
+  withheldSlots: ReadonlySet<string> = new Set(),
 ): ContributionCoverage[] =>
   slots.map((slot) => {
     const status = statuses.find((candidate) => candidate.key === slot);
@@ -52,6 +74,7 @@ export const contributionCoverageOf = (
       label: status?.label ?? slot,
       state: status?.state ?? "missing",
       sessionId: origin?.sessionId ?? null,
+      withheld: withheldSlots.has(slot),
       documents: supplied.map((document) => ({
         documentId: document.id,
         filename: document.filename,

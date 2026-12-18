@@ -32,6 +32,7 @@ import {
 import type { EditRecordField } from "../extraction/edit-record-field";
 import type { WriteEvidenceTable } from "./write-evidence-table";
 import { buildAnalyseStepOutput } from "./analyse-step-output";
+import type { WithholdCrossOrganisationContributions } from "./withhold-cross-organisation-contributions";
 
 export interface AnalyseVerdictView {
   ruleId: string;
@@ -140,6 +141,7 @@ export class GetAnalyseResult {
     private readonly findings: Pick<IFindingRepository, "listByRun">,
     // Absent where a result is read without a case behind it.
     private readonly slotStatuses?: { execute(sessionId: string): Promise<Result<SlotStatus[]>> },
+    private readonly withholding?: Pick<WithholdCrossOrganisationContributions, "withheldSlots">,
   ) {}
 
   async execute(step: AnalyseStepRef): Promise<Result<AnalyseResult>> {
@@ -164,6 +166,11 @@ export class GetAnalyseResult {
         ? await this.slotStatuses.execute(run.sessionId)
         : ok<SlotStatus[]>([]);
     if (statuses.error) return statuses;
+    const withheld =
+      sources.length > 0 && this.withholding && run.sessionId
+        ? await this.withholding.withheldSlots({ sessionId: run.sessionId, slots: sources.map((source) => source.slot) })
+        : ok<ReadonlySet<string>>(new Set());
+    if (withheld.error) return withheld;
     const labelOf = (slot: string) => statuses.data.find((status) => status.key === slot)?.label ?? slot;
     const viewOf = (origin: { slot: string; sessionId: string }): ContributionView => ({
       slot: origin.slot,
@@ -228,6 +235,7 @@ export class GetAnalyseResult {
         statuses.data,
         documents.data,
         analysedIds,
+        withheld.data,
       ),
       findings: findings.data.map((finding) => ({
         ...finding,

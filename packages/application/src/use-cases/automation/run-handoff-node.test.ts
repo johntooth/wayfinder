@@ -704,3 +704,92 @@ describe("RunHandoffNode — waiting for results", () => {
     expect(result.data?.awaiting).toBe(false);
   });
 });
+
+describe("RunHandoffNode — across organisations", () => {
+  const inOrganisation = (user: User, organisationId: string): User => ({ ...user, organisationId }) as User;
+  const users = [
+    inOrganisation(person("owner-a", "Alice"), "org-1"),
+    inOrganisation(person("owner-b", "Bob"), "org-2"),
+    inOrganisation(person("operator-1", "Olive"), "org-1"),
+    inOrganisation(person("exec-2", "Eddie"), "org-2"),
+    inOrganisation(person("exec-1", "Ed"), "org-1"),
+  ];
+  const sourceFlow = flow("flow-a", { ownerUserId: "owner-a" });
+  const targetFlow = (overrides: Partial<Flow> = {}) =>
+    flow("flow-b", { ownerUserId: "owner-b", triggerInputs: [amountInput], acceptsHandoffsFrom: ["flow-a"], ...overrides });
+
+  it("starts a session for an assignee in the target's organisation when the target names the source", async () => {
+    const harness = build({ users, targetFlows: { "flow-b": targetFlow() } });
+
+    const result = await harness.run({
+      sourceFlow,
+      targets: [target({ assignee: { mode: "named_user", userId: "exec-2" } })],
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(harness.starts[0]).toMatchObject({ runAsUserId: "exec-2" });
+  });
+
+  it("refuses an assignee outside the target's organisation, before any row exists, and audits it", async () => {
+    const harness = build({ users, targetFlows: { "flow-b": targetFlow() } });
+
+    const result = await harness.run({
+      sourceFlow,
+      targets: [target({ assignee: { mode: "named_user", userId: "exec-1" } })],
+    });
+
+    expect(result.error?.code).toBe("FORBIDDEN");
+    expect(result.error?.message).toContain("is in another organisation");
+    expect(harness.handoffRows).toHaveLength(0);
+    expect(harness.cases).toHaveLength(0);
+    expect(harness.starts).toHaveLength(0);
+    expect(harness.audit).toEqual([
+      expect.objectContaining({ action: "handoff.refused", resourceId: "flow-b", metadata: expect.objectContaining({ fromFlowId: "flow-a" }) }),
+    ]);
+  });
+
+  it("refuses the source's own owner as assignee, as they are in the other organisation", async () => {
+    const harness = build({ users, targetFlows: { "flow-b": targetFlow() } });
+
+    const result = await harness.run({ sourceFlow, targets: [target({ assignee: { mode: "source_owner" } })] });
+
+    expect(result.error?.code).toBe("FORBIDDEN");
+    expect(harness.handoffRows).toHaveLength(0);
+  });
+
+  it("refuses a target whose acceptance does not name the source, and audits it", async () => {
+    const harness = build({ users, targetFlows: { "flow-b": targetFlow({ acceptsHandoffsFrom: ["flow-z"] }) } });
+
+    const result = await harness.run({
+      sourceFlow,
+      targets: [target({ assignee: { mode: "named_user", userId: "exec-2" } })],
+    });
+
+    expect(result.error?.code).toBe("FORBIDDEN");
+    expect(harness.handoffRows).toHaveLength(0);
+    expect(harness.audit.map((event) => event.action)).toEqual(["handoff.refused"]);
+  });
+
+  it("accepts an acceptance entry that also allows case analysis", async () => {
+    const harness = build({
+      users,
+      targetFlows: { "flow-b": targetFlow({ acceptsHandoffsFrom: [{ flowId: "flow-a", allowCaseAnalysis: true }] }) },
+    });
+
+    const result = await harness.run({
+      sourceFlow,
+      targets: [target({ assignee: { mode: "named_user", userId: "exec-2" } })],
+    });
+
+    expect(result.error).toBeUndefined();
+  });
+
+  it("does not look at organisations for a handoff within one", async () => {
+    const harness = build({ users, targetFlows: { "flow-b": targetFlow({ ownerUserId: "owner-a" }) } });
+
+    const result = await harness.run({ sourceFlow, targets: [target({ assignee: { mode: "source_owner" } })] });
+
+    expect(result.error).toBeUndefined();
+    expect(harness.audit.map((event) => event.action)).not.toContain("handoff.refused");
+  });
+});

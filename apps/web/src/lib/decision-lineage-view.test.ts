@@ -28,8 +28,14 @@ const lineage: DecisionLineage = {
 
 const payloads = new Map([["h1", { inputs: { amount: 10 }, result: { verdict: "ok" } }]]);
 
-const view = (openable: string[], canAudit = false) =>
-  buildLineageView({ lineage, handoffPayloads: payloads, openableSessionIds: new Set(openable), canAudit });
+const view = (openable: string[], canAudit = false, otherOrganisation: string[] = []) =>
+  buildLineageView({
+    lineage,
+    handoffPayloads: payloads,
+    openableSessionIds: new Set(openable),
+    otherOrganisationSessionIds: new Set(otherOrganisation),
+    canAudit,
+  });
 
 describe("buildLineageView", () => {
   it("gives a session the viewer can open its full detail", () => {
@@ -53,6 +59,22 @@ describe("buildLineageView", () => {
     expect(triage.documents).toEqual([{ kind: "upload", sha256: "claim-hash", filename: null, stepNodeId: null }]);
   });
 
+  it("marks the sessions that belong to another organisation", () => {
+    const sessions = view(["sign-off"], false, ["triage"]).sessions;
+
+    expect(sessions.map((entry) => [entry.session.id, entry.otherOrganisation])).toEqual([
+      ["sign-off", false],
+      ["triage", true],
+    ]);
+  });
+
+  it("still shows a session from another organisation as outcome and hashes only to a viewer who cannot open it", () => {
+    const triage = view(["sign-off"], false, ["triage"]).sessions.find((entry) => entry.session.id === "triage")!;
+
+    expect(triage).toMatchObject({ access: "summary", approvals: [], analyseRuns: [] });
+    expect(triage.documents).toEqual([{ kind: "upload", sha256: "claim-hash", filename: null, stepNodeId: null }]);
+  });
+
   it("shows every handoff's payload and hashes whatever the viewer can open", () => {
     expect(view(["sign-off"]).handoffs).toEqual([
       expect.objectContaining({ id: "h1", inputsSha256: "in", resultSha256: "out", inputs: { amount: 10 }, result: { verdict: "ok" } }),
@@ -62,7 +84,7 @@ describe("buildLineageView", () => {
   it("carries whether a handoff was replaced by a change request", () => {
     const replaced = { ...lineage, handoffs: [{ ...lineage.handoffs[0]!, superseded: true }] };
 
-    const handoffs = buildLineageView({ lineage: replaced, handoffPayloads: payloads, openableSessionIds: new Set(), canAudit: false }).handoffs;
+    const handoffs = buildLineageView({ lineage: replaced, handoffPayloads: payloads, openableSessionIds: new Set(), otherOrganisationSessionIds: new Set(), canAudit: false }).handoffs;
 
     expect(handoffs[0]).toMatchObject({ superseded: true });
   });
@@ -80,7 +102,7 @@ describe("buildLineageView", () => {
   });
 
   it("reads a payload that is no longer held as absent rather than failing", () => {
-    const result = buildLineageView({ lineage, handoffPayloads: new Map(), openableSessionIds: new Set(), canAudit: false });
+    const result = buildLineageView({ lineage, handoffPayloads: new Map(), openableSessionIds: new Set(), otherOrganisationSessionIds: new Set(), canAudit: false });
 
     expect(result.handoffs[0]).toMatchObject({ inputs: null, result: null });
   });

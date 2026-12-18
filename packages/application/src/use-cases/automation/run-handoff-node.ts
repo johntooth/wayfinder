@@ -11,6 +11,7 @@ import {
   err,
   HANDOFF_AUDIT_ACTIONS,
   handoffTargetsOf,
+  isAnotherOrganisation,
   latestDecisionOf,
   ok,
   selectCarriedUploads,
@@ -204,11 +205,13 @@ export class RunHandoffNode {
     }
 
     const targetName = targetFlow.data!.name;
+    const organisations = await this.organisationsOf(input.flow, targetFlow.data!);
+    if (organisations.error) return organisations;
+    const refuse = (reason: string) => this.refuse(input, targetFlow.data!, organisations.data.crossOrganisation, reason);
+
     const accepted = acceptedHandoffSourcesOfSnapshot(version.data!.snapshot);
     if (!acceptsHandoffFrom(accepted, input.flow.id)) {
-      return err(
-        domainError("FORBIDDEN", `${targetName} does not accept handoffs from ${input.flow.name}.`),
-      );
+      return refuse(`${targetName} does not accept handoffs from ${input.flow.name}.`);
     }
 
     const slot = (contributionSlotsOfSnapshot(version.data!.snapshot).find((candidate) => candidate.key === target.slot)) ?? null;
@@ -228,6 +231,9 @@ export class RunHandoffNode {
 
     const assignee = await this.resolveAssignee(input.session, target, targetName);
     if (assignee.error) return assignee;
+    if (organisations.data.crossOrganisation && assignee.data.organisationId !== organisations.data.target) {
+      return refuse(`${assignee.data.name} is in another organisation, so cannot own the session ${targetName} starts.`);
+    }
     const carried = await this.selectDocuments(input, target);
     if (carried.error) return carried;
     return ok({
@@ -240,6 +246,46 @@ export class RunHandoffNode {
       carried: carried.data,
       slot,
     });
+  }
+
+  // A flow belongs to its owner's organisation (ADR-038); a handoff between two
+  // is a cross-organisation one (ADR-075 §6).
+  private async organisationsOf(
+    source: Flow,
+    target: Flow,
+  ): Promise<Result<{ crossOrganisation: boolean; target: string | null }>> {
+    const [sourceOwner, targetOwner] = await Promise.all([
+      this.dependencies.users.findById(source.ownerUserId),
+      this.dependencies.users.findById(target.ownerUserId),
+    ]);
+    if (sourceOwner.error) return sourceOwner;
+    if (targetOwner.error) return targetOwner;
+    const sourceOrganisation = sourceOwner.data?.organisationId ?? null;
+    const targetOrganisation = targetOwner.data?.organisationId ?? null;
+    return ok({
+      crossOrganisation: isAnotherOrganisation(sourceOrganisation, targetOrganisation),
+      target: targetOrganisation,
+    });
+  }
+
+  // Across organisations a turned-away handoff is also written to the audit log,
+  // since the data would have crossed a boundary on purpose (ADR-075 §6).
+  private async refuse(
+    input: RunHandoffNodeInput,
+    target: Flow,
+    crossOrganisation: boolean,
+    reason: string,
+  ): Promise<Result<never>> {
+    if (crossOrganisation) {
+      await this.dependencies.auditLogger.log({
+        actorId: input.session.userId,
+        action: HANDOFF_AUDIT_ACTIONS.refused,
+        resourceType: "flow",
+        resourceId: target.id,
+        metadata: { fromFlowId: input.flow.id, fromSessionId: input.session.id, toFlowId: target.id, reason },
+      });
+    }
+    return err(domainError("FORBIDDEN", reason));
   }
 
   private async selectDocuments(input: RunHandoffNodeInput, target: HandoffTarget): Promise<Result<SessionUpload[]>> {
@@ -274,7 +320,7 @@ export class RunHandoffNode {
     session: Session,
     target: HandoffTarget,
     targetName: string,
-  ): Promise<Result<{ id: string; name: string }>> {
+  ): Promise<Result<{ id: string; name: string; organisationId: string | null }>> {
     const unresolved = (reason: string) =>
       err(domainError("VALIDATION_FAILED", `The owner of ${targetName} could not be resolved: ${reason}.`));
     const assignee = target.assignee;
@@ -303,7 +349,7 @@ export class RunHandoffNode {
     const user = await this.dependencies.users.findById(userId);
     if (user.error) return user;
     if (!user.data) return unresolved("that person no longer exists");
-    return ok({ id: user.data.id, name: user.data.name ?? user.data.email });
+    return ok({ id: user.data.id, name: user.data.name ?? user.data.email, organisationId: user.data.organisationId ?? null });
   }
 
   // The first handoff in a chain creates the case; every later one inherits it

@@ -5,7 +5,15 @@ const config = (...flowIds: string[]) => ({
   targets: flowIds.map((flowId) => ({ flowId, inputMapping: {}, mode: "continue", assignee: { mode: "source_owner" } })),
 });
 
-const visible = (...flowIds: string[]) => ({ discoverableFlowIds: async () => new Set(flowIds) });
+const visible = (...flowIds: string[]) => ({
+  discoverableFlowIds: async () => new Set(flowIds),
+  otherOrganisationFlowIds: async () => new Set<string>(),
+});
+
+const inAnotherOrganisation = (...flowIds: string[]) => ({
+  discoverableFlowIds: async () => new Set(flowIds),
+  otherOrganisationFlowIds: async () => new Set(flowIds),
+});
 
 describe("handoffStepRejection", () => {
   it("lets every other step type through untouched", async () => {
@@ -67,5 +75,43 @@ describe("handoffStepRejection", () => {
     );
 
     expect(rejection?.code).toBe("FORBIDDEN");
+  });
+
+  describe("across organisations", () => {
+    it("refuses a target in another organisation without flow:handoff_cross_org", async () => {
+      const rejection = await handoffStepRejection(
+        inAnotherOrganisation("flow-b"),
+        { isAdmin: false, holdsPermission: true },
+        "handoff",
+        config("flow-b"),
+      );
+
+      expect(rejection).toEqual({
+        code: "FORBIDDEN",
+        message: "You do not have permission to hand off to or accept handoffs from another organisation.",
+      });
+    });
+
+    it("accepts a target in another organisation for an author who holds it", async () => {
+      const rejection = await handoffStepRejection(
+        inAnotherOrganisation("flow-b"),
+        { isAdmin: false, holdsPermission: true, holdsCrossOrganisationPermission: true },
+        "handoff",
+        config("flow-b"),
+      );
+
+      expect(rejection).toBeNull();
+    });
+
+    it("lets an admin target another organisation", async () => {
+      const rejection = await handoffStepRejection(
+        inAnotherOrganisation("flow-b"),
+        { isAdmin: true, holdsPermission: false },
+        "handoff",
+        config("flow-b"),
+      );
+
+      expect(rejection).toBeNull();
+    });
   });
 });

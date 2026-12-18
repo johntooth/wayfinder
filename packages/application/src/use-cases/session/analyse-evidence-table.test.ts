@@ -191,9 +191,10 @@ describe("evidenceTableSheets", () => {
           label: "Legal review",
           state: "approved",
           sessionId: "s-legal",
+          withheld: false,
           documents: [{ documentId: "doc-1", filename: "contract.pdf", analysed: true }],
         },
-        { slot: "finance", label: "Finance", state: "missing", sessionId: null, documents: [] },
+        { slot: "finance", label: "Finance", state: "missing", sessionId: null, withheld: false, documents: [] },
       ],
       findings: [
         {
@@ -230,6 +231,15 @@ describe("evidenceTableSheets", () => {
         { slot: "Legal review", status: "approved", session: "s-legal", documents: "contract.pdf" },
         { slot: "Finance", status: "missing", session: "", documents: "" },
       ]);
+    });
+
+    it("says on the coverage sheet when a contribution was not read because it came from another organisation", () => {
+      const result = caseResult();
+      result.contributions[1] = { ...result.contributions[1]!, state: "approved", withheld: true };
+
+      expect(evidenceTableSheets(result)[2]!.rows[1]).toMatchObject({
+        status: "approved (not read: another organisation)",
+      });
     });
 
     it("names the contributions a finding drew on", () => {
