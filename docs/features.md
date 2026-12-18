@@ -235,6 +235,11 @@ A Handoff step can send documents along with the work: none, the uploads from st
 
 _Why it matters:_ The person receiving a handoff needs the paperwork, not just the form fields. Copies keep them independent of the sender's session, which may later be archived or removed.
 
+### Decision Lineage Across Handoffs
+When someone decides an approval in a session that other sessions fed through handoffs, the decision records where its material came from: the sessions behind it and who ran them, the approvals and signatures along the way, what was sent and reported back at each handoff, every uploaded and generated document with its fingerprint, the analysis runs and the model that made them, and the knowledge the AI drew on. The record is frozen at the moment of the decision, so what was shown cannot change afterwards. The decision page links to a lineage view that lets the approver open any contributing session they already have access to, and shows the rest only as an outcome with what was handed over and fingerprints. People with oversight see all of it. Sessions that feed a decision are kept as long as the decision, whatever the data retention settings say; a decision with no handoffs behind it is retained as before, and legal holds work as they always have.
+
+_Why it matters:_ A decision made on the back of three teams' work has to be explainable later. The lineage lets an auditor follow it back to the exact inputs, without handing the approver access to work they were never meant to see, and without a retention sweep quietly removing the evidence.
+
 ### Microsoft 365 Email Provider
 Admins can configure Microsoft 365/Exchange as the outbound email provider for notifications, alongside SMTP, and control which events (session complete, flow shared) trigger an email.
 
