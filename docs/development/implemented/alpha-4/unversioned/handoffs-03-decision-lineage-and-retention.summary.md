@@ -51,3 +51,13 @@ Suites for domain, application, adapters (db, repositories) and web (server, lib
 - The sweep guard protects every session in a decided lineage, not only upstream ones, because a lineage is only
   written when a handoff fed the deciding session.
 - Lineage is written for every decision (approved, rejected, or changes requested), not only approvals.
+
+## QA remediation
+
+- The retention sweep bound one SQL parameter per excluded session. Lineage makes that list grow without bound, so
+  past 65,535 protected sessions Postgres would reject the statement and the whole sweep would stop. The list is now
+  bound as a single `text[]` parameter, in both the table deletes and the audit-log function call. Checked live
+  with 70,000 excluded ids.
+- Found while checking the above, and already broken on `main`: the cutoff was passed as a raw `Date`, which
+  Drizzle's postgres-js driver cannot serialise, so every retention delete failed with `ERR_INVALID_ARG_TYPE`. It is
+  now passed as ISO text cast to `timestamptz`, as the event-watch and schedule repositories already do.
