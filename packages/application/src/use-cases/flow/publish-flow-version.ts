@@ -151,6 +151,7 @@ export class PublishFlowVersion {
     const referenceIssues = checkFlowReferences(edgesResult.data, nodesResult.data, {
       triggerInputs: flow.triggerInputs ?? [],
       handoffTargets: handoffTargets.data,
+      contributionSlots: flow.contributionSlots ?? [],
     });
     if (referenceIssues.length > 0) {
       return err(

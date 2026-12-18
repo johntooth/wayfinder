@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AnalyseResult } from "@wayfinder/application";
-import { basisLines, coverageNote, findingKindLabel, findingViews } from "./analyse-findings-model";
+import {
+  basisLines,
+  contributionCoverageViews,
+  contributionLabel,
+  coverageNote,
+  findingKindLabel,
+  findingViews,
+} from "./analyse-findings-model";
 
 type FindingOf = AnalyseResult["findings"][number];
 
@@ -13,6 +20,7 @@ const finding = (overrides: Partial<FindingOf> = {}): FindingOf => ({
   evidence: [{ documentId: "d1", locator: "p2", quote: "No cover." }],
   computedBasis: { measure: "rule_failures", failing: 3, analysed: 5, records: ["rec-1", "rec-2"] },
   coverage: { documentsAnalysed: 5, excluded: [], ranAfterFailed: [] },
+  contributions: [],
   createdAt: new Date(2026, 0, 1),
   updatedAt: new Date(2026, 0, 1),
   ...overrides,
@@ -77,5 +85,56 @@ describe("coverageNote", () => {
     ).toBe(
       "Based on 4 documents. Left out: gamma.pdf (unreadable). Ran after a failed adjudicate stage, so some verdicts may be missing.",
     );
+  });
+});
+
+describe("contribution attribution", () => {
+  it("labels a contribution with the session it came from", () => {
+    expect(contributionLabel({ slot: "legal", label: "Legal review", sessionId: "7c4c6c2c-8ab7-5e2a" })).toBe(
+      "Legal review (session 7c4c6c2c)",
+    );
+  });
+
+  it("names the contributions a finding drew on", () => {
+    const views = findingViews(
+      [
+        finding({
+          contributions: [
+            { slot: "legal", label: "Legal review", sessionId: "aaaaaaaa-1" },
+            { slot: "finance", label: "Finance", sessionId: "bbbbbbbb-2" },
+          ],
+        }),
+      ],
+      documents,
+    );
+
+    expect(views[0]!.contributions).toEqual(["Legal review (session aaaaaaaa)", "Finance (session bbbbbbbb)"]);
+  });
+
+  it("names none for a finding drawn from the session's own documents", () => {
+    expect(findingViews([finding()], documents)[0]!.contributions).toEqual([]);
+  });
+});
+
+describe("contributionCoverageViews", () => {
+  it("lists each slot's documents, and says plainly that a missing slot supplied none", () => {
+    const views = contributionCoverageViews([
+      {
+        slot: "legal",
+        label: "Legal review",
+        state: "approved",
+        sessionId: "s-legal",
+        documents: [
+          { documentId: "d1", filename: "contract.pdf", analysed: true },
+          { documentId: "d2", filename: "scan.pdf", analysed: false },
+        ],
+      },
+      { slot: "finance", label: "Finance", state: "missing", sessionId: null, documents: [] },
+    ]);
+
+    expect(views).toEqual([
+      { slot: "legal", label: "Legal review", status: "Approved", summary: "1 of 2 documents analysed: contract.pdf. Not analysed: scan.pdf." },
+      { slot: "finance", label: "Finance", status: "Missing", summary: "Nothing was supplied, so this contribution is not part of the analysis." },
+    ]);
   });
 });

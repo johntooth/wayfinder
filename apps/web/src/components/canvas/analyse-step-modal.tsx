@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { AnalyseNodeConfig, RuleSeverity } from "@wayfinder/domain";
 import { Button } from "@/components/ui/button";
@@ -22,10 +22,14 @@ import { AnalyseFindingsSettings } from "./analyse-findings-settings";
 import {
   analyseConfigFromForm,
   analyseFormFromConfig,
+  contributionChoices,
   emptyRuleRow,
+  toggleContribution,
   type AnalyseForm,
   type AnalyseRuleRow,
+  type ContributionRow,
 } from "./analyse-step-model";
+import { ContributionSlotsContext } from "./field-value-selector";
 
 export interface AnalyseDocumentStepOption {
   nodeId: string;
@@ -98,6 +102,15 @@ export function AnalyseStepModal({
     set("rules", remaining.length > 0 ? remaining : [emptyRuleRow()]);
   };
 
+  const contributionSlots = useContext(ContributionSlotsContext);
+  const choices = contributionChoices(contributionSlots, form.contributions);
+
+  const updateContribution = (slot: string, patch: Partial<ContributionRow>) =>
+    set(
+      "contributions",
+      form.contributions.map((row) => (row.slot === slot ? { ...row, ...patch } : row)),
+    );
+
   const toggleDocumentStep = (nodeId: string) =>
     set(
       "documentStepIds",
@@ -158,6 +171,54 @@ export function AnalyseStepModal({
                   </label>
                 ))}
               </fieldset>
+
+              {choices.length > 0 && (
+                <fieldset className="space-y-1">
+                  <legend className="text-[13px] font-medium text-[#1c1b19]">
+                    Documents from other flows
+                  </legend>
+                  <p className="text-[12px] text-[#666055]">
+                    Tick the contribution slots whose documents are read too. When you tick any and no step
+                    above, only these are read, not the files in this session. A slot that supplied nothing is
+                    reported as missing.
+                  </p>
+                  {choices.map((choice) => {
+                    const row = form.contributions.find((candidate) => candidate.slot === choice.slot);
+                    return (
+                      <div key={choice.slot} className="flex flex-wrap items-center gap-3 text-[13px] text-[#1c1b19]">
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={row !== undefined}
+                            onChange={() => set("contributions", toggleContribution(form.contributions, choice.slot))}
+                          />
+                          {choice.label}
+                        </label>
+                        {row && (
+                          <>
+                            <label className="flex items-center gap-1.5 text-[12px]">
+                              <input
+                                type="checkbox"
+                                checked={row.uploads}
+                                onChange={() => updateContribution(choice.slot, { uploads: !row.uploads })}
+                              />
+                              Uploads
+                            </label>
+                            <label className="flex items-center gap-1.5 text-[12px]">
+                              <input
+                                type="checkbox"
+                                checked={row.generated}
+                                onChange={() => updateContribution(choice.slot, { generated: !row.generated })}
+                              />
+                              Generated documents
+                            </label>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </fieldset>
+              )}
 
               <ExtractionFieldEditor
                 fields={form.fields}

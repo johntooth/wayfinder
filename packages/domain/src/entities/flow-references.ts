@@ -1,5 +1,10 @@
 import type { ContributionSlot } from "./contribution-slot";
-import { analyseDocumentStepsOf, analyseOutputFields, type AnalyseNodeConfig } from "./analyse-node";
+import {
+  analyseContributionsOf,
+  analyseDocumentStepsOf,
+  analyseOutputFields,
+  type AnalyseNodeConfig,
+} from "./analyse-node";
 import { APPROVAL_PROJECTION_FIELDS } from "./approval-record";
 import type { FieldValueSource } from "./field-value-source";
 import { reachableNodeIds, type FlowGraphEdge } from "./flow-graph";
@@ -15,7 +20,8 @@ export type ReferenceIssueCode =
   | "input_out_of_order"
   | "input_unreachable"
   | "target_input_missing"
-  | "target_slot_unknown";
+  | "target_slot_unknown"
+  | "contribution_slot_unknown";
 
 export interface ReferenceIssue {
   code: ReferenceIssueCode;
@@ -59,6 +65,10 @@ export interface ReferenceCheckMeta {
   // Keyed by target flow id; null means the flow has no published version.
   // Absent means the caller did not look the targets up, so they are not checked.
   handoffTargets?: Readonly<Record<string, HandoffTargetMeta | null>>;
+  // The slots this flow declares, which a `contribution` value and an analyse
+  // step's contributions read. Absent means the caller did not supply them, so
+  // those reads are not checked.
+  contributionSlots?: readonly ContributionSlot[];
 }
 
 interface NamedSource {
@@ -112,6 +122,10 @@ const valueSourcesOf = (
   }
   return [];
 };
+
+// The slots an analyse step reads contributions from (ADR-076).
+const contributionSlotsOf = (node: ReferenceCheckNode): string[] =>
+  node.type === "analyse" ? analyseContributionsOf(node.config as AnalyseNodeConfig).map((source) => source.slot) : [];
 
 // The earlier steps an analyse step reads uploads from (ADR-071 §1 applied to
 // the document set, which is a reference like any other).
@@ -206,7 +220,15 @@ export const checkFlowReferences = (
   for (const reader of nodes) {
     const sources = valueSourcesOf(reader, meta.handoffTargets);
     const documentSteps = documentStepsOf(reader);
-    if (sources.length === 0 && documentSteps.length === 0 && reader.type !== "handoff") continue;
+    const contributionSlotsRead = contributionSlotsOf(reader);
+    if (
+      sources.length === 0 &&
+      documentSteps.length === 0 &&
+      contributionSlotsRead.length === 0 &&
+      reader.type !== "handoff"
+    ) {
+      continue;
+    }
 
     const upstream = reachableNodeIds(reversed, reader.id);
     const downstream = reachableNodeIds(edges, reader.id);
@@ -216,6 +238,18 @@ export const checkFlowReferences = (
     };
 
     if (reader.type === "handoff") issues.push(...checkHandoffTargets(reader, meta.handoffTargets));
+
+    if (meta.contributionSlots) {
+      const declared = meta.contributionSlots;
+      for (const slotKey of contributionSlotsRead) {
+        if (declared.some((slot) => slot.key === slotKey)) continue;
+        report(
+          "contribution_slot_unknown",
+          `contributions.${slotKey}`,
+          `analyses the "${slotKey}" contribution, which this flow does not declare`,
+        );
+      }
+    }
 
     for (const stepId of documentSteps) {
       const referenced = nodesById.get(stepId);
@@ -242,6 +276,17 @@ export const checkFlowReferences = (
             "input_missing",
             location,
             `reads trigger input "${source.inputKey}", which this flow does not declare`,
+          );
+        }
+        continue;
+      }
+      if (source.kind === "contribution") {
+        const slot = meta.contributionSlots?.find((candidate) => candidate.key === source.slot);
+        if (meta.contributionSlots && !slot?.fields.some((field) => field.key === source.fieldKey)) {
+          report(
+            "contribution_slot_unknown",
+            location,
+            `reads "${source.fieldKey}" of the "${source.slot}" contribution, which this flow does not declare`,
           );
         }
         continue;

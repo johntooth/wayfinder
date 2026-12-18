@@ -459,6 +459,18 @@ describe("PublishFlowVersion", () => {
       expect(result.error?.message).toContain('Sign-off sends changes back to the "legal" slot');
     });
 
+    it("refuses an analyse step that reads a slot the flow does not declare", async () => {
+      withSlots([{ key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true }]);
+      nodes.nodes.set(
+        "node-2",
+        makeNode({ id: "node-2", type: "analyse", name: "Review the case", config: { contributions: [{ slot: "legal" }] } }),
+      );
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.message).toContain("contribution_slot_unknown");
+    });
+
     it("publishes the slots into the version", async () => {
       const slot = { key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true };
       withSlots([slot]);
