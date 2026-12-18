@@ -44,6 +44,7 @@ import { loneSignatureSlot } from "./signature-slot";
 import { subjectDocumentReady } from "./subject-document";
 import { decisionSigningGate, type DecisionSigningDeps } from "./decision-signing-gate";
 import { DecisionRouting, flowNodesOf, type DecisionEffect } from "./decision-routing";
+import type { SendChangesToContribution } from "./send-changes-to-contribution";
 import type { DecisionGovernance } from "./decision-governance";
 import { signatureMethodOf, type DecidingApproval } from "./load-decision-lineage";
 
@@ -179,8 +180,11 @@ export class DecideApproval {
     private readonly governance?: DecisionGovernance,
     // Freezes what fed the decision across handoffs into the record (ADR-077 §1).
     private readonly lineage?: { execute(deciding: DecidingApproval): Promise<Result<DecisionLineage | null>> },
+    // Sends a change request back to the session that filled a contribution slot
+    // (ADR-076 §6).
+    contributions?: Pick<SendChangesToContribution, "execute">,
   ) {
-    this.routing = new DecisionRouting(sessions, flowEdges, sessionStepOutputs, messages, flowNodes);
+    this.routing = new DecisionRouting(sessions, flowEdges, sessionStepOutputs, messages, flowNodes, contributions);
   }
 
   async execute(input: DecideApprovalInput): Promise<Result<DecideApprovalOutput>> {
@@ -266,7 +270,7 @@ export class DecideApproval {
     );
     if (effect.error) return effect;
 
-    const { output, routedBack, routingError } = effect.data;
+    const { output, routedBack, routingError, contributionChange } = effect.data;
     const decided = output.approval;
 
     await this.projectDecision(decided, decidedAt);
@@ -292,6 +296,15 @@ export class DecideApproval {
           : {}),
       },
     });
+    if (contributionChange) {
+      await this.auditLogger.log({
+        actorId: input.decidedByUserId,
+        action: "contribution.change_requested",
+        resourceType: "session",
+        resourceId: contributionChange.contributorSessionId,
+        metadata: { ...contributionChange, approvalId: approval.id, endpointSessionId: approval.sessionId },
+      });
+    }
     await this.recordDecisionMessage(
       decided,
       approver,

@@ -13,7 +13,7 @@ const lineage: DecisionLineage = {
     { id: "a1", sessionId: "triage", nodeId: "n", decision: "approved", decidedByUserId: "u9", decidedAt: null, signatureMethod: "drawn" },
   ],
   handoffs: [
-    { id: "h1", fromSessionId: "triage", fromNodeId: "n", toSessionId: "sign-off", inputsSha256: "in", resultSha256: "out", carriedDocuments: [] },
+    { id: "h1", fromSessionId: "triage", fromNodeId: "n", toSessionId: "sign-off", inputsSha256: "in", resultSha256: "out", carriedDocuments: [], superseded: false },
   ],
   documents: [
     { sessionId: "triage", stepNodeId: "step-1", kind: "upload", filename: "claim.pdf", sha256: "claim-hash" },
@@ -57,6 +57,14 @@ describe("buildLineageView", () => {
     expect(view(["sign-off"]).handoffs).toEqual([
       expect.objectContaining({ id: "h1", inputsSha256: "in", resultSha256: "out", inputs: { amount: 10 }, result: { verdict: "ok" } }),
     ]);
+  });
+
+  it("carries whether a handoff was replaced by a change request", () => {
+    const replaced = { ...lineage, handoffs: [{ ...lineage.handoffs[0]!, superseded: true }] };
+
+    const handoffs = buildLineageView({ lineage: replaced, handoffPayloads: payloads, openableSessionIds: new Set(), canAudit: false }).handoffs;
+
+    expect(handoffs[0]).toMatchObject({ superseded: true });
   });
 
   it("shows an auditor everything", () => {

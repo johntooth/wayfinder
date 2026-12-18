@@ -8,12 +8,21 @@ export interface SlotFieldForm {
   saved: boolean;
 }
 
+export type DeadlineUnit = "m" | "h" | "d" | "w";
+
+export interface SlotDeadlineForm {
+  amount: string;
+  unit: DeadlineUnit;
+  anchor: "flow_started" | "node_reached";
+}
+
 export interface SlotForm {
   key: string;
   label: string;
   sourceFlowIds: string[];
   fields: SlotFieldForm[];
   required: boolean;
+  deadline: SlotDeadlineForm | null;
   saved: boolean;
 }
 
@@ -29,8 +38,21 @@ export const emptySlotForm = (): SlotForm => ({
   sourceFlowIds: [],
   fields: [],
   required: true,
+  deadline: null,
   saved: false,
 });
+
+export const setSlotDeadline = (form: SlotForm, on: boolean): SlotForm => ({
+  ...form,
+  deadline: on ? { amount: "3", unit: "d", anchor: "node_reached" } : null,
+});
+
+const deadlineFormOf = (slot: ContributionSlot): SlotDeadlineForm | null => {
+  if (!slot.deadline) return null;
+  const match = /^(\d+)\s*([mhdw])$/.exec(slot.deadline.spec.trim());
+  if (!match) return null;
+  return { amount: match[1]!, unit: match[2] as DeadlineUnit, anchor: slot.deadline.anchor };
+};
 
 export const slotFormsFromSlots = (slots: readonly ContributionSlot[]): SlotForm[] =>
   slots.map((slot) => ({
@@ -39,6 +61,7 @@ export const slotFormsFromSlots = (slots: readonly ContributionSlot[]): SlotForm
     sourceFlowIds: [...slot.sourceFlowIds],
     fields: slot.fields.map((field) => ({ ...field, saved: true })),
     required: slot.required,
+    deadline: deadlineFormOf(slot),
     saved: true,
   }));
 
@@ -63,4 +86,7 @@ export const slotsFromForms = (forms: readonly SlotForm[]): ContributionSlot[] =
       .filter((field) => field.label.trim() !== "")
       .map((field) => ({ key: field.saved ? field.key : keyFromLabel(field.label), label: field.label.trim() })),
     required: form.required,
+    ...(form.deadline && form.deadline.amount.trim() !== ""
+      ? { deadline: { spec: `${form.deadline.amount.trim()}${form.deadline.unit}`, anchor: form.deadline.anchor } }
+      : {}),
   }));
