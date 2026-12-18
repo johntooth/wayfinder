@@ -60,7 +60,7 @@ const legalContribution = {
   result: { status: "approved", decidedByUserId: OTHER, decidedAt: "2026-12-17T01:00:00.000Z" },
 };
 
-const makeContainer = (options: { lineage?: unknown; case?: unknown[]; schedules?: unknown[] } = {}) => {
+const makeContainer = (options: { lineage?: unknown; case?: unknown[]; schedules?: unknown[]; upstreamOrganisation?: string } = {}) => {
   const sessions: Record<string, Record<string, unknown>> = {
     [SIGN_OFF]: {
       id: SIGN_OFF,
@@ -92,7 +92,12 @@ const makeContainer = (options: { lineage?: unknown; case?: unknown[]; schedules
         }),
         listBySession: async () => ({ data: [] }),
       },
-      users: { findById: async () => ({ data: { email: "viewer@corp.test" } }) },
+      users: {
+        findById: async () => ({ data: { email: "viewer@corp.test" } }),
+        findByIds: async (ids: string[]) => ({
+          data: ids.map((id) => ({ id, organisationId: id === OTHER ? (options.upstreamOrganisation ?? "org-1") : "org-1" })),
+        }),
+      },
       schedules: { listForSession: async () => ({ data: options.schedules ?? [] }) },
       flowVersions: { getById: async () => ({ data: { snapshot: { flow: { contributionSlots: [LEGAL_SLOT] } } } }) },
       cases: { findById: async () => ({ data: { id: CASE, rootSessionId: TRIAGE, title: "Claim" } }) },
@@ -131,6 +136,25 @@ describe("case.lineage", () => {
     ]);
     expect(view.sessions[1]!.documents[0]).toMatchObject({ filename: null, sha256: "claim-hash" });
     expect(view.handoffs[0]).toMatchObject({ inputs: { amount: 10 } });
+  });
+
+  it("marks an upstream session whose assignee is in another organisation, and still shows it as a summary", async () => {
+    const { container } = makeContainer({ upstreamOrganisation: "org-2" });
+
+    const view = await caller(container).case.lineage({ approvalId: APPROVAL });
+
+    expect(view.sessions.map((entry) => [entry.session.id, entry.otherOrganisation, entry.access])).toEqual([
+      [SIGN_OFF, false, "full"],
+      [TRIAGE, true, "summary"],
+    ]);
+  });
+
+  it("marks nothing when everyone is in one organisation", async () => {
+    const { container } = makeContainer();
+
+    const view = await caller(container).case.lineage({ approvalId: APPROVAL });
+
+    expect(view.sessions.every((entry) => !entry.otherOrganisation)).toBe(true);
   });
 
   it("never enrols the viewer into a session it checks", async () => {

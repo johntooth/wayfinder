@@ -97,6 +97,14 @@ export const contributionCoverageViews = (coverage: AnalyseResult["contributions
     const analysed = entry.documents.filter((document) => document.analysed);
     const left = entry.documents.filter((document) => !document.analysed);
     const status = `${entry.state.charAt(0).toUpperCase()}${entry.state.slice(1)}`;
+    if (entry.withheld) {
+      return {
+        slot: entry.slot,
+        label: entry.label,
+        status,
+        summary: "Its documents were not read: it comes from another organisation that has not allowed case analysis.",
+      };
+    }
     if (entry.documents.length === 0) {
       return {
         slot: entry.slot,

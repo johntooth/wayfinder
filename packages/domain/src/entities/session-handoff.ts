@@ -69,6 +69,8 @@ export const HANDOFF_AUDIT_ACTIONS = {
   created: "handoff.created",
   delivered: "handoff.delivered",
   failed: "handoff.failed",
+  // A handoff across organisations that was turned away before any row existed.
+  refused: "handoff.refused",
 } as const;
 
 // JSON with object keys sorted at every depth, so the same inputs always hash to

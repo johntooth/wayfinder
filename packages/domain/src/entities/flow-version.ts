@@ -1,4 +1,5 @@
 import type { ContributionSlot } from "./contribution-slot";
+import type { AcceptedHandoffSource } from "./handoff-acceptance";
 import type { TriggerInput } from "./flow-trigger";
 import type { ExtractionSchema } from "./extraction-schema";
 import type { Flow, FlowType } from "./flow";
@@ -171,7 +172,7 @@ export const triggerInputsOfSnapshot = (snapshot: FlowSnapshot): TriggerInput[] 
 export const contributionSlotsOfSnapshot = (snapshot: FlowSnapshot): ContributionSlot[] =>
   snapshot.flow.contributionSlots ?? [];
 
-export const acceptedHandoffSourcesOfSnapshot = (snapshot: FlowSnapshot): string[] =>
+export const acceptedHandoffSourcesOfSnapshot = (snapshot: FlowSnapshot): AcceptedHandoffSource[] =>
   snapshot.flow.acceptsHandoffsFrom ?? [];
 
 // Reconstructs live-shaped `FlowNode`s from a pinned snapshot so the runner and

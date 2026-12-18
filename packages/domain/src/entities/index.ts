@@ -35,6 +35,7 @@ export * from "./extraction-draft-document";
 export * from "./field-provenance";
 export * from "./evidence-anchor";
 export * from "./analyse-node";
+export * from "./handoff-acceptance";
 export * from "./handoff-node";
 export * from "./case";
 export * from "./session-handoff";

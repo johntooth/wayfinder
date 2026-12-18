@@ -255,6 +255,11 @@ An analyse step in a flow that receives contributions can read the documents of 
 
 _Why it matters:_ The endpoint of a multi-team process is where the whole case is judged, so the analysis has to cover what every team supplied, and say clearly when part of the case never arrived rather than reporting a pattern as if it were complete.
 
+### Handoffs Across Organisations
+A flow can hand work to a flow owned in another organisation on the same install, but only when both sides agree. The author of the handoff step needs the "Hand off across organisations" permission to pick the other organisation's flow, and the other flow's acceptance has to name the source flow. Anyone without the permission neither sees another organisation's flows in the target picker nor can accept handoffs from them. The new session is owned by someone in the target's organisation: a handoff that would give it to someone outside is refused before anything is created, and the refusal is written to the audit log. An acceptance can also allow case-wide analysis, so an analyse step in the receiving flow reads the other organisation's contribution documents; without it those documents are left out and the result's coverage says so. On the decision lineage page, sessions held in another organisation are marked, and a viewer who cannot open them sees only their outcome and hashes.
+
+_Why it matters:_ Processes cross organisational lines on one install, and data crossing one should happen only on purpose, by both parties, with a record of any attempt that was turned away.
+
 ### Microsoft 365 Email Provider
 Admins can configure Microsoft 365/Exchange as the outbound email provider for notifications, alongside SMTP, and control which events (session complete, flow shared) trigger an email.
 

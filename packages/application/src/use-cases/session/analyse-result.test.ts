@@ -110,6 +110,7 @@ const build = (
     findings?: Finding[];
     config?: object;
     slotStatuses?: Array<{ key: string; label: string; state: string }>;
+    withheld?: string[];
   } = {},
 ) => {
   let records = options.records ?? [
@@ -162,6 +163,7 @@ const build = (
       flowVersions as never,
       findings as never,
       { execute: vi.fn(async () => ok(options.slotStatuses ?? [])) } as never,
+      { withheldSlots: vi.fn(async () => ok(new Set(options.withheld ?? []))) } as never,
     ),
     override: new OverrideVerdict(
       runs as never,
@@ -426,9 +428,28 @@ describe("GetAnalyseResult — a case's contributions", () => {
         label: "Legal review",
         state: "approved",
         sessionId: "s-legal",
+        withheld: false,
         documents: [{ documentId: "d1", filename: "d1.pdf", analysed: true }],
       },
-      { slot: "finance", label: "Finance", state: "missing", sessionId: null, documents: [] },
+      { slot: "finance", label: "Finance", state: "missing", sessionId: null, withheld: false, documents: [] },
+    ]);
+  });
+
+  it("marks a contribution withheld because it came from another organisation", async () => {
+    const result = await build({
+      config: withSlots,
+      slotStatuses: [
+        { key: "legal", label: "Legal review", state: "approved" },
+        { key: "finance", label: "Finance", state: "approved" },
+      ],
+      withheld: ["legal"],
+      documents: [contributed("d3", "finance", "s-finance")],
+      records: [record("d3", verdict("has_insurance", "pass"))],
+    }).get.execute({ sessionId: "session-1", nodeId: "node-analyse" });
+
+    expect(result.data!.contributions.map((entry) => [entry.slot, entry.withheld, entry.documents.length])).toEqual([
+      ["legal", true, 0],
+      ["finance", false, 1],
     ]);
   });
 

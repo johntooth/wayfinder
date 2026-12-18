@@ -12,6 +12,7 @@ export type PermissionKey =
   | "extraction:run"
   | "flow:webhook_trigger"
   | "flow:handoff"
+  | "flow:handoff_cross_org"
   | "admin:technical"
   | "admin:users"
   | "admin:oversight";
@@ -84,6 +85,12 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     label: "Hand off between flows",
     description:
       "Add steps to a flow the user owns that start other flows, and let a flow the user owns accept handoffs from named flows (ADR-075 §6).",
+  },
+  {
+    key: "flow:handoff_cross_org",
+    label: "Hand off across organisations",
+    description:
+      "Name a flow in another organisation as a handoff target, or accept handoffs from one. Both flows must name each other (ADR-075 §6).",
   },
   {
     key: "admin:technical",

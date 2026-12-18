@@ -1,8 +1,18 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { contributionSlotsOfSnapshot, expiredJoinSlots, joinStateOf, slotStatusesOf, triggerInputsOfSnapshot } from "@wayfinder/domain";
+import {
+  acceptedSourceFlowIds,
+  canNameAcrossOrganisations,
+  contributionSlotsOfSnapshot,
+  expiredJoinSlots,   isAnotherOrganisation,
+  joinStateOf,
+  slotStatusesOf,
+  sourceAllowsCaseAnalysis,
+  triggerInputsOfSnapshot,
+} from "@wayfinder/domain";
 import { authenticatedProcedure, canOversee, router, type TrpcContext } from "../trpc";
 import { discoverablePublishedFlows } from "../discoverable-flows";
+import { flowsInAnotherOrganisation, organisationsOfFlows } from "../flow-organisations";
 import { canOpenSession } from "../session-openable";
 import { toTrpcError } from "../trpc-errors";
 import { canEditFlow } from "./flow";
@@ -26,6 +36,34 @@ const requireHandoffAuthor = (ctx: Caller): void => {
   throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to hand off between flows." });
 };
 
+// The flows `flowId` may name across organisations: those in its own, and the
+// others only for a caller who holds `flow:handoff_cross_org` (ADR-075 §6). Each
+// candidate says whether it is in another organisation, so the editors can show it.
+const namableAcrossOrganisations = async <Candidate extends { id: string; ownerUserId: string }>(
+  ctx: Caller,
+  flowId: string,
+  candidates: Candidate[],
+): Promise<Array<Candidate & { otherOrganisation: boolean }>> => {
+  const source = await ctx.container.repos.flows.findById(flowId);
+  if (source.error) throw toTrpcError(source.error);
+  if (!source.data) return [];
+  const organisations = await organisationsOfFlows(ctx.container, [source.data, ...candidates]);
+  const own = organisations.get(flowId) ?? null;
+  return candidates
+    .map((candidate) => ({
+      ...candidate,
+      otherOrganisation: isAnotherOrganisation(own, organisations.get(candidate.id) ?? null),
+    }))
+    .filter(
+      (candidate) =>
+        canNameAcrossOrganisations({
+          isAdmin: ctx.isAdmin,
+          holdsPermission: ctx.permissions.has("flow:handoff_cross_org"),
+          anotherOrganisation: candidate.otherOrganisation,
+        }).allowed,
+    );
+};
+
 const requireFlowEditor = async (ctx: Caller, flowId: string): Promise<void> => {
   if (!(await canEditFlow(ctx.container, flowId, ctx.userId, canOversee(ctx)))) {
     throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to edit this flow." });
@@ -43,13 +81,17 @@ export const handoffRouter = router({
       requireHandoffAuthor(ctx);
       await requireFlowEditor(ctx, input.flowId);
       const flows = await discoverablePublishedFlows(ctx);
-      return flows
-        .filter((flow) => flow.id !== input.flowId && flow.flowType === "guided")
-        .map((flow) => ({
-          id: flow.id,
-          name: flow.name,
-          acceptsThisFlow: (flow.acceptsHandoffsFrom ?? []).includes(input.flowId),
-        }));
+      const candidates = await namableAcrossOrganisations(
+        ctx,
+        input.flowId,
+        flows.filter((flow) => flow.id !== input.flowId && flow.flowType === "guided"),
+      );
+      return candidates.map((flow) => ({
+        id: flow.id,
+        name: flow.name,
+        acceptsThisFlow: acceptedSourceFlowIds(flow.acceptsHandoffsFrom).includes(input.flowId),
+        otherOrganisation: flow.otherOrganisation,
+      }));
     }),
 
   // The inputs a target's published version declares, which the step maps.
@@ -116,22 +158,46 @@ export const handoffRouter = router({
         discoverablePublishedFlows(ctx),
       ]);
       if (flow.error) throw toTrpcError(flow.error);
+      const accepted = flow.data?.acceptsHandoffsFrom ?? [];
+      const candidates = await namableAcrossOrganisations(
+        ctx,
+        input.flowId,
+        visible.filter((candidate) => candidate.id !== input.flowId && candidate.flowType === "guided"),
+      );
       return {
-        sourceFlowIds: flow.data?.acceptsHandoffsFrom ?? [],
-        candidates: visible
-          .filter((candidate) => candidate.id !== input.flowId && candidate.flowType === "guided")
-          .map((candidate) => ({ id: candidate.id, name: candidate.name })),
+        sourceFlowIds: acceptedSourceFlowIds(accepted),
+        caseAnalysisFlowIds: acceptedSourceFlowIds(accepted).filter((sourceFlowId) =>
+          sourceAllowsCaseAnalysis(accepted, sourceFlowId),
+        ),
+        candidates: candidates.map((candidate) => ({
+          id: candidate.id,
+          name: candidate.name,
+          otherOrganisation: candidate.otherOrganisation,
+        })),
       };
     }),
 
   setAcceptance: authenticatedProcedure
-    .input(z.object({ flowId: z.string().guid(), sourceFlowIds: z.array(z.string().guid()).max(100) }))
+    .input(
+      z.object({
+        flowId: z.string().guid(),
+        sourceFlowIds: z.array(z.string().guid()).max(100),
+        caseAnalysisFlowIds: z.array(z.string().guid()).max(100).optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       requireHandoffAuthor(ctx);
       await requireFlowEditor(ctx, input.flowId);
+      const otherOrganisation = await flowsInAnotherOrganisation(ctx.container, input.flowId, input.sourceFlowIds);
+      const decision = canNameAcrossOrganisations({
+        isAdmin: ctx.isAdmin,
+        holdsPermission: ctx.permissions.has("flow:handoff_cross_org"),
+        anotherOrganisation: otherOrganisation.size > 0,
+      });
+      if (!decision.allowed) throw new TRPCError({ code: "FORBIDDEN", message: decision.reason });
       const result = await ctx.container.useCases.setHandoffAcceptance.execute(input);
       if (result.error) throw toTrpcError(result.error);
-      return { sourceFlowIds: result.data.acceptsHandoffsFrom ?? [] };
+      return { sourceFlowIds: acceptedSourceFlowIds(result.data.acceptsHandoffsFrom) };
     }),
 
   // What a session sent and received, with the payloads. Behind the same access

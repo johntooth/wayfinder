@@ -1,4 +1,5 @@
 import type { ContributionSlot } from "./contribution-slot";
+import type { AcceptedHandoffSource } from "./handoff-acceptance";
 import type { TriggerInput } from "./flow-trigger";
 export type FlowStatus = "draft" | "published";
 export type FlowPermissionRole = "owner" | "viewer";
@@ -55,7 +56,7 @@ export interface Flow {
   triggerInputs?: TriggerInput[];
   // Ids of the flows whose handoff steps may start this flow (ADR-075 §3).
   // Absent or empty accepts none; copied into each published snapshot.
-  acceptsHandoffsFrom?: string[];
+  acceptsHandoffsFrom?: AcceptedHandoffSource[];
   // Where other flows' work lands when this flow is the end of a join (ADR-076 §1).
   // Absent or empty declares none; copied into each published snapshot.
   contributionSlots?: ContributionSlot[];

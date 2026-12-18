@@ -19,6 +19,7 @@ import {
   GetExtractionSchema,
   LoadSlotStatuses,
   ResolveContributionDocuments,
+  WithholdCrossOrganisationContributions,
   ListDraftDocuments,
   ListExtractionFlows,
   ListExtractionFlowsForUser,
@@ -56,6 +57,7 @@ import type {
   ILanguageModel,
   IObjectStorage,
   IScheduleRepository,
+  IUserRepository,
   ISessionMessageRepository,
   ISessionRepository,
   ISessionStepOutputRepository,
@@ -84,6 +86,7 @@ interface ExtractionDependencies {
   sessionMessages: ISessionMessageRepository;
   schedules: IScheduleRepository;
   clock: IClock;
+  users: IUserRepository;
   sessionStepOutputs: ISessionStepOutputRepository;
   resolveModelName: () => Promise<string>;
 }
@@ -107,6 +110,7 @@ export const buildExtractionModule = ({
   sessionMessages,
   schedules,
   clock,
+  users,
   sessionStepOutputs,
   resolveModelName,
 }: ExtractionDependencies) => {
@@ -136,11 +140,19 @@ export const buildExtractionModule = ({
   );
   const findings = new DrizzleFindingRepository(db);
   const sessionHandoffs = new DrizzleSessionHandoffRepository(db);
+  const withholdCrossOrganisation = new WithholdCrossOrganisationContributions({
+    handoffs: sessionHandoffs,
+    sessions,
+    flows,
+    users,
+    flowVersions,
+  });
   const getAnalyseResult = new GetAnalyseResult(
     extractionRuns,
     flowVersions,
     findings,
     new LoadSlotStatuses({ sessions, flowVersions, handoffs: sessionHandoffs, schedules, clock }),
+    withholdCrossOrganisation,
   );
   const writeEvidenceTable = new WriteEvidenceTable(getAnalyseResult, spreadsheetWriter, objectStorage);
   const sessionRunSupport = analyseSessionRunSupport(
@@ -222,7 +234,12 @@ export const buildExtractionModule = ({
         new StartSessionRun(extractionRuns, flowVersions, sessionRunSupport, { resolvePromptBudget }),
         extractionRuns,
         { resolveModel: resolveModelName, now: () => new Date() },
-        new ResolveContributionDocuments({ handoffs: sessionHandoffs, sessionUploads, sessionMessages }),
+        new ResolveContributionDocuments({
+          handoffs: sessionHandoffs,
+          sessionUploads,
+          sessionMessages,
+          withholding: withholdCrossOrganisation,
+        }),
       ),
       getAnalyseResult,
       reverifyRunEvidence: new ReverifyRunEvidence(extractionRuns, objectStorage, documentExtractor, auditLogger),

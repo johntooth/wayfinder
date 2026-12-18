@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import type { DecisionLineage } from "@wayfinder/domain";
+import { isAnotherOrganisation, type DecisionLineage } from "@wayfinder/domain";
+import type { Container } from "@/lib/container";
 import { buildLineageView, type HandoffPayload } from "@/lib/decision-lineage-view";
 import { authenticatedProcedure, canOversee, router } from "../trpc";
 import { canOpenSession } from "../session-openable";
@@ -8,6 +9,28 @@ import { toTrpcError } from "../trpc-errors";
 
 const notAllowed = () =>
   new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this case." });
+
+// The sessions whose assignee is in a different organisation from the one who
+// held the deciding session (ADR-075 §6). Read now rather than frozen with the
+// lineage, so it follows where people are today.
+const sessionsInAnotherOrganisation = async (
+  container: Container,
+  lineage: DecisionLineage,
+): Promise<ReadonlySet<string>> => {
+  const assigneeIds = lineage.sessions.flatMap((session) => (session.assigneeUserId ? [session.assigneeUserId] : []));
+  const users = await container.repos.users.findByIds([...new Set(assigneeIds)]);
+  if (users.error) throw toTrpcError(users.error);
+  const organisationOf = new Map(users.data.map((user) => [user.id, user.organisationId ?? null]));
+  const organisationOfSession = (session: { assigneeUserId: string | null }): string | null =>
+    session.assigneeUserId ? (organisationOf.get(session.assigneeUserId) ?? null) : null;
+  const deciding = lineage.sessions.find((session) => session.id === lineage.decidingSessionId);
+  const own = deciding ? organisationOfSession(deciding) : null;
+  return new Set(
+    lineage.sessions
+      .filter((session) => isAnotherOrganisation(own, organisationOfSession(session)))
+      .map((session) => session.id),
+  );
+};
 
 // A decision's lineage and the case behind it (ADR-077 §5). Reads here show only
 // what the viewer's access to each session allows.
@@ -70,6 +93,7 @@ export const caseRouter = router({
       if (row.data) handoffPayloads.set(handoff.id, { inputs: row.data.inputs, result: row.data.result });
     }
 
-    return buildLineageView({ lineage, handoffPayloads, openableSessionIds, canAudit });
+    const otherOrganisationSessionIds = await sessionsInAnotherOrganisation(ctx.container, lineage);
+    return buildLineageView({ lineage, handoffPayloads, openableSessionIds, otherOrganisationSessionIds, canAudit });
   }),
 });
