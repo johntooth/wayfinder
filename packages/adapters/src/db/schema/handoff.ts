@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import type { CarriedDocumentRecord } from "@wayfinder/domain";
 import { app_cases, app_flow_versions, app_flows, app_sessions } from "./wayfinder";
 
 // One edge of a case's lineage (ADR-075 §4): a source session handing work to a
@@ -38,6 +39,9 @@ export const app_session_handoffs = pgTable(
       .default("created"),
     result: jsonb("result").$type<Record<string, unknown>>(),
     result_sha256: text("result_sha256"),
+    // The uploads this handoff copied into the target session, with their hashes
+    // (ADR-077 §3).
+    carried_documents: jsonb("carried_documents").$type<CarriedDocumentRecord[]>().notNull().default([]),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

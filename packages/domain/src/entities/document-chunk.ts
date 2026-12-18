@@ -37,6 +37,10 @@ export interface NewDocumentChunk {
 // What retrieval returns: the chunk text plus the metadata needed to attribute
 // it in the prompt and the similarity score used to rank and threshold results.
 export interface RetrievedChunk {
+  chunkId: string;
+  // 1 for a chunk never edited; one more for each curated edit or revert kept
+  // in its history (ADR-028), so a turn's record names the text it was shown.
+  chunkVersion: number;
   filename: string;
   chunkIndex: number;
   chunkText: string;

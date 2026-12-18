@@ -75,7 +75,7 @@ export function AutomationStepEditor({
       }));
   }, [priorStepFields, rfNodes, stepNumbers]);
 
-  // Every other step may have collected the uploads an analyse step reads.
+  // Every other step may have collected the uploads an analyse or handoff step reads.
   const analyseDocumentSteps = useMemo<AnalyseDocumentStepOption[]>(
     () =>
       rfNodes
@@ -115,6 +115,7 @@ export function AutomationStepEditor({
       <HandoffStepModal
         open={open}
         flowId={flowId}
+        documentSteps={analyseDocumentSteps}
         initialName={data.name ?? ""}
         initialConfig={data.config ?? {}}
         priorStepFields={priorStepFields}

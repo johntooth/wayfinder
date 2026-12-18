@@ -8,3 +8,4 @@ export * from "./set-trigger-inputs";
 export * from "./resume-stalled-runs";
 export * from "./run-handoff-node";
 export * from "./set-handoff-acceptance";
+export * from "./carry-handoff-documents";

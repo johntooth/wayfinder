@@ -91,6 +91,7 @@ export class DrizzleDocumentChunksRepository implements IDocumentChunkRepository
       const rows = await this.db
         .select({
           id: kb_document_chunks.id,
+          chunkVersion: sql<number>`1 + (SELECT count(*) FROM kb_chunk_versions WHERE kb_chunk_versions.chunk_id = ${kb_document_chunks.id})`,
           filename: kb_document_chunks.filename,
           chunkIndex: kb_document_chunks.chunk_index,
           chunkText: kb_document_chunks.chunk_text,
@@ -115,7 +116,12 @@ export class DrizzleDocumentChunksRepository implements IDocumentChunkRepository
       void this.bumpUsage(rows.map((row) => row.id));
 
       return ok(
-        rows.map(({ id: _id, ...row }) => ({ ...row, similarity: Number(row.similarity) })),
+        rows.map(({ id, chunkVersion, ...row }) => ({
+          ...row,
+          chunkId: id,
+          chunkVersion: Number(chunkVersion),
+          similarity: Number(row.similarity),
+        })),
       );
     } catch (cause) {
       logRepoError("DrizzleDocumentChunksRepository.search", cause);

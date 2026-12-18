@@ -144,6 +144,23 @@ export const buildExtractionSnapshot = (
   extraction,
 });
 
+// A copy of the snapshot whose knowledge documents carry a content hash, so a
+// published version proves which text it was grounded in even after the
+// documents are replaced or deleted (ADR-077 §4).
+export const withKnowledgeHashes = (
+  snapshot: FlowSnapshot,
+  hashText: (text: string) => string,
+): FlowSnapshot => ({
+  ...snapshot,
+  flow: {
+    ...snapshot.flow,
+    contextDocs: snapshot.flow.contextDocs.map((doc) => ({
+      ...doc,
+      sha256: doc.extractedText === null ? null : hashText(doc.extractedText),
+    })),
+  },
+});
+
 export const triggerInputsOfSnapshot = (snapshot: FlowSnapshot): TriggerInput[] =>
   snapshot.flow.triggerInputs ?? [];
 

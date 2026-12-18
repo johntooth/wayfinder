@@ -1,7 +1,9 @@
 import {
   nodeFieldSet,
   normaliseOutputType,
+  retrievedChunkRecords,
   type AiTurnPayload,
+  type RetrievedChunk,
   type ConversationalNodeConfig,
   type DocumentGenerationConfidence,
   type Flow,
@@ -72,6 +74,8 @@ export const buildPromptSessionUploads = (
     const slice = fullText.slice(0, remaining);
     const wasTruncated = slice.length < fullText.length;
     result.push({
+      uploadId: upload.id,
+      sha256: upload.sha256,
       filename: upload.filename,
       extractedText: wasTruncated
         ? `${slice}\n\n[Document truncated to fit the context budget.]`
@@ -80,6 +84,24 @@ export const buildPromptSessionUploads = (
     remaining -= slice.length;
   }
   return result;
+};
+
+// What a turn's prompt was built from, by reference (ADR-077 §4): the chunks
+// retrieval returned and the uploads injected whole. Empty parts are left out so
+// a turn that used neither records nothing.
+export const turnEvidenceRecords = (
+  retrievedChunks: RetrievedChunk[],
+  sessionUploads: PromptSessionUpload[],
+): Pick<AiTurnPayload, "retrievedChunks" | "injectedDocuments"> => {
+  const injected = sessionUploads.flatMap((upload) =>
+    upload.uploadId
+      ? [{ kind: "session_upload" as const, id: upload.uploadId, filename: upload.filename, sha256: upload.sha256 ?? null }]
+      : [],
+  );
+  return {
+    ...(retrievedChunks.length > 0 ? { retrievedChunks: retrievedChunkRecords(retrievedChunks) } : {}),
+    ...(injected.length > 0 ? { injectedDocuments: injected } : {}),
+  };
 };
 
 // Marker appended to the user turn shown to the model so a thin message still
@@ -547,6 +569,7 @@ export async function generateInitialMessage(input: GenerateInitialMessageInput)
       rationale: result.data.object.rationale,
       stepCompleteConfidence: result.data.object.stepCompleteConfidence,
       contextGathered: result.data.object.contextGathered,
+      ...turnEvidenceRecords(retrievedChunks, sessionUploads),
     };
 
     await container.repos.sessionMessages.create({

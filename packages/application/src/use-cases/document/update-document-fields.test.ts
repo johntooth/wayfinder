@@ -16,6 +16,7 @@ import type {
   SessionMessage,
   SessionStepOutput,
   StepOutputField,
+  Sha256Bytes,
 } from "@wayfinder/domain";
 import { UpdateDocumentFields } from "./update-document-fields";
 
@@ -191,6 +192,7 @@ interface Deps {
   flowNodes: IFlowNodeRepository;
   approvals: IApprovalRepository;
   auditLogger: IAuditLogger;
+  hashBytes: Sha256Bytes;
 }
 
 const build = (overrides: Partial<Deps> = {}) => {
@@ -204,6 +206,7 @@ const build = (overrides: Partial<Deps> = {}) => {
     flowNodes: makeFlowNodes(),
     approvals: makeApprovals(),
     auditLogger: makeAuditLogger(),
+    hashBytes: vi.fn().mockReturnValue("b".repeat(64)),
     ...overrides,
   };
   const useCase = new UpdateDocumentFields(
@@ -216,6 +219,7 @@ const build = (overrides: Partial<Deps> = {}) => {
     deps.flowNodes,
     deps.approvals,
     deps.auditLogger,
+    deps.hashBytes,
   );
   return { useCase, deps };
 };
@@ -245,6 +249,27 @@ describe("UpdateDocumentFields", () => {
     );
     // The prior object is never deleted.
     expect(deps.objectStorage.delete).not.toHaveBeenCalled();
+  });
+
+  it("replaces the generated file's hash with the hash of the edited file", async () => {
+    const message = makeMessage({ document: { ...baseDocument(), sha256: "a".repeat(64) } });
+    const sessionMessages = makeSessionMessages();
+    (sessionMessages.findById as ReturnType<typeof vi.fn>).mockResolvedValue(ok(message));
+    const { useCase, deps } = build({ sessionMessages });
+
+    const result = await useCase.execute({
+      messageId: "msg-1",
+      editedByUserId: "user-1",
+      values: validValues,
+    });
+
+    expect(result.data?.document?.sha256).toBe("b".repeat(64));
+    expect(deps.auditLogger.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "document.fields_edited",
+        metadata: expect.objectContaining({ sha256: "b".repeat(64) }),
+      }),
+    );
   });
 
   it("keeps the .xlsx extension and spreadsheet MIME type for an xlsx template", async () => {
