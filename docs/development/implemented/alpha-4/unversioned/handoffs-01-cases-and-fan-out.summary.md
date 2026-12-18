@@ -56,3 +56,11 @@ None, as the phase doc specifies.
 
 - Only mode `continue` exists; waiting for a result is H4.
 - No lineage view, case page or retention yet (H3).
+
+## QA remediation
+
+- Publishing now refuses a handoff step whose own config is incomplete (no target, no flow chosen, no owner, or a
+  named owner left blank). Before, such a step published and failed only when a chat reached it.
+- A target with no owner is reported as a problem instead of crashing the run.
+- The snapshot test expects the new `acceptsHandoffsFrom` field, and the run-started message pattern no longer trips
+  the domain-purity check in `validate.sh`.

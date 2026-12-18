@@ -61,6 +61,7 @@ export const validateHandoffNodeConfig = (config: Record<string, unknown>): stri
     if (mode === "wait" && targets.findIndex((other) => other.flowId === target.flowId && other.mode === "wait") < index) {
       problems.push(`${label} repeats a flow this step already waits on.`);
     }
+    if (!target.assignee?.mode) problems.push(`${label} has no owner chosen.`);
     if (target.assignee?.mode === "named_user" && !target.assignee.userId) {
       problems.push(`${label} names a user to assign but none is chosen.`);
     }

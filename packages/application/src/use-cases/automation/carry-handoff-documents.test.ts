@@ -55,6 +55,7 @@ const build = (options: { putFails?: boolean; createFails?: boolean } = {}) => {
         return ok({ chunkCount: 1 });
       },
     },
+    documentChunks: { deleteByStoragePath: async () => ok(undefined) },
     hashBytes: () => "copy-hash",
   });
 
@@ -125,6 +126,7 @@ describe("CarryHandoffDocuments", () => {
 
   it("removes the copies already made when a later one fails", async () => {
     const harness = build();
+    const unindexed: string[] = [];
     const unreadable = vi.fn().mockResolvedValueOnce(ok(Buffer.from("bytes"))).mockResolvedValue(err(domainError("NOT_FOUND", "gone")));
     const carrier = new CarryHandoffDocuments({
       objectStorage: {
@@ -137,6 +139,12 @@ describe("CarryHandoffDocuments", () => {
       },
       sessionUploads: { create: async (input) => ok({ ...upload(), ...input, id: "copy-1" } as SessionUpload), delete: async () => ok(undefined) },
       documentIndexer: { indexDocument: async () => ok({ chunkCount: 0 }) },
+      documentChunks: {
+        deleteByStoragePath: async (storagePath: string) => {
+          unindexed.push(storagePath);
+          return ok(undefined);
+        },
+      },
       hashBytes: () => "copy-hash",
     });
 
@@ -147,5 +155,7 @@ describe("CarryHandoffDocuments", () => {
 
     expect(result.error?.code).toBe("NOT_FOUND");
     expect(harness.deleted).toHaveLength(1);
+    // A rolled-back copy must not stay retrievable in the target session.
+    expect(unindexed).toEqual(harness.deleted);
   });
 });

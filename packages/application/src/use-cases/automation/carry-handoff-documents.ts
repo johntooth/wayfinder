@@ -2,6 +2,7 @@ import {
   err,
   ok,
   type CarriedDocumentRecord,
+  type IDocumentChunkRepository,
   type IDocumentIndexer,
   type IObjectStorage,
   type ISessionUploadRepository,
@@ -14,6 +15,7 @@ export interface CarryHandoffDocumentsDependencies {
   objectStorage: Pick<IObjectStorage, "get" | "put" | "delete">;
   sessionUploads: Pick<ISessionUploadRepository, "create" | "delete">;
   documentIndexer: IDocumentIndexer;
+  documentChunks: Pick<IDocumentChunkRepository, "deleteByStoragePath">;
   hashBytes: Sha256Bytes;
 }
 
@@ -99,6 +101,7 @@ export class CarryHandoffDocuments {
   private async undo(carried: Array<CarriedDocumentRecord & { storagePath: string }>): Promise<void> {
     for (const document of carried) {
       await this.dependencies.sessionUploads.delete(document.toUploadId);
+      await this.dependencies.documentChunks.deleteByStoragePath(document.storagePath);
       await this.dependencies.objectStorage.delete(document.storagePath);
     }
   }
