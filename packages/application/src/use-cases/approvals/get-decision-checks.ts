@@ -6,7 +6,7 @@ import {
   type IUserRepository,
   type Result,
 } from "@wayfinder/domain";
-import type { DecisionGovernance, EvidenceRecheck, SignInCheck } from "./decision-governance";
+import type { DecisionGovernance, EvidenceRecheck, LineageEvidenceRecheck, SignInCheck } from "./decision-governance";
 import type { ResolveApprovalSubject } from "./resolve-approval-subject";
 import type { SeparationCheckResult } from "./separation-of-duties-check";
 
@@ -15,6 +15,8 @@ export interface DecisionChecks {
   signIn: SignInCheck;
   // Null when the subject is not an analyse step's output or could not be checked.
   evidence: EvidenceRecheck | null;
+  // The analyse runs of the case's other sessions, reached through the lineage.
+  lineageEvidence: LineageEvidenceRecheck[];
 }
 
 // What the approver is told before they confirm (ADR-078 §2, §3): whether the
@@ -52,7 +54,8 @@ export class GetDecisionChecks {
     const subject = await this.approvalSubject.execute({ approvalId: approval.id });
     const subjectNodeId = subject.error ? null : subject.data.subjectNodeId;
     const evidence = await this.governance.recheckEvidence(approval, subjectNodeId, input.viewerUserId);
-    return ok({ separation: separation.data, signIn: signIn.data, evidence });
+    const lineageEvidence = await this.governance.recheckLineage(approval, input.viewerUserId, evidence ? [evidence.runId] : []);
+    return ok({ separation: separation.data, signIn: signIn.data, evidence, lineageEvidence });
   }
 
   private async isAssignedApprover(

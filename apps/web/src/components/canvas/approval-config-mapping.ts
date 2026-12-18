@@ -26,6 +26,7 @@ const separationFromValues = (values: NodeConfigValues): SeparationOfDutiesConfi
     ...(values.separationDistinctFromNodeIds.length > 0
       ? { distinctFromNodes: values.separationDistinctFromNodeIds }
       : {}),
+    ...(values.separationDistinctInCase ? { distinctInCase: true } : {}),
   };
   return Object.keys(rules).length > 0 ? rules : null;
 };
@@ -86,6 +87,7 @@ export const approvalValuesFromConfig = (
   | "separationNotRequester"
   | "separationNotParticipant"
   | "separationDistinctFromNodeIds"
+  | "separationDistinctInCase"
   | "requireRecentSignInMinutes"
 > => {
   const subject = encodeApprovalSubject(config.approvalSubject as ApprovalSubject | undefined);
@@ -106,6 +108,7 @@ export const approvalValuesFromConfig = (
     separationNotRequester: separation?.notRequester === true,
     separationNotParticipant: separation?.notParticipant === true,
     separationDistinctFromNodeIds: separation?.distinctFromNodes ?? [],
+    separationDistinctInCase: separation?.distinctInCase === true,
     requireRecentSignInMinutes: String(recentSignInWindowOf(config as unknown as ApprovalNodeConfig) ?? ""),
   };
 };

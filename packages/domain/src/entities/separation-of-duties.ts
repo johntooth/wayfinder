@@ -13,6 +13,9 @@ export interface SeparationOfDutiesConfig {
   // The approver is not the approver at any of these earlier approval nodes of
   // the same flow, in this session.
   distinctFromNodes?: string[];
+  // The approver is not the approver of any other contribution to the same case
+  // (ADR-076, ADR-078 §1). A session outside any case has no other contributions.
+  distinctInCase?: boolean;
 }
 
 export type SeparationRule = keyof SeparationOfDutiesConfig;
@@ -27,6 +30,12 @@ export interface EarlierApprover extends SeparationIdentity {
   nodeName: string;
 }
 
+// Someone who decided an approval in another session of the same case.
+export interface CaseApprover extends SeparationIdentity {
+  sessionId: string;
+  flowName: string;
+}
+
 // Everything the rules compare against, gathered by the caller so this stays a
 // pure function of its inputs.
 export interface SeparationContext {
@@ -35,6 +44,8 @@ export interface SeparationContext {
   // The owner and every participant of the session.
   participants: SeparationIdentity[];
   earlierApprovers: EarlierApprover[];
+  // Who decided approvals in the case's other sessions; empty outside a case.
+  caseApprovers: CaseApprover[];
 }
 
 export interface SeparationViolation {
@@ -48,6 +59,7 @@ export const activeSeparationRules = (config: SeparationOfDutiesConfig | null): 
   if (config.notRequester) rules.push("notRequester");
   if (config.notParticipant) rules.push("notParticipant");
   if ((config.distinctFromNodes ?? []).length > 0) rules.push("distinctFromNodes");
+  if (config.distinctInCase) rules.push("distinctInCase");
   return rules;
 };
 
@@ -90,6 +102,16 @@ export const evaluateSeparationOfDuties = (
       violations.push({
         rule: "distinctFromNodes",
         message: `The approver cannot also be the approver of "${clash.nodeName}".`,
+      });
+    }
+  }
+
+  if (active.includes("distinctInCase")) {
+    const clash = context.caseApprovers.find((other) => samePerson(context.candidate, other));
+    if (clash) {
+      violations.push({
+        rule: "distinctInCase",
+        message: `The approver cannot also have decided another contribution to this case ("${clash.flowName}").`,
       });
     }
   }
