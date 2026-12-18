@@ -100,6 +100,7 @@ describe("scheduledConfigFromValues", () => {
     separationNotRequester: false,
     separationNotParticipant: false,
     separationDistinctFromNodeIds: [],
+    separationDistinctInCase: false,
     requireRecentSignInMinutes: "",
     changesRequestedTargetNodeId: "",
     notifyOnComplete: true,

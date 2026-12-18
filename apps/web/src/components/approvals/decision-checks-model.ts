@@ -53,6 +53,25 @@ export const decisionChecksNotice = (
     }
   }
 
+  for (const session of checks.lineageEvidence) {
+    if (session.nowFailing.length > 0) {
+      warnings.push(
+        `${session.flowName}: ${session.nowFailing.length} of ${plural(session.checked, "quoted passage")} no longer match their documents. Review them before approving.`,
+      );
+    }
+    if (session.unreadableDocumentIds.length > 0) {
+      const count = session.unreadableDocumentIds.length;
+      warnings.push(
+        `${session.flowName}: ${plural(count, "document")} could not be read again, so ${count === 1 ? "its" : "their"} quotes were not re-checked.`,
+      );
+    }
+    if (session.nowFailing.length === 0 && session.unreadableDocumentIds.length === 0) {
+      notes.push(
+        `${session.flowName}: evidence re-checked just now, all ${plural(session.checked, "quoted passage")} still match their documents.`,
+      );
+    }
+  }
+
   return { blocked, warnings, notes, reauthMinutes };
 };
 
