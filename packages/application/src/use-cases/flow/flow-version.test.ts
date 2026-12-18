@@ -468,6 +468,15 @@ describe("PublishFlowVersion", () => {
       expect(result.error).toBeUndefined();
     });
 
+    it("refuses a handoff step that names no flow to hand off to", async () => {
+      nodes.nodes.set("node-2", makeNode({ id: "node-2", type: "handoff", name: "Hand off", config: { targets: [] } }));
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.code).toBe("VALIDATION_FAILED");
+      expect(result.error?.message).toContain("Hand off — Choose at least one flow to hand off to.");
+    });
+
     it("freezes the flows it accepts handoffs from into the version", async () => {
       flows.flows.set("flow-1", makeFlow({ acceptsHandoffsFrom: ["flow-a"] }));
 

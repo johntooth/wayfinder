@@ -102,6 +102,14 @@ describe("validateHandoffNodeConfig", () => {
     expect(problems).toEqual(["Target 1 names a user to assign but none is chosen."]);
   });
 
+  it("flags a target with no owner chosen", () => {
+    const problems = validateHandoffNodeConfig({
+      targets: [{ ...target(), assignee: undefined } as unknown as HandoffTarget],
+    });
+
+    expect(problems).toEqual(["Target 1 has no owner chosen."]);
+  });
+
   it("flags a target that waits, which this step does not support yet", () => {
     const problems = validateHandoffNodeConfig({
       targets: [{ ...target(), mode: "wait" } as unknown as HandoffTarget],

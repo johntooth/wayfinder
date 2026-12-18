@@ -38,6 +38,15 @@ export const seedHandoffSession = async (
     }),
     "create handoff node",
   );
+  // A session only starts on a published flow, pinned to its recorded version.
+  unwrap(
+    await container.useCases.updateFlow.execute(flow.id, { status: "published" }),
+    "publish handoff flow",
+  );
+  unwrap(
+    await container.useCases.publishFlowVersion.execute({ flowId: flow.id, publishedByUserId: ownerUserId }),
+    "publish handoff flow version",
+  );
 
   const source = unwrap(
     await container.useCases.startSession.execute({ flowId: flow.id, userId: ownerUserId }),
@@ -70,6 +79,7 @@ export const seedHandoffSession = async (
       objectStorage: container.objectStorage,
       sessionUploads: container.repos.sessionUploads,
       documentIndexer: { indexDocument: async () => ok({ chunkCount: 0 }) },
+      documentChunks: container.repos.documentChunks,
       hashBytes: sha256Bytes,
     }).execute({ toSessionId: target.id, uploads: [upload] }),
     "carry handoff documents",
