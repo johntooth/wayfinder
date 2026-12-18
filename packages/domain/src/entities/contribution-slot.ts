@@ -1,5 +1,6 @@
 import type { SessionStatus } from "./session";
 import type { SessionHandoff } from "./session-handoff";
+import type { SessionSchedule } from "./session-schedule";
 import type { StepOutputField } from "./session-step-output";
 
 // What a contribution can say about the session it came from (ADR-076 §4).
@@ -16,6 +17,16 @@ export interface ContributionSlot {
   // The input values the slot carries, by the target's trigger input key.
   fields: Array<{ key: string; label: string }>;
   required: boolean;
+  // How long a joining session waits for this slot before releasing without it
+  // (ADR-076 §5). Absent means it waits for as long as it takes.
+  deadline?: SlotDeadline;
+}
+
+// The scheduled node's fields, narrowed to what a wait needs: a relative
+// duration counted from the session starting or from the join first holding it.
+export interface SlotDeadline {
+  spec: string;
+  anchor: "flow_started" | "node_reached";
 }
 
 // What a reported contribution stores in `SessionHandoff.result`.
@@ -39,6 +50,7 @@ export interface SlotStatus {
 }
 
 const SLOT_KEY_PATTERN = /^[A-Za-z0-9_]+$/;
+const RELATIVE_DURATION_PATTERN = /^\d+\s*[mhdw]$/;
 
 export const contributionSlotsOf = (
   slots: readonly ContributionSlot[] | undefined,
@@ -57,6 +69,15 @@ export const validateContributionSlots = (slots: readonly ContributionSlot[]): s
 
     if (!slot.label?.trim()) problems.push(`${label} has no label.`);
 
+    if (slot.deadline) {
+      if (!RELATIVE_DURATION_PATTERN.test(slot.deadline.spec.trim())) {
+        problems.push(`${label} deadline "${slot.deadline.spec}" must be a number followed by m, h, d or w, such as 3d.`);
+      }
+      if (slot.deadline.anchor !== "flow_started" && slot.deadline.anchor !== "node_reached") {
+        problems.push(`${label} deadline must count from when the session started or when it began waiting.`);
+      }
+    }
+
     const fieldKeys = new Set<string>();
     for (const field of slot.fields ?? []) {
       if (fieldKeys.has(field.key)) problems.push(`${label} repeats the field "${field.key}".`);
@@ -64,6 +85,19 @@ export const validateContributionSlots = (slots: readonly ContributionSlot[]): s
     }
   });
   return problems;
+};
+
+// Approval steps that send changes back to a slot this flow does not declare.
+export const unknownContributionTargets = (
+  slots: readonly ContributionSlot[],
+  nodes: ReadonlyArray<{ name: string; config: Record<string, unknown> }>,
+): string[] => {
+  const declared = new Set(slots.map((slot) => slot.key));
+  return nodes.flatMap((node) => {
+    const target = node.config.changesRequestedTarget as { kind?: string; slot?: string } | undefined;
+    if (target?.kind !== "contribution" || declared.has(target.slot ?? "")) return [];
+    return [`${node.name} sends changes back to the "${target.slot}" slot, which this flow does not declare.`];
+  });
 };
 
 // A waiting step's implicit slot. Colons cannot appear in a declared key, so the
@@ -85,9 +119,12 @@ export const contributionResultOf = (handoff: SessionHandoff): ContributionResul
 
 // The newest active contribution to each slot decides its status, so a slot
 // filled again after a change request reads as the new contribution (ADR-076 §6).
+// `expired` names the slots whose deadline has passed: one still unfilled reads
+// as `missing`, which releases the join with what has arrived (ADR-076 §5).
 export const slotStatusesOf = (
   slots: readonly ContributionSlot[],
   handoffs: readonly SessionHandoff[],
+  expired: ReadonlySet<string> = new Set(),
 ): SlotStatus[] =>
   slots.map((slot) => {
     const latest = handoffs
@@ -103,12 +140,34 @@ export const slotStatusesOf = (
       key: slot.key,
       label: slot.label,
       required: slot.required,
-      state: result?.status ?? "waiting",
+      state: result?.status ?? (expired.has(slot.key) ? "missing" : "waiting"),
       decidedByUserId: result?.decidedByUserId ?? null,
       declaredFields: slot.fields,
       fields,
     };
   });
+
+export const JOIN_DEADLINE_PAYLOAD_KEY = "joinDeadlineSlot";
+
+// The schedule a held session needs so the scheduler wakes it when a slot's
+// time runs out. The slot rides in the payload, which is how the fire handler
+// and `expiredJoinSlots` tell a join deadline from a scheduled node's.
+export const joinDeadlineSchedule = (
+  slot: ContributionSlot,
+): { kind: "relative"; spec: string; anchor: SlotDeadline["anchor"]; payload: { joinDeadlineSlot: string } } | null =>
+  slot.deadline
+    ? { kind: "relative", spec: slot.deadline.spec, anchor: slot.deadline.anchor, payload: { [JOIN_DEADLINE_PAYLOAD_KEY]: slot.key } }
+    : null;
+
+export const expiredJoinSlots = (schedules: readonly SessionSchedule[], now: Date): Set<string> => {
+  const expired = new Set<string>();
+  for (const schedule of schedules) {
+    const slot = schedule.payload[JOIN_DEADLINE_PAYLOAD_KEY];
+    if (typeof slot !== "string" || schedule.status === "cancelled" || schedule.status === "failed") continue;
+    if (schedule.nextFireAt.getTime() <= now.getTime()) expired.add(slot);
+  }
+  return expired;
+};
 
 export interface JoinState {
   released: boolean;

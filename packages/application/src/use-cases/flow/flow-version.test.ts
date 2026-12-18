@@ -434,6 +434,31 @@ describe("PublishFlowVersion", () => {
       expect(result.error?.message).toContain('repeats the key "finance"');
     });
 
+    it("refuses a slot deadline that is not a duration", async () => {
+      withSlots([{ key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true, deadline: { spec: "soon", anchor: "node_reached" } }]);
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.message).toContain('deadline "soon"');
+    });
+
+    it("refuses an approval step that sends changes back to an undeclared slot", async () => {
+      withSlots([{ key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true }]);
+      nodes.nodes.set(
+        "node-2",
+        makeNode({
+          id: "node-2",
+          type: "approval",
+          name: "Sign-off",
+          config: { changesRequestedTarget: { kind: "contribution", slot: "legal" } },
+        }),
+      );
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.message).toContain('Sign-off sends changes back to the "legal" slot');
+    });
+
     it("publishes the slots into the version", async () => {
       const slot = { key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true };
       withSlots([slot]);
