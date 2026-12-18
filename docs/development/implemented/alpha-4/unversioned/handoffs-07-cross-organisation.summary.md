@@ -37,3 +37,9 @@ Domain entities (all), application `use-cases` and `services`, adapters `auth` a
 - **The seed teardown now also deletes sessions of other users on the admin's flows**, since the seeded partner's session sits on one.
 - **Component tests are model tests**, as the repo has no component harness.
 - **API:** the API's analyse result is not given the organisation check, as it is not given coverage (H6).
+
+## QA remediation
+
+- The e2e seed (`seedCrossOrganisationLineage`) started sessions on an unpublished flow, so `POST /api/test/seed`
+  returned 500 and every e2e spec would fail at the seed step. The seed now publishes the flow and records a version
+  first. `handoff-lineage-organisations.spec.ts` was then run and passes.

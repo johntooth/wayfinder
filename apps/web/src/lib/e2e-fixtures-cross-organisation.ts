@@ -55,6 +55,12 @@ export const seedCrossOrganisationLineage = async (
     }),
     "create cross-organisation node",
   );
+  // A session only starts on a published flow, pinned to its recorded version.
+  unwrap(await container.useCases.updateFlow.execute(flow.id, { status: "published" }), "publish cross-organisation flow");
+  unwrap(
+    await container.useCases.publishFlowVersion.execute({ flowId: flow.id, publishedByUserId: ownerUserId }),
+    "publish cross-organisation flow version",
+  );
 
   const upstream = unwrap(await container.useCases.startSession.execute({ flowId: flow.id, userId: partner.id }), "start partner session");
   const deciding = unwrap(await container.useCases.startSession.execute({ flowId: flow.id, userId: ownerUserId }), "start deciding session");
