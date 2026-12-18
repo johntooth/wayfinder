@@ -31,7 +31,7 @@ describe("loadHandoffTargets", () => {
       dependencies({ b: targetFlow("b", [input]) }, ["b"]),
     );
 
-    expect(result.data).toEqual({ b: { name: "Flow b", triggerInputs: [input] } });
+    expect(result.data).toEqual({ b: { name: "Flow b", triggerInputs: [input], contributionSlots: [] } });
   });
 
   it("marks a target with no published version, or a deleted flow, as unavailable", async () => {
