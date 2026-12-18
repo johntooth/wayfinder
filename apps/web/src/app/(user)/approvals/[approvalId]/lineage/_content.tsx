@@ -111,6 +111,9 @@ export function DecisionLineageContent({ approvalId }: { approvalId: string }) {
               <div key={handoff.id} className="border-b border-[#f5f3ee] py-2 last:border-0">
                 <p className="text-[13px] font-medium text-[#1c1b19]">
                   {flowNameOf(handoff.fromSessionId)} → {flowNameOf(handoff.toSessionId)}
+                  {handoff.superseded === true && (
+                    <span className="ml-2 text-[12px] font-normal text-[#9a3412]">Replaced after changes were requested</span>
+                  )}
                 </p>
                 <Payload label="Sent" value={handoff.inputs} />
                 <Hash value={handoff.inputsSha256} />

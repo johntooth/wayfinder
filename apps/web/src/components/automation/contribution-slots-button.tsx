@@ -18,11 +18,16 @@ import { trpc } from "@/trpc/client";
 import {
   addSlotField,
   emptySlotForm,
+  setSlotDeadline,
   slotFormsFromSlots,
   slotsFromForms,
+  type DeadlineUnit,
   toggleSlotSource,
   type SlotForm,
 } from "./contribution-slots-model";
+
+const SELECT_CLASS =
+  "flex h-9 rounded-[9px] border border-[#e7e3db] bg-[#faf9f7] px-3 py-1.5 text-[13px] text-[#1c1b19] focus:border-wf-primary focus:bg-white focus:outline-hidden";
 
 // The slots other flows fill when they hand off to this one (ADR-076 §1). A flow
 // with slots holds each handoff-started session until its required slots report.
@@ -108,6 +113,65 @@ export function ContributionSlotsButton({ flowId }: { flowId: string }) {
                       </label>
                     ))}
                   </fieldset>
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-2 text-[13px]">
+                      <input
+                        type="checkbox"
+                        checked={form.deadline !== null}
+                        onChange={(event) => update(index, setSlotDeadline(form, event.target.checked))}
+                      />
+                      Stop waiting for it after a set time
+                    </label>
+                    {form.deadline && (
+                      <div className="flex items-center gap-2">
+                        <Input
+                          aria-label={`Slot ${index + 1} wait`}
+                          className="w-20"
+                          inputMode="numeric"
+                          value={form.deadline.amount}
+                          onChange={(event) =>
+                            update(index, { ...form, deadline: { ...form.deadline!, amount: event.target.value } })
+                          }
+                        />
+                        <select
+                          aria-label={`Slot ${index + 1} wait unit`}
+                          className={SELECT_CLASS}
+                          value={form.deadline.unit}
+                          onChange={(event) =>
+                            update(index, {
+                              ...form,
+                              deadline: { ...form.deadline!, unit: event.target.value as DeadlineUnit },
+                            })
+                          }
+                        >
+                          <option value="m">minutes</option>
+                          <option value="h">hours</option>
+                          <option value="d">days</option>
+                          <option value="w">weeks</option>
+                        </select>
+                        <select
+                          aria-label={`Slot ${index + 1} wait starts`}
+                          className={SELECT_CLASS}
+                          value={form.deadline.anchor}
+                          onChange={(event) =>
+                            update(index, {
+                              ...form,
+                              deadline: { ...form.deadline!, anchor: event.target.value as "flow_started" | "node_reached" },
+                            })
+                          }
+                        >
+                          <option value="node_reached">after it begins waiting</option>
+                          <option value="flow_started">after the session started</option>
+                        </select>
+                      </div>
+                    )}
+                    {form.deadline && (
+                      <p className="text-[12px] text-[#736d5f]">
+                        When time runs out the session carries on and the slot reads as missing, which a branch rule
+                        can route on.
+                      </p>
+                    )}
+                  </div>
                   <fieldset className="space-y-1">
                     <legend className="text-[12px] font-medium text-[#1c1b19]">What it carries</legend>
                     {form.fields.map((field, fieldIndex) => (

@@ -3,6 +3,7 @@ import { recordTokenUsage, resolveModel } from "@wayfinder/adapters";
 import {
   buildBranchDescriptors,
   domainError,
+  JOIN_DEADLINE_PAYLOAD_KEY,
   err,
   ok,
   type FlowEdge,
@@ -15,7 +16,7 @@ import {
 import { branchChoiceSchema } from "@wayfinder/shared";
 import type { getContainer } from "@/lib/container";
 import { toBranchChoiceMessages } from "@/lib/chat/branch-choice-messages";
-import { continueRunAtNode } from "@/lib/automation/unattended-runs";
+import { continueRunAtNode, kickUnattendedRun } from "@/lib/automation/unattended-runs";
 import {
   resolveGlobalInstructions,
   resolveIsAdmin,
@@ -43,6 +44,14 @@ export class ScheduledSessionFireHandler implements IScheduleFireHandler {
   constructor(private readonly container: Container) {}
 
   async fire(schedule: SessionSchedule): Promise<Result<void>> {
+    // A join deadline is not a scheduled node: the session is held at its first
+    // step, and the run driver re-reads the join, which now counts the slot as
+    // missing (ADR-076 §5).
+    if (schedule.payload[JOIN_DEADLINE_PAYLOAD_KEY] !== undefined) {
+      kickUnattendedRun(this.container, { sessionId: schedule.sessionId });
+      return ok(undefined);
+    }
+
     const sessionResult = await this.container.useCases.getSession.execute(schedule.sessionId);
     if (sessionResult.error) return err(sessionResult.error);
     if (!sessionResult.data) {

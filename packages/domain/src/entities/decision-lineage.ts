@@ -34,6 +34,9 @@ export interface LineageHandoff {
   inputsSha256: string;
   resultSha256: string | null;
   carriedDocuments: SessionHandoff["carriedDocuments"];
+  // True for a contribution a change request replaced; kept because the
+  // decision may have rested on it (ADR-076 §6).
+  superseded: boolean;
 }
 
 export interface LineageDocumentSource {
@@ -107,7 +110,7 @@ export interface BuildDecisionLineageInput {
 }
 
 const reachedItsTarget = (handoff: SessionHandoff): boolean =>
-  handoff.toSessionId !== null && handoff.status !== "failed" && handoff.status !== "superseded";
+  handoff.toSessionId !== null && handoff.status !== "failed";
 
 // The deciding session first, then each session upstream of it, nearest first.
 // Siblings that share only a case with the deciding session do not appear.
@@ -198,6 +201,7 @@ export const buildDecisionLineage = (input: BuildDecisionLineageInput): Decision
       inputsSha256: handoff.inputsSha256,
       resultSha256: handoff.resultSha256,
       carriedDocuments: handoff.carriedDocuments,
+      superseded: handoff.status === "superseded",
     }));
 
   const documents: LineageDocument[] = [

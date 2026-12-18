@@ -4,6 +4,7 @@ import {
   addSlotField,
   emptySlotForm,
   keyFromLabel,
+  setSlotDeadline,
   slotFormsFromSlots,
   slotsFromForms,
   toggleSlotSource,
@@ -62,5 +63,33 @@ describe("slot forms", () => {
 
     expect(added.sourceFlowIds).toEqual(["flow-a"]);
     expect(toggleSlotSource(added, "flow-a").sourceFlowIds).toEqual([]);
+  });
+
+  describe("deadline", () => {
+    it("starts with no deadline", () => {
+      expect(emptySlotForm().deadline).toBeNull();
+      expect(slotsFromForms([{ ...emptySlotForm(), label: "Review" }])[0]).not.toHaveProperty("deadline");
+    });
+
+    it("reads a saved deadline back as an amount, a unit and where it counts from", () => {
+      const [form] = slotFormsFromSlots([{ ...LEGAL, deadline: { spec: "3d", anchor: "flow_started" } }]);
+
+      expect(form!.deadline).toEqual({ amount: "3", unit: "d", anchor: "flow_started" });
+      expect(slotsFromForms([form!])[0]?.deadline).toEqual({ spec: "3d", anchor: "flow_started" });
+    });
+
+    it("turns a deadline on with a day's wait counted from when the step began waiting, and off again", () => {
+      const on = setSlotDeadline(emptySlotForm(), true);
+
+      expect(on.deadline).toEqual({ amount: "3", unit: "d", anchor: "node_reached" });
+      expect(setSlotDeadline(on, false).deadline).toBeNull();
+    });
+
+    it("leaves the deadline out when the amount is blank", () => {
+      const form = { ...setSlotDeadline({ ...emptySlotForm(), label: "Review" }, true), };
+      form.deadline = { ...form.deadline!, amount: " " };
+
+      expect(slotsFromForms([form])[0]).not.toHaveProperty("deadline");
+    });
   });
 });

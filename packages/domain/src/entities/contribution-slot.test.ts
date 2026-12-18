@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import type { SessionSchedule } from "./session-schedule";
 import {
   contributionOutcomeOfSession,
+  expiredJoinSlots,
+  joinDeadlineSchedule,
   contributionStepFields,
   joinStateOf,
   latestDecisionOf,
   slotStatusesOf,
+  unknownContributionTargets,
   validateContributionSlots,
   waitSlotKey,
   type ContributionSlot,
@@ -227,5 +231,97 @@ describe("latestDecisionOf", () => {
 
   it("counts an approval with edits as an approval", () => {
     expect(latestDecisionOf([approval("approved_with_edits", "2026-12-01T00:00:00.000Z")])?.decision).toBe("approved");
+  });
+});
+
+const deadlineSchedule = (overrides: Partial<SessionSchedule> = {}): SessionSchedule => ({
+  id: "s1",
+  sessionId: "endpoint",
+  flowId: "flow-endpoint",
+  nodeId: "entry",
+  kind: "relative",
+  spec: "3d",
+  recurring: false,
+  nextFireAt: new Date("2026-12-20T00:00:00.000Z"),
+  lastFiredAt: null,
+  occurrenceCount: 0,
+  maxOccurrences: null,
+  status: "active",
+  payload: { joinDeadlineSlot: "finance" },
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+  ...overrides,
+});
+
+describe("slot deadlines", () => {
+  it("accepts a relative duration and an anchor, and refuses anything else", () => {
+    const good = slot({ deadline: { spec: "3d", anchor: "flow_started" } });
+    const bad = slot({ key: "legal", deadline: { spec: "soon", anchor: "node_reached" } });
+    const oddAnchor = slot({ key: "hr", deadline: { spec: "2h", anchor: "step_field" as never } });
+
+    expect(validateContributionSlots([good])).toEqual([]);
+    expect(validateContributionSlots([bad])).toEqual([
+      'Slot 1 deadline "soon" must be a number followed by m, h, d or w, such as 3d.',
+    ]);
+    expect(validateContributionSlots([oddAnchor])).toEqual([
+      "Slot 1 deadline must count from when the session started or when it began waiting.",
+    ]);
+  });
+
+  it("builds the schedule a held session needs for a slot deadline", () => {
+    const withDeadline = slot({ deadline: { spec: "3d", anchor: "node_reached" } });
+
+    expect(joinDeadlineSchedule(withDeadline)).toEqual({
+      kind: "relative",
+      spec: "3d",
+      anchor: "node_reached",
+      payload: { joinDeadlineSlot: "finance" },
+    });
+    expect(joinDeadlineSchedule(slot())).toBeNull();
+  });
+
+  it("reads which slots have run out of time from the session's schedules", () => {
+    const now = new Date("2026-12-21T00:00:00.000Z");
+    const schedules = [
+      deadlineSchedule(),
+      deadlineSchedule({ id: "s2", payload: { joinDeadlineSlot: "legal" }, nextFireAt: new Date("2026-12-25T00:00:00.000Z") }),
+      deadlineSchedule({ id: "s3", payload: { joinDeadlineSlot: "hr" }, status: "cancelled" }),
+      deadlineSchedule({ id: "s4", payload: {} }),
+    ];
+
+    expect([...expiredJoinSlots(schedules, now)]).toEqual(["finance"]);
+  });
+
+  it("marks an unfilled slot whose time has run out as missing, and releases the join", () => {
+    const statuses = slotStatusesOf([slot()], [], new Set(["finance"]));
+
+    expect(statuses[0]?.state).toBe("missing");
+    expect(joinStateOf(statuses).released).toBe(true);
+    expect(contributionStepFields(statuses).find((field) => field.key === "slot_finance_status")?.value).toBe("missing");
+  });
+
+  it("keeps a slot that reported in time as reported", () => {
+    const statuses = slotStatusesOf([slot()], [contribution()], new Set(["finance"]));
+
+    expect(statuses[0]?.state).toBe("approved");
+  });
+});
+
+describe("unknownContributionTargets", () => {
+  const approval = (name: string, target: unknown) => ({ name, config: { changesRequestedTarget: target } });
+
+  it("names an approval step whose target slot the flow does not declare", () => {
+    expect(
+      unknownContributionTargets([slot()], [approval("Sign-off", { kind: "contribution", slot: "legal" })]),
+    ).toEqual(['Sign-off sends changes back to the "legal" slot, which this flow does not declare.']);
+  });
+
+  it("accepts declared slots and other targets", () => {
+    expect(
+      unknownContributionTargets(
+        [slot()],
+        [approval("A", { kind: "contribution", slot: "finance" }), approval("B", { kind: "step", nodeId: "n" }), { name: "C", config: {} }],
+      ),
+    ).toEqual([]);
   });
 });

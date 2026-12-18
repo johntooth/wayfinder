@@ -16,9 +16,11 @@ import {
   type ISessionRepository,
   type ISessionStepOutputRepository,
   type Result,
+  type Session,
   type TransactionalRepositories,
 } from "@wayfinder/domain";
 import type { DecideApprovalOutput } from "./decide-approval";
+import type { SendChangesToContribution } from "./send-changes-to-contribution";
 
 // A committed decision plus how the chat and notification side effects should
 // describe it. Produced inside the transaction, consumed after it commits.
@@ -29,6 +31,9 @@ export interface DecisionEffect {
   // decision still stands and the session is held, not cancelled — the message
   // tells the operator why nothing moved.
   routingError?: string;
+  // Set when the change request reopened the session that filled a slot, so the
+  // decision's audit trail can say so (ADR-076 §7).
+  contributionChange?: { caseId: string; slot: string; contributorSessionId: string };
 }
 
 export const flowNodesOf = async (
@@ -50,6 +55,7 @@ export class DecisionRouting {
     private readonly sessionStepOutputs: ISessionStepOutputRepository,
     private readonly messages?: ISessionMessageRepository,
     private readonly flowNodes?: IFlowNodeRepository,
+    private readonly contributions?: Pick<SendChangesToContribution, "execute">,
   ) {}
 
   // `changes_requested` always routes back; `rejected` routes back only when the
@@ -79,6 +85,9 @@ export class DecisionRouting {
       });
     }
 
+    const toContribution = await this.sendToContribution(repositories, approval, session);
+    if (toContribution) return toContribution;
+
     const targetNodeId = await this.returnTarget(approval);
     if (!targetNodeId) {
       // Held, not cancelled. The session stays on the approval node with the
@@ -103,6 +112,41 @@ export class DecisionRouting {
     return ok({
       output: { approval, advanced: true, newNodeId: targetNodeId, sessionCompleted: false },
       routedBack: true,
+    });
+  }
+
+  // A change request aimed at a slot goes to the session that filled it, and this
+  // session waits at its first step for the redone contribution. Null when the
+  // approval's target is any other kind.
+  private async sendToContribution(
+    repositories: TransactionalRepositories,
+    approval: Approval,
+    session: Session,
+  ): Promise<Result<DecisionEffect> | null> {
+    const nodes = await flowNodesOf(this.flowNodes, approval.flowId);
+    const config = (nodes.find((node) => node.id === approval.nodeId)?.config ?? {}) as unknown as ApprovalNodeConfig;
+    const target = changesRequestedTargetOf(config);
+    if (target.kind !== "contribution") return null;
+
+    const held = (routingError: string): Result<DecisionEffect> =>
+      ok({
+        output: { approval, advanced: false, newNodeId: null, sessionCompleted: false },
+        routedBack: true,
+        routingError,
+      });
+    if (!this.contributions) return held("Changes cannot be sent back to a contribution here.");
+
+    const sent = await this.contributions.execute({ repositories, approval, session, slot: target.slot });
+    if (sent.error) return sent;
+    if (!sent.data.sent) return held(sent.data.reason);
+    return ok({
+      output: { approval, advanced: true, newNodeId: sent.data.endpointNodeId, sessionCompleted: false },
+      routedBack: true,
+      contributionChange: {
+        caseId: sent.data.caseId,
+        slot: sent.data.slot,
+        contributorSessionId: sent.data.contributorSessionId,
+      },
     });
   }
 
