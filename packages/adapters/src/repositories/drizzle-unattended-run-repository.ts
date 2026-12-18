@@ -19,13 +19,13 @@ export const buildResumableRunsStatement = (staleBefore: Date, limit: number): S
   SELECT ${app_sessions.id} AS id
   FROM ${app_sessions}
   JOIN ${app_flow_nodes} ON ${app_flow_nodes.id} = ${app_sessions.current_node_id}
-  WHERE ${app_sessions.origin} <> 'manual'
+  WHERE (${app_sessions.origin} <> 'manual' OR ${app_flow_nodes.type} = 'handoff')
     AND ${app_sessions.status} = 'active'
     AND ${app_sessions.run_error} IS NULL
     AND ${app_sessions.active_turn_id} IS NULL
     AND ${app_sessions.pending_executions} = '{}'::jsonb
     AND ${app_sessions.awaiting_confirmation_node_id} IS NULL
-    AND ${app_flow_nodes.type} IN ('ai_task', 'email', 'auto', 'mcp')
+    AND ${app_flow_nodes.type} IN ('ai_task', 'email', 'auto', 'mcp', 'handoff')
     AND ${app_sessions.updated_at} < ${staleBefore.toISOString()}::timestamptz
   ORDER BY ${app_sessions.updated_at} ASC
   LIMIT ${limit}

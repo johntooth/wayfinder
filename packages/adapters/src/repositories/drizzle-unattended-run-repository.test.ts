@@ -23,7 +23,11 @@ describe("buildResumableRunsStatement", () => {
     const text = render().sql.toLowerCase();
 
     expect(text).toContain("join");
-    expect(text).toContain("'ai_task', 'email', 'auto', 'mcp'");
+    expect(text).toContain("'ai_task', 'email', 'auto', 'mcp', 'handoff'");
+  });
+
+  it("resumes a waiting handoff step even in a session a person started, since nobody else will", () => {
+    expect(render().sql.toLowerCase()).toContain(`or "app_flow_nodes"."type" = 'handoff'`);
   });
 
   it("binds the cutoff as an ISO timestamp and bounds the batch, oldest first", () => {

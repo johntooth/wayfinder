@@ -1,3 +1,4 @@
+import { contributionFieldKey } from "@wayfinder/domain";
 import type {
   FieldValueSource,
   FlowContextDoc,
@@ -49,6 +50,28 @@ const findStepField = (
   return latest?.fields.find((field) => field.key === fieldKey)?.value;
 };
 
+// A contribution is recorded among the joining step's output fields under a
+// key that names its slot, so it is found by that key whichever step wrote it.
+const findContributionField = (
+  outputs: SessionStepOutput[],
+  slot: string,
+  fieldKey: string,
+): string | undefined => {
+  const key = contributionFieldKey(slot, fieldKey);
+  const newestFirst = [...outputs].sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime());
+  for (const output of newestFirst) {
+    const found = output.fields.find((candidate) => candidate.key === key);
+    if (found) return found.value;
+  }
+  return undefined;
+};
+
+export const lookupContributionField = (
+  outputs: SessionStepOutput[],
+  slot: string,
+  fieldKey: string,
+): string => findContributionField(outputs, slot, fieldKey) ?? "";
+
 export const lookupStepField = (
   outputs: SessionStepOutput[],
   nodeId: string,
@@ -92,6 +115,18 @@ export const resolveFieldValues = async (
         });
       }
       resolved[field.key] = triggerInputText(supplied);
+      continue;
+    }
+    if (source.kind === "contribution") {
+      const value = findContributionField(input.priorStepOutputs, source.slot, source.fieldKey);
+      if (value === undefined) {
+        input.onUnresolvedReference?.({
+          location: field.key,
+          source: "contribution",
+          detail: `No "${source.fieldKey}" has been recorded for the slot "${source.slot}".`,
+        });
+      }
+      resolved[field.key] = value ?? "";
       continue;
     }
     if (source.kind === "step_field") {

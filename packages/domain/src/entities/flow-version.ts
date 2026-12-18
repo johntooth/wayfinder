@@ -1,3 +1,4 @@
+import type { ContributionSlot } from "./contribution-slot";
 import type { TriggerInput } from "./flow-trigger";
 import type { ExtractionSchema } from "./extraction-schema";
 import type { Flow, FlowType } from "./flow";
@@ -20,6 +21,8 @@ export interface FlowSnapshotMeta {
   triggerInputs?: Flow["triggerInputs"];
   // Absent on snapshots published before handoffs existed; reads as none.
   acceptsHandoffsFrom?: Flow["acceptsHandoffsFrom"];
+  // Absent on snapshots published before joins existed; reads as none.
+  contributionSlots?: Flow["contributionSlots"];
 }
 
 // Node as captured in a snapshot. Node `id`s are preserved so a restore can
@@ -106,6 +109,7 @@ export const buildFlowSnapshot = (
     contextDocs: flow.contextDocs,
     triggerInputs: flow.triggerInputs ?? [],
     acceptsHandoffsFrom: flow.acceptsHandoffsFrom ?? [],
+    contributionSlots: flow.contributionSlots ?? [],
   },
   nodes: nodes.map((node) => ({
     id: node.id,
@@ -163,6 +167,9 @@ export const withKnowledgeHashes = (
 
 export const triggerInputsOfSnapshot = (snapshot: FlowSnapshot): TriggerInput[] =>
   snapshot.flow.triggerInputs ?? [];
+
+export const contributionSlotsOfSnapshot = (snapshot: FlowSnapshot): ContributionSlot[] =>
+  snapshot.flow.contributionSlots ?? [];
 
 export const acceptedHandoffSourcesOfSnapshot = (snapshot: FlowSnapshot): string[] =>
   snapshot.flow.acceptsHandoffsFrom ?? [];

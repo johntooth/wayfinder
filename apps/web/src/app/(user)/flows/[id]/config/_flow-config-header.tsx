@@ -5,6 +5,7 @@ import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { FlowTriggersButton } from "@/components/automation/flow-triggers-button";
+import { ContributionSlotsButton } from "@/components/automation/contribution-slots-button";
 import { HandoffAcceptanceButton } from "@/components/automation/handoff-acceptance-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -138,6 +139,7 @@ export function FlowConfigHeader({
       <div className="ml-auto flex items-center gap-2">
         {canManageTriggers && <FlowTriggersButton flowId={flowId} />}
         {canHandoff && <HandoffAcceptanceButton flowId={flowId} />}
+        {canHandoff && <ContributionSlotsButton flowId={flowId} />}
         <Button size="sm" variant="outline" onClick={onAddStep}>
           + Add step
         </Button>

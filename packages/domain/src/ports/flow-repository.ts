@@ -1,3 +1,4 @@
+import type { ContributionSlot } from "../entities/contribution-slot";
 import type { TriggerInput } from "../entities/flow-trigger";
 import type { Flow, FlowContextDoc, FlowPermissionRole, FlowStatus, FlowVisibility, NewFlow } from "../entities/flow";
 import type { Result } from "../result";
@@ -12,6 +13,7 @@ export interface FlowUpdate {
   ownerUserId?: string;
   triggerInputs?: TriggerInput[];
   acceptsHandoffsFrom?: string[];
+  contributionSlots?: ContributionSlot[];
 }
 
 export interface IFlowRepository {

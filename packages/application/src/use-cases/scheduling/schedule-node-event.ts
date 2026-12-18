@@ -14,7 +14,7 @@ import {
   type SessionSchedule,
   type SessionStepOutput,
 } from "@wayfinder/domain";
-import { lookupStepField, resolveFieldValues } from "../../services/resolve-field-values";
+import { lookupContributionField, lookupStepField, resolveFieldValues } from "../../services/resolve-field-values";
 import { computeNextFireAt } from "./compute-next-fire";
 
 export interface ScheduleNodeEventInput {
@@ -153,6 +153,9 @@ export class ScheduleNodeEvent {
     if (source.kind === "trigger_input") {
       const value = input.session.triggerPayload?.inputs[source.inputKey];
       return ok(typeof value === "string" ? value : "");
+    }
+    if (source.kind === "contribution") {
+      return ok(lookupContributionField(input.priorStepOutputs ?? [], source.slot, source.fieldKey));
     }
     return ok(lookupStepField(input.priorStepOutputs ?? [], source.nodeId, source.fieldKey));
   }

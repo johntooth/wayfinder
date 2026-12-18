@@ -421,6 +421,29 @@ describe("PublishFlowVersion", () => {
     expect(result.error).toBeUndefined();
   });
 
+  describe("contribution slots (ADR-076)", () => {
+    const withSlots = (slots: unknown[]) => flows.flows.set("flow-1", makeFlow({ contributionSlots: slots as never }));
+
+    it("refuses to publish slots that repeat a key", async () => {
+      const slot = { key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true };
+      withSlots([slot, slot]);
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.code).toBe("VALIDATION_FAILED");
+      expect(result.error?.message).toContain('repeats the key "finance"');
+    });
+
+    it("publishes the slots into the version", async () => {
+      const slot = { key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true };
+      withSlots([slot]);
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.data?.snapshot.flow.contributionSlots).toEqual([slot]);
+    });
+  });
+
   describe("handoff targets (ADR-075)", () => {
     const publishTarget = async (triggerInputs: Flow["triggerInputs"]) => {
       flows.flows.set("flow-b", makeFlow({ id: "flow-b", name: "Executive sign-off", triggerInputs }));
@@ -448,6 +471,25 @@ describe("PublishFlowVersion", () => {
       expect(result.error?.code).toBe("VALIDATION_FAILED");
       expect(result.error?.message).toContain("target_input_missing");
       expect(result.error?.message).toContain("Hand off");
+    });
+
+    it("refuses a handoff to a contribution slot the target does not declare", async () => {
+      await publishTarget([]);
+      nodes.nodes.set(
+        "node-2",
+        makeNode({
+          id: "node-2",
+          type: "handoff",
+          name: "Hand off",
+          config: {
+            targets: [{ flowId: "flow-b", inputMapping: {}, mode: "continue", assignee: { mode: "source_owner" }, slot: "finance" }],
+          },
+        }),
+      );
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.message).toContain("target_slot_unknown");
     });
 
     it("refuses a handoff to a flow that has no published version", async () => {

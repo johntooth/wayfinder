@@ -36,6 +36,13 @@ describe("encodeSource / decodeSource", () => {
     expect(decodeSource("input:hearing_id", { kind: "ai" })).toEqual(source);
   });
 
+  it("round-trips a contribution source", () => {
+    const source: FieldValueSource = { kind: "contribution", slot: "legal", fieldKey: "clause" };
+
+    expect(encodeSource(source)).toBe("contribution:legal:clause");
+    expect(decodeSource("contribution:legal:clause", { kind: "ai" })).toEqual(source);
+  });
+
   it("encodes No value as `none`", () => {
     expect(encodeSource({ kind: "none" })).toBe("none");
     expect(decodeSource("none", { kind: "ai" })).toEqual({ kind: "none" });

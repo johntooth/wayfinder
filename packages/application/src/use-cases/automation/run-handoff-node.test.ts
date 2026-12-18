@@ -4,12 +4,14 @@ import {
   domainError,
   err,
   ok,
+  type Approval,
   type Case,
   type Flow,
   type FlowNode,
   type FlowVersion,
   type HandoffTarget,
   type NewSessionHandoff,
+  type Result,
   type Session,
   type SessionMessage,
   type SessionUpload,
@@ -88,6 +90,12 @@ interface BuildOptions {
   existing?: SessionHandoff[];
   uploads?: SessionUpload[];
   carryFailure?: boolean;
+  // Handoffs already made in the case, by other sessions.
+  caseRows?: SessionHandoff[];
+  endpointSessions?: Record<string, Session>;
+  sourceApprovals?: Approval[];
+  waitReleased?: boolean;
+  createFailure?: { code: string; message: string };
 }
 
 const build = (options: BuildOptions = {}) => {
@@ -104,6 +112,8 @@ const build = (options: BuildOptions = {}) => {
   const messages: Array<{ content: string }> = [];
   const outputs: Array<{ fields: Array<{ key: string; value: string }> }> = [];
   const carries: Array<{ toSessionId: string; uploadIds: string[] }> = [];
+  const locks: string[] = [];
+  let settles = 0;
   let sessionCounter = 0;
 
   const useCase = new RunHandoffNode({
@@ -126,6 +136,14 @@ const build = (options: BuildOptions = {}) => {
         sessionPatches.push({ id, patch });
         return ok({ id } as Session);
       },
+      findById: async (id: string) => ok(options.endpointSessions?.[id] ?? null),
+    },
+    approvals: { listBySession: async () => ok(options.sourceApprovals ?? []) },
+    settleWaiting: {
+      execute: async () => {
+        settles += 1;
+        return ok({ released: options.waitReleased ?? false, waiting: options.waitReleased ? 0 : 1 });
+      },
     },
     cases: {
       create: async (input) => {
@@ -133,10 +151,16 @@ const build = (options: BuildOptions = {}) => {
         cases.push(created);
         return ok(created);
       },
+      withLock: async <Value,>(caseId: string, action: () => Promise<Result<Value>>) => {
+        locks.push(caseId);
+        return action();
+      },
     },
     handoffs: {
       listBySourceNode: async () => ok(handoffRows),
+      listByCase: async () => ok([...(options.caseRows ?? []), ...handoffRows]),
       create: async (input: NewSessionHandoff) => {
+        if (options.createFailure) return err(domainError(options.createFailure.code as never, options.createFailure.message));
         const row = {
           ...input,
           slot: input.slot ?? null,
@@ -224,7 +248,20 @@ const build = (options: BuildOptions = {}) => {
       priorStepOutputs: [],
     });
 
-  return { run, handoffRows, updates, cases, sessionPatches, starts, audit, messages, outputs, carries };
+  return {
+    run,
+    handoffRows,
+    updates,
+    cases,
+    sessionPatches,
+    starts,
+    audit,
+    messages,
+    outputs,
+    carries,
+    locks,
+    settleCalls: () => settles,
+  };
 };
 
 describe("RunHandoffNode", () => {
@@ -491,3 +528,179 @@ describe("RunHandoffNode — carried documents", () => {
   });
 });
 
+
+describe("RunHandoffNode — contribution slots", () => {
+  const slotted = (overrides: Partial<HandoffTarget> = {}) => target({ slot: "finance", ...overrides });
+
+  const slotFlow = (overrides: Partial<Flow> = {}) =>
+    flow("flow-b", {
+      triggerInputs: [amountInput],
+      acceptsHandoffsFrom: ["flow-a"],
+      contributionSlots: [
+        { key: "finance", label: "Finance", sourceFlowIds: [], fields: [{ key: "amount", label: "Amount" }], required: true },
+      ],
+      ...overrides,
+    });
+
+  it("files the handoff in the slot, reporting the source's outcome and who decided it", async () => {
+    const harness = build({
+      targetFlows: { "flow-b": slotFlow() },
+      sourceApprovals: [
+        { status: "approved", decidedAt: new Date("2026-12-17T00:00:00.000Z"), decidedByUserId: "finance-lead" } as Approval,
+      ],
+    });
+
+    const result = await harness.run({ targets: [slotted()] });
+
+    expect(result.error).toBeUndefined();
+    expect(harness.handoffRows[0]).toMatchObject({
+      slot: "finance",
+      status: "completed",
+      toSessionId: "session-b1",
+      result: { status: "approved", decidedByUserId: "finance-lead" },
+    });
+    expect(harness.handoffRows[0]!.resultSha256).toMatch(/^sha:/);
+    expect(harness.audit.map((event) => event.action)).toEqual([
+      "handoff.created",
+      "handoff.delivered",
+      "contribution.received",
+    ]);
+    expect(harness.audit.at(-1)!.metadata).toMatchObject({ caseId: "case-1", slot: "finance", status: "approved" });
+  });
+
+  it("serialises the arrival under the case lock", async () => {
+    const harness = build({ targetFlows: { "flow-b": slotFlow() } });
+
+    await harness.run({ targets: [slotted()] });
+
+    expect(harness.locks).toEqual(["case-1"]);
+  });
+
+  it("joins the endpoint session the case already has instead of starting another", async () => {
+    const endpoint = { id: "endpoint-session", userId: "exec-1", caseId: "case-existing" } as Session;
+    const earlier = {
+      id: "earlier",
+      toFlowId: "flow-b",
+      toSessionId: "endpoint-session",
+      slot: "legal",
+      status: "completed",
+      caseId: "case-existing",
+    } as SessionHandoff;
+    const harness = build({
+      targetFlows: { "flow-b": slotFlow() },
+      caseRows: [earlier],
+      endpointSessions: { "endpoint-session": endpoint },
+    });
+
+    const result = await harness.run({ session: session({ caseId: "case-existing" }), targets: [slotted()] });
+
+    expect(harness.starts).toHaveLength(0);
+    expect(harness.handoffRows[0]).toMatchObject({ toSessionId: "endpoint-session", slot: "finance" });
+    expect(result.data?.delivered.map((delivered) => delivered.id)).toEqual(["endpoint-session"]);
+  });
+
+  it("does not take a failed earlier handoff for the endpoint", async () => {
+    const failed = { id: "f", toFlowId: "flow-b", toSessionId: "dead", slot: "legal", status: "failed", caseId: "case-existing" } as SessionHandoff;
+    const harness = build({ targetFlows: { "flow-b": slotFlow() }, caseRows: [failed] });
+
+    await harness.run({ session: session({ caseId: "case-existing" }), targets: [slotted()] });
+
+    expect(harness.starts).toHaveLength(1);
+  });
+
+  it("refuses a slot the target does not declare, before writing anything", async () => {
+    const harness = build({ targetFlows: { "flow-b": slotFlow() } });
+
+    const result = await harness.run({ targets: [slotted({ slot: "legal" })] });
+
+    expect(result.error?.message).toContain('"legal"');
+    expect(harness.handoffRows).toHaveLength(0);
+  });
+
+  it("refuses a slot that names the flows it accepts when the source is not one of them", async () => {
+    const harness = build({
+      targetFlows: {
+        "flow-b": slotFlow({
+          contributionSlots: [{ key: "finance", label: "Finance", sourceFlowIds: ["flow-z"], fields: [], required: true }],
+        }),
+      },
+    });
+
+    const result = await harness.run({ targets: [slotted()] });
+
+    expect(result.error?.code).toBe("FORBIDDEN");
+    expect(result.error?.message).toContain("Finance");
+    expect(harness.handoffRows).toHaveLength(0);
+  });
+
+  it("explains a slot that already holds a contribution", async () => {
+    const harness = build({
+      targetFlows: { "flow-b": slotFlow() },
+      createFailure: { code: "CONFLICT", message: "duplicate" },
+    });
+
+    const result = await harness.run({ targets: [slotted()] });
+
+    expect(result.error?.message).toContain("already holds a contribution");
+  });
+});
+
+describe("RunHandoffNode — waiting for results", () => {
+  const waiting = (overrides: Partial<HandoffTarget> = {}) => target({ mode: "wait", ...overrides });
+
+  it("files each waited-on handoff in an implicit slot of the waiting step, leaving it open until the target reports", async () => {
+    const harness = build();
+
+    const result = await harness.run({ targets: [waiting()] });
+
+    expect(harness.handoffRows[0]).toMatchObject({ slot: "wait:session-a:handoff-node", mode: "wait", status: "delivered" });
+    expect(harness.handoffRows[0]!.result).toBeNull();
+    expect(result.data?.awaiting).toBe(true);
+    expect(harness.audit.map((event) => event.action)).not.toContain("contribution.received");
+  });
+
+  it("does not lock the case, since no endpoint is shared", async () => {
+    const harness = build();
+
+    await harness.run({ targets: [waiting()] });
+
+    expect(harness.locks).toEqual([]);
+  });
+
+  it("checks again on a re-run and goes on once every target has reported", async () => {
+    const first = build();
+    await first.run({ targets: [waiting()] });
+    const rerun = build({ existing: first.handoffRows, waitReleased: true });
+
+    const result = await rerun.run({ targets: [waiting()] });
+
+    expect(rerun.starts).toHaveLength(0);
+    expect(rerun.settleCalls()).toBe(1);
+    expect(result.data).toMatchObject({ delivered: [], awaiting: false });
+  });
+
+  it("keeps waiting on a re-run while a target has not reported", async () => {
+    const first = build();
+    await first.run({ targets: [waiting()] });
+    const rerun = build({ existing: first.handoffRows, waitReleased: false });
+
+    expect((await rerun.run({ targets: [waiting()] })).data?.awaiting).toBe(true);
+  });
+
+  it("does not wait on a step whose targets all continue", async () => {
+    const harness = build();
+
+    const result = await harness.run({});
+
+    expect(harness.settleCalls()).toBe(0);
+    expect(result.data?.awaiting).toBe(false);
+  });
+
+  it("does not wait in a test run", async () => {
+    const harness = build();
+
+    const result = await harness.run({ session: session({ mode: "test" }), targets: [waiting()] });
+
+    expect(result.data?.awaiting).toBe(false);
+  });
+});
