@@ -156,6 +156,52 @@ describe("resolveFieldValues", () => {
     expect(result.data).toEqual({ chosen_vendor: "" });
   });
 
+  it("reads a contribution from what the join recorded, without calling the model", async () => {
+    const model = makeLanguageModel({});
+    const result = await resolveFieldValues(model, {
+      ...baseInput,
+      fields: [field("budget"), field("verdict")],
+      valueSources: {
+        budget: { kind: "contribution", slot: "finance", fieldKey: "budget" },
+        verdict: { kind: "contribution", slot: "finance", fieldKey: "status" },
+      },
+      priorStepOutputs: [
+        stepOutput(
+          "join",
+          [
+            { key: "slot_finance_budget", value: "10" },
+            { key: "slot_finance_status", value: "approved" },
+          ],
+          new Date("2026-01-01"),
+        ),
+      ],
+    });
+
+    expect(result.data).toEqual({ budget: "10", verdict: "approved" });
+    expect(model.generateObject).not.toHaveBeenCalled();
+  });
+
+  it("reads the newest recording of a contribution, and reports one that was never recorded", async () => {
+    const model = makeLanguageModel({});
+    const unresolved: UnresolvedReference[] = [];
+    const result = await resolveFieldValues(model, {
+      ...baseInput,
+      fields: [field("a"), field("b")],
+      valueSources: {
+        a: { kind: "contribution", slot: "finance", fieldKey: "status" },
+        b: { kind: "contribution", slot: "legal", fieldKey: "status" },
+      },
+      priorStepOutputs: [
+        stepOutput("join", [{ key: "slot_finance_status", value: "waiting" }], new Date("2026-01-01")),
+        stepOutput("join", [{ key: "slot_finance_status", value: "approved" }], new Date("2026-02-01")),
+      ],
+      onUnresolvedReference: (reference) => unresolved.push(reference),
+    });
+
+    expect(result.data).toEqual({ a: "approved", b: "" });
+    expect(unresolved).toEqual([expect.objectContaining({ location: "b", source: "contribution" })]);
+  });
+
   it("sends only ai fields to the model and merges all sources", async () => {
     const model = makeLanguageModel({ summary: "A summary" });
     const result = await resolveFieldValues(model, {

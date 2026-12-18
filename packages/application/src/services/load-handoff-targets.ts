@@ -1,4 +1,5 @@
 import {
+  contributionSlotsOfSnapshot,
   handoffTargetsOf,
   ok,
   triggerInputsOfSnapshot,
@@ -35,7 +36,11 @@ export const loadHandoffTargets = async (
     const available = flow.data && !flow.data.deletedAt && version.data;
     targets[flowId] =
       available && version.data
-        ? { name: flow.data!.name, triggerInputs: triggerInputsOfSnapshot(version.data.snapshot) }
+        ? {
+            name: flow.data!.name,
+            triggerInputs: triggerInputsOfSnapshot(version.data.snapshot),
+            contributionSlots: contributionSlotsOfSnapshot(version.data.snapshot),
+          }
         : null;
   }
   return ok(targets);

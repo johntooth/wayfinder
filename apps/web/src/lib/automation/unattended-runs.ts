@@ -93,6 +93,7 @@ export const buildAdvanceUnattendedRun = (container: Container): AdvanceUnattend
       );
       return !enabled.error && enabled.data === true;
     },
+    join: container.useCases.evaluateJoin,
     incidents: container.useCases.notifyUnattendedIncident,
     sessionCompleteNotifier: container.useCases.notifyOnSessionComplete,
     newId: () => globalThis.crypto.randomUUID(),

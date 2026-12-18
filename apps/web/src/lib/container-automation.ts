@@ -14,7 +14,10 @@ import {
   RunEmailNode,
   CarryHandoffDocuments,
   RunHandoffNode,
+  SetContributionSlots,
   SetHandoffAcceptance,
+  EvaluateJoin,
+  SettleWaitingHandoffs,
   SetTriggerInputs,
   SetWebhookHmac,
   StartFlowFromWebhook,
@@ -130,6 +133,16 @@ export const buildAutomation = (deps: AutomationDependencies) => {
     sessionMessages: deps.sessionMessages,
   });
 
+  const settleWaitingHandoffs = new SettleWaitingHandoffs({
+    handoffs: sessionHandoffs,
+    sessions: deps.sessions,
+    approvals: deps.approvals,
+    flows: deps.flows,
+    sessionStepOutputs: deps.sessionStepOutputs,
+    auditLogger: deps.auditLogger,
+    sha256Hex,
+  });
+
   const listTriggerRuns = new ListTriggerRuns({ runs: unattendedRuns, graph, approvals: deps.approvals });
 
   // 60 calls a minute per flow, with a burst of 60 (ADR-064 §3). Per instance,
@@ -165,6 +178,8 @@ export const buildAutomation = (deps: AutomationDependencies) => {
         users: deps.users,
         reportingLine: deps.reportingLineResolver,
         sessions: deps.sessions,
+        approvals: deps.approvals,
+        settleWaiting: settleWaitingHandoffs,
         cases,
         handoffs: sessionHandoffs,
         startRun: startUnattendedRun,
@@ -184,6 +199,13 @@ export const buildAutomation = (deps: AutomationDependencies) => {
         newId: () => globalThis.crypto.randomUUID(),
       }),
       setHandoffAcceptance: new SetHandoffAcceptance(deps.flows),
+      setContributionSlots: new SetContributionSlots(deps.flows),
+      evaluateJoin: new EvaluateJoin({
+        flowVersions: deps.flowVersions,
+        handoffs: sessionHandoffs,
+        sessionStepOutputs: deps.sessionStepOutputs,
+        auditLogger: deps.auditLogger,
+      }),
       notifyUnattendedIncident: new NotifyUnattendedIncident(
         deps.notificationLog,
         deps.emailSender,

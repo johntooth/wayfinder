@@ -25,7 +25,8 @@ export interface UnattendedStepRunners {
   runAuto: (input: RunAutoNodeInput) => Promise<Result<RunAutoNodeOutput>>;
   // Starts an analyse step's session run; the step resumes when the run settles.
   runAnalyse: (input: RunAnalyseNodeInput) => Promise<Result<RunAnalyseNodeOutput>>;
-  // Starts the flows a handoff step names; the step is done once they exist.
+  // Starts the flows a handoff step names; the step is done once they exist, or
+  // once they have reported when it waits for their results.
   runHandoff: (input: RunHandoffNodeInput) => Promise<Result<RunHandoffNodeOutput>>;
   runMcp: (input: RunMcpNodeInput) => Promise<Result<RunMcpNodeOutput>>;
   // Applies a synchronous auto/MCP completion, which advances the session itself.
@@ -124,7 +125,8 @@ export const runUnattendedStep = async (
         messages,
         priorStepOutputs: context.priorStepOutputs,
       });
-      return result.error ? failed(result.error) : { kind: "done" };
+      if (result.error) return failed(result.error);
+      return result.data.awaiting ? { kind: "waiting", needsPerson: false } : { kind: "done" };
     }
     case "scheduled": {
       const result = await runners.scheduleNode({

@@ -215,11 +215,16 @@ export type HandoffAssignee =
 
 // One flow a handoff step starts (ADR-075 §2). `inputMapping` binds each of the
 // target's declared trigger inputs, keyed by input key, through the usual
-// value-source picker. Waiting for the result (`wait`) arrives with joins.
+// value-source picker.
 export interface HandoffTarget {
   flowId: string;
   inputMapping: Record<string, FieldValueSource>;
-  mode: "continue";
+  // `continue` goes on at once; `wait` parks the source step until the target
+  // reports a result (ADR-076 §2).
+  mode: "continue" | "wait";
+  // The contribution slot this handoff fills on the target flow (ADR-076 §1).
+  // Absent hands over with no join. A waiting target is its own implicit slot.
+  slot?: string;
   assignee: HandoffAssignee;
   // Which of the source session's uploads are copied into the target session
   // (ADR-077 §3). Absent reads as `none`. `selected` copies the uploads made

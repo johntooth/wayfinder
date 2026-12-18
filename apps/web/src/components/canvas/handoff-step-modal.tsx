@@ -25,12 +25,14 @@ import {
   emptyTargetForm,
   handoffConfigFromForm,
   handoffFormFromConfig,
+  joinOptions,
   setCarryChoice,
   setTargetFlow,
   toggleCarryStep,
   type CarryDocumentsChoice,
   type HandoffForm,
   type HandoffTargetForm,
+  type JoinChoice,
 } from "./handoff-step-model";
 import { PersonPicker } from "./person-picker";
 
@@ -81,6 +83,7 @@ function TargetRow({
 }: TargetRowProps) {
   const inputs = trpc.handoff.targetInputs.useQuery({ flowId: target.flowId }, { enabled: Boolean(target.flowId) });
   const declared: TriggerInput[] = inputs.data ?? [];
+  const slots = trpc.handoff.targetSlots.useQuery({ flowId: target.flowId }, { enabled: Boolean(target.flowId) });
   const chosen = candidates.find((candidate) => candidate.id === target.flowId);
   const rowId = `handoff-target-${index}`;
 
@@ -140,6 +143,27 @@ function TargetRow({
           ))}
         </fieldset>
       )}
+
+      <div className="space-y-1">
+        <Label htmlFor={`${rowId}-join`}>After it starts</Label>
+        <select
+          id={`${rowId}-join`}
+          className={SELECT_CLASS}
+          value={target.join}
+          onChange={(event) => onChange({ ...target, join: event.target.value as JoinChoice })}
+        >
+          {joinOptions(slots.data ?? [], target.join).map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {target.join === "wait" && (
+          <p className="text-[12px] text-[#736d5f]">
+            This step pauses until the new session finishes, then carries on with how it ended.
+          </p>
+        )}
+      </div>
 
       <div className="space-y-1">
         <Label htmlFor={`${rowId}-documents`}>Documents to send along</Label>

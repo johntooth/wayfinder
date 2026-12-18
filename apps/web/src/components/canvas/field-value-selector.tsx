@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import type { FieldValueSource, PriorStepField, TemplateField, TriggerInput } from "@wayfinder/domain";
+import type { ContributionSlot, FieldValueSource, PriorStepField, TemplateField, TriggerInput } from "@wayfinder/domain";
 import { Input } from "@/components/ui/input";
 
 const SELECT_CLASS =
@@ -12,6 +12,7 @@ export const encodeSource = (source: FieldValueSource): string => {
   if (source.kind === "none") return "none";
   if (source.kind === "literal") return "literal";
   if (source.kind === "trigger_input") return `input:${source.inputKey}`;
+  if (source.kind === "contribution") return `contribution:${source.slot}:${source.fieldKey}`;
   return `step:${source.nodeId}:${source.fieldKey}`;
 };
 
@@ -22,6 +23,10 @@ export const decodeSource = (raw: string, previous: FieldValueSource): FieldValu
     return { kind: "literal", value: previous.kind === "literal" ? previous.value : "" };
   }
   if (raw.startsWith("input:")) return { kind: "trigger_input", inputKey: raw.slice("input:".length) };
+  if (raw.startsWith("contribution:")) {
+    const [, slot, fieldKey] = raw.split(":");
+    return { kind: "contribution", slot: slot ?? "", fieldKey: fieldKey ?? "" };
+  }
   const [, nodeId, fieldKey] = raw.split(":");
   return { kind: "step_field", nodeId: nodeId ?? "", fieldKey: fieldKey ?? "" };
 };
@@ -30,6 +35,10 @@ export const decodeSource = (raw: string, previous: FieldValueSource): FieldValu
 // editor so every value picker can offer them without threading a prop
 // through each step's config modal.
 export const TriggerInputsContext = createContext<TriggerInput[]>([]);
+
+// The slots the flow declares for other flows to fill (ADR-076), so a step after
+// the join can read what they carried.
+export const ContributionSlotsContext = createContext<ContributionSlot[]>([]);
 
 interface StepGroup {
   stepNumber: number;
@@ -74,6 +83,7 @@ export function FieldValueSelector({
 }: FieldValueSelectorProps) {
   const groups = groupPriorStepFields(priorStepFields);
   const triggerInputs = useContext(TriggerInputsContext);
+  const contributionSlots = useContext(ContributionSlotsContext);
   return (
     <div className="space-y-1">
       <select
@@ -91,6 +101,17 @@ export function FieldValueSelector({
             ))}
           </optgroup>
         )}
+        {contributionSlots
+          .filter((slot) => slot.fields.length > 0)
+          .map((slot) => (
+            <optgroup key={slot.key} label={`Contribution: ${slot.label}`}>
+              {slot.fields.map((field) => (
+                <option key={field.key} value={`contribution:${slot.key}:${field.key}`}>
+                  {slot.label} — {field.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
         {groups.map((group) => (
           <optgroup key={group.stepNumber} label={`${group.stepNumber}. ${group.stepName}`}>
             {group.fields.map((prior) => (

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  contributionSlotsOfSnapshot,
   buildExtractionSnapshot,
   buildFlowSnapshot,
   flowEdgesFromSnapshot,
@@ -67,9 +68,19 @@ describe("buildFlowSnapshot", () => {
       contextDocs: [],
       triggerInputs: [],
       acceptsHandoffsFrom: [],
+      contributionSlots: [],
     });
     expect(snapshot.flow).not.toHaveProperty("ownerUserId");
     expect(snapshot.flow).not.toHaveProperty("createdAt");
+  });
+
+  it("freezes the flow's contribution slots, reading none from a snapshot published before they existed", () => {
+    const slots = [{ key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true }];
+    const snapshot = buildFlowSnapshot({ ...makeFlow(), contributionSlots: slots }, [], []);
+
+    expect(contributionSlotsOfSnapshot(snapshot)).toEqual(slots);
+    const { contributionSlots: _omitted, ...older } = snapshot.flow;
+    expect(contributionSlotsOfSnapshot({ ...snapshot, flow: older })).toEqual([]);
   });
 
   // A running session reads the inputs of the version it is pinned to, so a
