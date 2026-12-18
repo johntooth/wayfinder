@@ -20,7 +20,7 @@ import {
   uuid,
   vector,
 } from "drizzle-orm/pg-core";
-import type { ExtractionFieldResult, ModelStamp, RunStage, FlowPermission, FlowSnapshot, FlowVersionStatus, FlowVisibility } from "@wayfinder/domain";
+import type { ContributionSlot, ExtractionFieldResult, ModelStamp, RunStage, FlowPermission, FlowSnapshot, FlowVersionStatus, FlowVisibility } from "@wayfinder/domain";
 import type {
   AiTurnPayload,
   PendingExecutions,
@@ -71,6 +71,9 @@ export const app_flows = pgTable(
     // Flow ids whose handoff steps may start this flow (ADR-075 §3). Null reads
     // as none; copied into each published snapshot.
     accepts_handoffs_from: jsonb("accepts_handoffs_from").$type<string[]>(),
+    // Where other flows' work lands when this flow is the end of a join
+    // (ADR-076 §1). Null reads as none; copied into each published snapshot.
+    contribution_slots: jsonb("contribution_slots").$type<ContributionSlot[]>(),
     deleted_at: timestamp("deleted_at", { withTimezone: true }),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

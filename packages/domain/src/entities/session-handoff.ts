@@ -59,6 +59,9 @@ export interface SessionHandoffUpdate {
   toSessionId?: string | null;
   status?: HandoffStatus;
   carriedDocuments?: CarriedDocumentRecord[];
+  // The outcome the contribution reported, and its hash (ADR-076 §4).
+  result?: Record<string, unknown> | null;
+  resultSha256?: string | null;
 }
 
 // The audit actions a handoff writes (ADR-075 §7).

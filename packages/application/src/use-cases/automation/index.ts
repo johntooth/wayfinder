@@ -9,3 +9,6 @@ export * from "./resume-stalled-runs";
 export * from "./run-handoff-node";
 export * from "./set-handoff-acceptance";
 export * from "./carry-handoff-documents";
+export * from "./evaluate-join";
+export * from "./settle-waiting-handoffs";
+export * from "./set-contribution-slots";

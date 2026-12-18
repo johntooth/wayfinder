@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { triggerInputsOfSnapshot } from "@wayfinder/domain";
+import { contributionSlotsOfSnapshot, joinStateOf, slotStatusesOf, triggerInputsOfSnapshot } from "@wayfinder/domain";
 import { authenticatedProcedure, canOversee, router, type TrpcContext } from "../trpc";
 import { discoverablePublishedFlows } from "../discoverable-flows";
 import { canOpenSession } from "../session-openable";
@@ -8,6 +8,14 @@ import { toTrpcError } from "../trpc-errors";
 import { canEditFlow } from "./flow";
 
 type Caller = TrpcContext & { userId: string };
+
+const slotInput = z.object({
+  key: z.string().max(60),
+  label: z.string().max(120),
+  sourceFlowIds: z.array(z.string().guid()).max(100),
+  fields: z.array(z.object({ key: z.string().max(60), label: z.string().max(120) })).max(50),
+  required: z.boolean(),
+});
 
 // Handoff configuration follows the "Hand off between flows" permission, as the
 // Triggers dialog follows the webhook one: owning the flow is not enough on its
@@ -53,6 +61,47 @@ export const handoffRouter = router({
       if (version?.error) throw toTrpcError(version.error);
       if (!version?.data) throw new TRPCError({ code: "NOT_FOUND", message: "That flow is not published." });
       return triggerInputsOfSnapshot(version.data.snapshot);
+    }),
+
+  // The slots a target's published version declares, which a handoff step can fill.
+  targetSlots: authenticatedProcedure
+    .input(z.object({ flowId: z.string().guid() }))
+    .query(async ({ ctx, input }) => {
+      requireHandoffAuthor(ctx);
+      const visible = (await discoverablePublishedFlows(ctx)).some((flow) => flow.id === input.flowId);
+      const version = visible ? await ctx.container.repos.flowVersions.latestPublished(input.flowId) : null;
+      if (version?.error) throw toTrpcError(version.error);
+      if (!version?.data) throw new TRPCError({ code: "NOT_FOUND", message: "That flow is not published." });
+      return contributionSlotsOfSnapshot(version.data.snapshot);
+    }),
+
+  // The slots this flow declares, and the flows an author could name as sources.
+  contributionSlots: authenticatedProcedure
+    .input(z.object({ flowId: z.string().guid() }))
+    .query(async ({ ctx, input }) => {
+      requireHandoffAuthor(ctx);
+      await requireFlowEditor(ctx, input.flowId);
+      const [flow, visible] = await Promise.all([
+        ctx.container.repos.flows.findById(input.flowId),
+        discoverablePublishedFlows(ctx),
+      ]);
+      if (flow.error) throw toTrpcError(flow.error);
+      return {
+        slots: flow.data?.contributionSlots ?? [],
+        candidates: visible
+          .filter((candidate) => candidate.id !== input.flowId && candidate.flowType === "guided")
+          .map((candidate) => ({ id: candidate.id, name: candidate.name })),
+      };
+    }),
+
+  setContributionSlots: authenticatedProcedure
+    .input(z.object({ flowId: z.string().guid(), slots: z.array(slotInput).max(20) }))
+    .mutation(async ({ ctx, input }) => {
+      requireHandoffAuthor(ctx);
+      await requireFlowEditor(ctx, input.flowId);
+      const result = await ctx.container.useCases.setContributionSlots.execute(input);
+      if (result.error) throw toTrpcError(result.error);
+      return { slots: result.data.contributionSlots ?? [] };
     }),
 
   // Which flows may start this one, and the flows an author could add.
@@ -109,5 +158,33 @@ export const handoffRouter = router({
         resultSha256: handoff.resultSha256,
         carriedDocuments: handoff.carriedDocuments,
       }));
+    }),
+
+  // Which contribution slots a handoff-started session has had filled, derived
+  // from the case's handoff rows. Null when no slots apply to it.
+  joinStatus: authenticatedProcedure
+    .input(z.object({ sessionId: z.string().guid() }))
+    .query(async ({ ctx, input }) => {
+      const viewer = { userId: ctx.userId, canOverride: canOversee(ctx) };
+      if (!(await canOpenSession(ctx.container, input.sessionId, viewer))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this session." });
+      }
+      const session = await ctx.container.repos.sessions.findById(input.sessionId);
+      if (session.error) throw toTrpcError(session.error);
+      const { data } = session;
+      if (data?.origin !== "handoff" || !data.caseId || !data.flowVersionId) return null;
+
+      const version = await ctx.container.repos.flowVersions.getById(data.flowVersionId);
+      if (version.error) throw toTrpcError(version.error);
+      const slots = version.data ? contributionSlotsOfSnapshot(version.data.snapshot) : [];
+      if (slots.length === 0) return null;
+
+      const rows = await ctx.container.repos.sessionHandoffs.listByCase(data.caseId);
+      if (rows.error) throw toTrpcError(rows.error);
+      const statuses = slotStatusesOf(
+        slots,
+        rows.data.filter((handoff) => handoff.toSessionId === input.sessionId),
+      );
+      return { released: joinStateOf(statuses).released, slots: statuses };
     }),
 });

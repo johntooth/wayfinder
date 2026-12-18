@@ -21,10 +21,20 @@ const flowRow = (id: string, name: string, accepts: string[] = []) => ({
   permissions: [],
   acceptsHandoffsFrom: accepts,
   triggerInputs: [],
+  contributionSlots: [] as unknown[],
 });
+
+const REVIEW_SLOT = {
+  key: "legal",
+  label: "Legal review",
+  sourceFlowIds: [SOURCE],
+  fields: [{ key: "clause", label: "Clause" }],
+  required: true,
+};
 
 const makeContainer = () => {
   const setHandoffAcceptance = { execute: vi.fn(async () => ({ data: { acceptsHandoffsFrom: [SOURCE] } })) };
+  const setContributionSlots = { execute: vi.fn(async () => ({ data: { contributionSlots: [REVIEW_SLOT] } })) };
   const flows = [flowRow(SOURCE, "Triage"), flowRow(TARGET, "Executive sign-off", [SOURCE])];
   const container = {
     services: { errorLogger: { log: async () => undefined } },
@@ -34,7 +44,14 @@ const makeContainer = () => {
         latestPublished: async (flowId: string) => ({
           data:
             flowId === TARGET
-              ? { snapshot: { flow: { triggerInputs: [{ key: "amount", label: "Amount", type: "number", required: true }] } } }
+              ? {
+                  snapshot: {
+                    flow: {
+                      triggerInputs: [{ key: "amount", label: "Amount", type: "number", required: true }],
+                      contributionSlots: [REVIEW_SLOT],
+                    },
+                  },
+                }
               : null,
         }),
       },
@@ -47,9 +64,10 @@ const makeContainer = () => {
       listFlows: { execute: async () => ({ data: flows }) },
       resolveGroupAuthorization: { execute: async () => ({ data: { memberships: [] } }) },
       setHandoffAcceptance,
+      setContributionSlots,
     },
   } as unknown as Container;
-  return { container, setHandoffAcceptance };
+  return { container, setHandoffAcceptance, setContributionSlots };
 };
 
 const ownerWith = (container: Container, permissions: PermissionKey[], isAdmin = false) =>
@@ -109,5 +127,43 @@ describe("handoff router — Hand off between flows", () => {
     await caller.handoff.setAcceptance({ flowId: SOURCE, sourceFlowIds: [TARGET] });
 
     expect(setHandoffAcceptance.execute).toHaveBeenCalledWith({ flowId: SOURCE, sourceFlowIds: [TARGET] });
+  });
+
+  it("returns the slots a visible target's published version declares", async () => {
+    const { container } = makeContainer();
+    const caller = ownerWith(container, ["flow:handoff"]);
+
+    expect(await caller.handoff.targetSlots({ flowId: TARGET })).toEqual([REVIEW_SLOT]);
+  });
+
+  it("refuses the slots of a flow with no published version", async () => {
+    const { container } = makeContainer();
+    const caller = ownerWith(container, ["flow:handoff"]);
+
+    await expect(caller.handoff.targetSlots({ flowId: HIDDEN })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("reads and saves the slots of a flow the caller edits", async () => {
+    const { container, setContributionSlots } = makeContainer();
+    const caller = ownerWith(container, ["flow:handoff"]);
+
+    const saved = await caller.handoff.setContributionSlots({ flowId: SOURCE, slots: [REVIEW_SLOT] });
+
+    expect(setContributionSlots.execute).toHaveBeenCalledWith({ flowId: SOURCE, slots: [REVIEW_SLOT] });
+    expect(saved).toEqual({ slots: [REVIEW_SLOT] });
+    expect((await caller.handoff.contributionSlots({ flowId: SOURCE })).candidates).toEqual([
+      { id: TARGET, name: "Executive sign-off" },
+    ]);
+  });
+
+  it("refuses slot changes from a flow owner without the permission", async () => {
+    const { container, setContributionSlots } = makeContainer();
+    const caller = ownerWith(container, []);
+
+    await expect(caller.handoff.contributionSlots({ flowId: SOURCE })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.handoff.setContributionSlots({ flowId: SOURCE, slots: [] })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(setContributionSlots.execute).not.toHaveBeenCalled();
   });
 });

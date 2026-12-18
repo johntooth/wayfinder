@@ -34,6 +34,14 @@ const toHandoff = (row: HandoffRow): SessionHandoff => ({
   updatedAt: row.updated_at,
 });
 
+// postgres-js reports the SQLSTATE on the error, which drizzle may wrap as the cause.
+export const isUniqueViolation = (error: unknown): boolean => {
+  const code = (candidate: unknown): unknown =>
+    typeof candidate === "object" && candidate !== null ? (candidate as { code?: unknown }).code : undefined;
+  const cause = typeof error === "object" && error !== null ? (error as { cause?: unknown }).cause : undefined;
+  return code(error) === "23505" || code(cause) === "23505";
+};
+
 const failed = (message: string, cause: unknown) => err(domainError("INFRA_FAILURE", message, cause));
 
 export class DrizzleSessionHandoffRepository implements ISessionHandoffRepository {
@@ -59,6 +67,9 @@ export class DrizzleSessionHandoffRepository implements ISessionHandoffRepositor
       if (!row) return err(domainError("INFRA_FAILURE", "Handoff insert returned no row."));
       return ok(toHandoff(row));
     } catch (cause) {
+      if (isUniqueViolation(cause)) {
+        return err(domainError("CONFLICT", "That contribution slot already holds a contribution.", cause));
+      }
       return failed("Failed to record the handoff.", cause);
     }
   }
@@ -71,6 +82,8 @@ export class DrizzleSessionHandoffRepository implements ISessionHandoffRepositor
           ...(patch.toSessionId !== undefined ? { to_session_id: patch.toSessionId } : {}),
           ...(patch.status !== undefined ? { status: patch.status } : {}),
           ...(patch.carriedDocuments !== undefined ? { carried_documents: patch.carriedDocuments } : {}),
+          ...(patch.result !== undefined ? { result: patch.result } : {}),
+          ...(patch.resultSha256 !== undefined ? { result_sha256: patch.resultSha256 } : {}),
           updated_at: new Date(),
         })
         .where(eq(app_session_handoffs.id, id))

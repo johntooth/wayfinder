@@ -6,6 +6,7 @@ import {
   handoffConfigFromForm,
   handoffFormFromConfig,
   handoffSubtitle,
+  joinOptions,
   setCarryChoice,
   setTargetFlow,
   toggleCarryStep,
@@ -40,6 +41,7 @@ describe("handoffFormFromConfig", () => {
       assignee: { mode: "named_user", userId: "u1" },
       carryDocuments: "none",
       carryFromSteps: [],
+      join: "continue",
     });
   });
 
@@ -150,5 +152,52 @@ describe("handoffConfigFromForm", () => {
     });
 
     expect(problems).toEqual(["Target 1 has no flow chosen.", "Target 2 names a user to assign but none is chosen."]);
+  });
+});
+
+describe("joining after the handoff", () => {
+  it("carries on by default", () => {
+    expect(emptyTargetForm().join).toBe("continue");
+    expect(handoffConfigFromForm({ targets: [{ ...emptyTargetForm(), flowId: "b" }] }).config.targets[0]).not.toHaveProperty("slot");
+  });
+
+  it("saves a waiting target as one that waits, with no slot", () => {
+    const { config, problems } = handoffConfigFromForm({ targets: [{ ...emptyTargetForm(), flowId: "b", join: "wait" }] });
+
+    expect(problems).toEqual([]);
+    expect(config.targets[0]).toMatchObject({ mode: "wait" });
+    expect(config.targets[0]).not.toHaveProperty("slot");
+  });
+
+  it("saves a target that fills a slot as one that carries on and names the slot", () => {
+    const { config } = handoffConfigFromForm({ targets: [{ ...emptyTargetForm(), flowId: "b", join: "slot:finance" }] });
+
+    expect(config.targets[0]).toMatchObject({ mode: "continue", slot: "finance" });
+  });
+
+  it("reads each choice back from a saved step", () => {
+    const read = (extra: Record<string, unknown>) =>
+      handoffFormFromConfig({
+        targets: [{ flowId: "b", inputMapping: {}, mode: "continue", assignee: { mode: "source_owner" }, ...extra }],
+      }).targets[0]!.join;
+
+    expect(read({})).toBe("continue");
+    expect(read({ mode: "wait" })).toBe("wait");
+    expect(read({ slot: "finance" })).toBe("slot:finance");
+  });
+
+  it("offers carrying on and waiting, then each slot the target declares", () => {
+    expect(joinOptions([])).toEqual([
+      { value: "continue", label: "Carry on straight away" },
+      { value: "wait", label: "Wait for its result" },
+    ]);
+    expect(joinOptions([{ key: "finance", label: "Finance" }]).at(-1)).toEqual({
+      value: "slot:finance",
+      label: 'Fill the "Finance" slot',
+    });
+  });
+
+  it("keeps a slot choice that the target no longer declares visible rather than dropping it silently", () => {
+    expect(joinOptions([], "slot:gone").at(-1)).toEqual({ value: "slot:gone", label: 'Fill the "gone" slot (no longer declared)' });
   });
 });

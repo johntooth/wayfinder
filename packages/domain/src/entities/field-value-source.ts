@@ -12,6 +12,9 @@ export type FieldValueSource =
   // A value the watch or webhook that started the session supplied (ADR-064 §2).
   // Resolves blank in a manually started session, which has no trigger inputs.
   | { kind: "trigger_input"; inputKey: string }
+  // What a join collected (ADR-076 §4): `status`, `decided_by`, or a field the
+  // slot declares to carry. Blank before the slot reports.
+  | { kind: "contribution"; slot: string; fieldKey: string }
   | { kind: "none" };
 
 // A field a prior node is known to declare, surfaced so an author can bind a

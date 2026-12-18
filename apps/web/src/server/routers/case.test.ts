@@ -15,6 +15,7 @@ const TRIAGE = "11111111-1111-4111-8111-111111111111";
 const SIGN_OFF = "22222222-2222-4222-8222-222222222222";
 const APPROVAL = "33333333-3333-4333-8333-333333333333";
 const HANDOFF = "44444444-4444-4444-8444-444444444444";
+const MANUAL = "55555555-5555-4555-8555-555555555555";
 
 const lineage = {
   decidingSessionId: SIGN_OFF,
@@ -43,9 +44,34 @@ const handoffRow = {
 };
 
 // The viewer owns the sign-off session; the triage session belongs to someone else.
-const makeContainer = (options: { lineage?: unknown } = {}) => {
-  const sessions: Record<string, { id: string; flowId: string; userId: string; status: string }> = {
-    [SIGN_OFF]: { id: SIGN_OFF, flowId: "f2", userId: VIEWER, status: "complete" },
+const LEGAL_SLOT = {
+  key: "legal",
+  label: "Legal review",
+  sourceFlowIds: [],
+  fields: [{ key: "clause", label: "Clause" }],
+  required: true,
+};
+
+const legalContribution = {
+  ...handoffRow,
+  slot: "legal",
+  createdAt: new Date("2026-12-17T01:00:00.000Z"),
+  inputs: { clause: "4.2", other: "dropped" },
+  result: { status: "approved", decidedByUserId: OTHER, decidedAt: "2026-12-17T01:00:00.000Z" },
+};
+
+const makeContainer = (options: { lineage?: unknown; case?: unknown[] } = {}) => {
+  const sessions: Record<string, Record<string, unknown>> = {
+    [SIGN_OFF]: {
+      id: SIGN_OFF,
+      flowId: "f2",
+      userId: VIEWER,
+      status: "active",
+      origin: "handoff",
+      caseId: CASE,
+      flowVersionId: "v2",
+    },
+    [MANUAL]: { id: MANUAL, flowId: "f2", userId: VIEWER, status: "active", origin: "manual", caseId: null },
     [TRIAGE]: { id: TRIAGE, flowId: "f1", userId: OTHER, status: "complete" },
   };
   const resolveSessionAccess = {
@@ -67,10 +93,11 @@ const makeContainer = (options: { lineage?: unknown } = {}) => {
         listBySession: async () => ({ data: [] }),
       },
       users: { findById: async () => ({ data: { email: "viewer@corp.test" } }) },
+      flowVersions: { getById: async () => ({ data: { snapshot: { flow: { contributionSlots: [LEGAL_SLOT] } } } }) },
       cases: { findById: async () => ({ data: { id: CASE, rootSessionId: TRIAGE, title: "Claim" } }) },
       sessionHandoffs: {
         findById: async () => ({ data: handoffRow }),
-        listByCase: async () => ({ data: [handoffRow] }),
+        listByCase: async () => ({ data: options.case ?? [handoffRow] }),
         listForSession: async () => ({ data: [handoffRow] }),
       },
     },
@@ -188,6 +215,44 @@ describe("handoff.listForSession", () => {
     const { container } = makeContainer();
 
     await expect(caller(container).handoff.listForSession({ sessionId: TRIAGE })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+});
+
+describe("handoff.joinStatus", () => {
+  it("shows the slots a held session is still waiting on", async () => {
+    const { container } = makeContainer();
+
+    const status = await caller(container).handoff.joinStatus({ sessionId: SIGN_OFF });
+
+    expect(status).toMatchObject({
+      released: false,
+      slots: [{ key: "legal", label: "Legal review", required: true, state: "waiting" }],
+    });
+  });
+
+  it("shows a reported slot with only the fields it declares", async () => {
+    const { container } = makeContainer({ case: [legalContribution] });
+
+    const status = await caller(container).handoff.joinStatus({ sessionId: SIGN_OFF });
+
+    expect(status).toMatchObject({
+      released: true,
+      slots: [{ key: "legal", state: "approved", decidedByUserId: OTHER, fields: { clause: "4.2" } }],
+    });
+  });
+
+  it("is empty for a session no handoff started", async () => {
+    const { container } = makeContainer();
+
+    expect(await caller(container).handoff.joinStatus({ sessionId: MANUAL })).toBeNull();
+  });
+
+  it("refuses someone who cannot open the session", async () => {
+    const { container } = makeContainer();
+
+    await expect(caller(container).handoff.joinStatus({ sessionId: TRIAGE })).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
   });

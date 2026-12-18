@@ -50,8 +50,15 @@ export const validateHandoffNodeConfig = (config: Record<string, unknown>): stri
   targets.forEach((target, index) => {
     const label = `Target ${index + 1}`;
     if (!target.flowId) problems.push(`${label} has no flow chosen.`);
-    if ((target.mode as string) !== "continue") {
-      problems.push(`${label} must continue; waiting for a result is not available.`);
+    const mode = target.mode as string;
+    if (mode !== "continue" && mode !== "wait") {
+      problems.push(`${label} must either continue or wait for a result.`);
+    }
+    if (mode === "wait" && target.slot) {
+      problems.push(`${label} waits for a result, so it cannot also fill a contribution slot.`);
+    }
+    if (mode === "wait" && targets.findIndex((other) => other.flowId === target.flowId && other.mode === "wait") < index) {
+      problems.push(`${label} repeats a flow this step already waits on.`);
     }
     if (!target.assignee?.mode) problems.push(`${label} has no owner chosen.`);
     if (target.assignee?.mode === "named_user" && !target.assignee.userId) {

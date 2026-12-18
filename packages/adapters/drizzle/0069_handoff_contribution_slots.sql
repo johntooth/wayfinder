@@ -1,0 +1,3 @@
+-- data-impact: preserved — rows written before slots exist have a null slot, which the partial index excludes
+ALTER TABLE "app_flows" ADD COLUMN "contribution_slots" jsonb;--> statement-breakpoint
+CREATE UNIQUE INDEX "app_session_handoffs_active_slot_uidx" ON "app_session_handoffs" USING btree ("case_id","to_flow_id","slot") WHERE "app_session_handoffs"."slot" IS NOT NULL AND "app_session_handoffs"."status" NOT IN ('superseded', 'failed');
