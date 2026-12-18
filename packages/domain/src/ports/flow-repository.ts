@@ -1,4 +1,5 @@
 import type { ContributionSlot } from "../entities/contribution-slot";
+import type { AcceptedHandoffSource } from "../entities/handoff-acceptance";
 import type { TriggerInput } from "../entities/flow-trigger";
 import type { Flow, FlowContextDoc, FlowPermissionRole, FlowStatus, FlowVisibility, NewFlow } from "../entities/flow";
 import type { Result } from "../result";
@@ -12,7 +13,7 @@ export interface FlowUpdate {
   visibility?: FlowVisibility;
   ownerUserId?: string;
   triggerInputs?: TriggerInput[];
-  acceptsHandoffsFrom?: string[];
+  acceptsHandoffsFrom?: AcceptedHandoffSource[];
   contributionSlots?: ContributionSlot[];
 }
 

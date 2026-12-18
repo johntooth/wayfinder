@@ -52,7 +52,7 @@ const contributionsSheet = (result: AnalyseResult): SpreadsheetSheet => ({
   ],
   rows: result.contributions.map((coverage) => ({
     slot: coverage.label,
-    status: coverage.state,
+    status: coverage.withheld ? `${coverage.state} (not read: another organisation)` : coverage.state,
     session: coverage.sessionId ?? "",
     documents: coverage.documents.map((document) => document.filename).join(", "),
   })),

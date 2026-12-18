@@ -22,6 +22,8 @@ import {
   ASSIGNEE_OPTIONS,
   CARRY_OPTIONS,
   assigneeFromChoice,
+  candidateLabel,
+  crossOrganisationWarning,
   emptyTargetForm,
   handoffConfigFromForm,
   handoffFormFromConfig,
@@ -33,6 +35,7 @@ import {
   type HandoffForm,
   type HandoffTargetForm,
   type JoinChoice,
+  type TargetCandidate,
 } from "./handoff-step-model";
 import { PersonPicker } from "./person-picker";
 
@@ -61,7 +64,7 @@ export interface HandoffStepModalProps {
 interface TargetRowProps {
   index: number;
   target: HandoffTargetForm;
-  candidates: { id: string; name: string; acceptsThisFlow: boolean }[];
+  candidates: TargetCandidate[];
   priorStepFields: PriorStepField[];
   documentSteps: HandoffDocumentStepOption[];
   assigneeName: string | null;
@@ -101,7 +104,7 @@ function TargetRow({
             <option value="">Choose a flow…</option>
             {candidates.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
-                {candidate.name}
+                {candidateLabel(candidate)}
               </option>
             ))}
           </select>
@@ -121,6 +124,10 @@ function TargetRow({
           {chosen.name} does not accept handoffs from this flow yet. Add this flow in its Handoffs setting, then
           publish it, or the handoff will be refused.
         </p>
+      )}
+
+      {crossOrganisationWarning(chosen, target.assignee) && (
+        <p className="text-[12px] text-[#9a3412]">{crossOrganisationWarning(chosen, target.assignee)}</p>
       )}
 
       {target.flowId && inputs.isSuccess && declared.length > 0 && (

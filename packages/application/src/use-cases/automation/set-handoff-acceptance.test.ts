@@ -3,7 +3,7 @@ import { ok, type Flow } from "@wayfinder/domain";
 import { SetHandoffAcceptance } from "./set-handoff-acceptance";
 
 const build = () => {
-  const updates: Array<{ id: string; acceptsHandoffsFrom?: string[] }> = [];
+  const updates: Array<{ id: string; acceptsHandoffsFrom?: unknown[] }> = [];
   const useCase = new SetHandoffAcceptance({
     update: async (id, patch) => {
       updates.push({ id, ...patch });
@@ -38,5 +38,22 @@ describe("SetHandoffAcceptance", () => {
     await useCase.execute({ flowId: "flow-b", sourceFlowIds: [] });
 
     expect(updates[0]!.acceptsHandoffsFrom).toEqual([]);
+  });
+
+  it("keeps analysis off for a source unless it is asked for", async () => {
+    const { useCase } = build();
+
+    const result = await useCase.execute({ flowId: "flow-b", sourceFlowIds: ["flow-a", "flow-c"], caseAnalysisFlowIds: ["flow-c"] });
+
+    expect(result.data?.acceptsHandoffsFrom).toEqual(["flow-a", { flowId: "flow-c", allowCaseAnalysis: true }]);
+  });
+
+  it("refuses analysis for a flow it does not accept", async () => {
+    const { useCase, updates } = build();
+
+    const result = await useCase.execute({ flowId: "flow-b", sourceFlowIds: ["flow-a"], caseAnalysisFlowIds: ["flow-z"] });
+
+    expect(result.error?.code).toBe("VALIDATION_FAILED");
+    expect(updates).toHaveLength(0);
   });
 });

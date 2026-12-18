@@ -76,6 +76,11 @@ export function DecisionLineageContent({ approvalId }: { approvalId: string }) {
                   <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#1c1b19]">
                     <span className="font-medium">{entry.session.flowName}</span>
                     <span className="text-[#666055]">· {entry.session.outcome}</span>
+                    {entry.otherOrganisation && (
+                      <span className="text-[12px] text-[#666055]" data-testid="lineage-other-organisation">
+                        Another organisation
+                      </span>
+                    )}
                     {entry.access === "full" ? (
                       <Link href={`/chats/${entry.session.id}`} className="font-medium text-wf-primary">
                         Open the session
