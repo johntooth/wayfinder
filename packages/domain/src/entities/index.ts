@@ -38,6 +38,7 @@ export * from "./analyse-node";
 export * from "./handoff-node";
 export * from "./case";
 export * from "./session-handoff";
+export * from "./decision-lineage";
 export * from "./finding";
 export * from "./finding-detection";
 export * from "./separation-of-duties";

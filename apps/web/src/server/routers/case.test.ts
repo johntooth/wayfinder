@@ -1,0 +1,194 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PermissionKey } from "@wayfinder/domain";
+import type { Container } from "@/lib/container";
+import { createCallerFactory, router, type TrpcContext } from "../trpc";
+import { caseRouter } from "./case";
+import { handoffRouter } from "./handoff";
+
+const createCaller = createCallerFactory(router({ case: caseRouter, handoff: handoffRouter }));
+
+const VIEWER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const OTHER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const STRANGER = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const CASE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const TRIAGE = "11111111-1111-4111-8111-111111111111";
+const SIGN_OFF = "22222222-2222-4222-8222-222222222222";
+const APPROVAL = "33333333-3333-4333-8333-333333333333";
+const HANDOFF = "44444444-4444-4444-8444-444444444444";
+
+const lineage = {
+  decidingSessionId: SIGN_OFF,
+  decidedAt: "2026-12-17T01:00:00.000Z",
+  sessions: [
+    { id: SIGN_OFF, flowId: "f2", flowName: "Sign off", flowVersionId: "v2", assigneeUserId: VIEWER, outcome: "complete" },
+    { id: TRIAGE, flowId: "f1", flowName: "Triage", flowVersionId: "v1", assigneeUserId: OTHER, outcome: "complete" },
+  ],
+  approvals: [],
+  handoffs: [{ id: HANDOFF, fromSessionId: TRIAGE, fromNodeId: "n", toSessionId: SIGN_OFF, inputsSha256: "in", resultSha256: null, carriedDocuments: [] }],
+  documents: [{ sessionId: TRIAGE, stepNodeId: "s", kind: "upload", filename: "claim.pdf", sha256: "claim-hash" }],
+  analyseRuns: [],
+  knowledge: { documents: [], chunks: [], injected: [] },
+};
+
+const handoffRow = {
+  id: HANDOFF,
+  caseId: CASE,
+  fromSessionId: TRIAGE,
+  fromNodeId: "n",
+  toSessionId: SIGN_OFF,
+  toFlowId: "f2",
+  status: "completed",
+  inputs: { amount: 10 },
+  result: null,
+};
+
+// The viewer owns the sign-off session; the triage session belongs to someone else.
+const makeContainer = (options: { lineage?: unknown } = {}) => {
+  const sessions: Record<string, { id: string; flowId: string; userId: string; status: string }> = {
+    [SIGN_OFF]: { id: SIGN_OFF, flowId: "f2", userId: VIEWER, status: "complete" },
+    [TRIAGE]: { id: TRIAGE, flowId: "f1", userId: OTHER, status: "complete" },
+  };
+  const resolveSessionAccess = {
+    execute: vi.fn(async ({ session, userId }: { session: { userId: string }; userId: string; hasInvite: boolean }) =>
+      session.userId === userId
+        ? { data: { role: "owner", canSend: true, readOnly: false } }
+        : { error: { code: "FORBIDDEN", message: "no" } },
+    ),
+  };
+  const container = {
+    services: { errorLogger: { log: async () => undefined } },
+    repos: {
+      sessions: { findById: async (id: string) => ({ data: sessions[id] ?? null }) },
+      flows: { findById: async (id: string) => ({ data: { id, ownerUserId: OTHER } }) },
+      approvals: {
+        findById: async () => ({
+          data: { id: APPROVAL, sessionId: SIGN_OFF, recordSnapshot: options.lineage === undefined ? { lineage } : options.lineage },
+        }),
+        listBySession: async () => ({ data: [] }),
+      },
+      users: { findById: async () => ({ data: { email: "viewer@corp.test" } }) },
+      cases: { findById: async () => ({ data: { id: CASE, rootSessionId: TRIAGE, title: "Claim" } }) },
+      sessionHandoffs: {
+        findById: async () => ({ data: handoffRow }),
+        listByCase: async () => ({ data: [handoffRow] }),
+        listForSession: async () => ({ data: [handoffRow] }),
+      },
+    },
+    useCases: { resolveSessionAccess },
+  } as unknown as Container;
+  return { container, resolveSessionAccess };
+};
+
+const caller = (container: Container, permissions: PermissionKey[] = [], isAdmin = false) =>
+  createCaller({
+    container,
+    userId: VIEWER,
+    authSessionId: null,
+    impersonatorId: null,
+    impersonationCookie: null,
+    isAdmin,
+    permissions: new Set(permissions),
+    headers: new Headers(),
+  } satisfies TrpcContext);
+
+describe("case.lineage", () => {
+  it("shows the deciding session in full and an upstream session as outcome and hashes", async () => {
+    const { container } = makeContainer();
+
+    const view = await caller(container).case.lineage({ approvalId: APPROVAL });
+
+    expect(view.sessions.map((entry) => [entry.session.id, entry.access])).toEqual([
+      [SIGN_OFF, "full"],
+      [TRIAGE, "summary"],
+    ]);
+    expect(view.sessions[1]!.documents[0]).toMatchObject({ filename: null, sha256: "claim-hash" });
+    expect(view.handoffs[0]).toMatchObject({ inputs: { amount: 10 } });
+  });
+
+  it("never enrols the viewer into a session it checks", async () => {
+    const { container, resolveSessionAccess } = makeContainer();
+
+    await caller(container).case.lineage({ approvalId: APPROVAL });
+
+    expect(resolveSessionAccess.execute.mock.calls.every(([call]) => call.hasInvite === false)).toBe(true);
+  });
+
+  it("shows everything to someone with oversight", async () => {
+    const { container } = makeContainer();
+
+    const view = await caller(container, ["admin:oversight"]).case.lineage({ approvalId: APPROVAL });
+
+    expect(view.sessions.every((entry) => entry.access === "full")).toBe(true);
+  });
+
+  it("refuses a viewer who cannot open the deciding session", async () => {
+    const { container } = makeContainer();
+    const stranger = createCaller({
+      container,
+      userId: STRANGER,
+      authSessionId: null,
+      impersonatorId: null,
+      impersonationCookie: null,
+      isAdmin: false,
+      permissions: new Set<PermissionKey>(),
+      headers: new Headers(),
+    } satisfies TrpcContext);
+
+    await expect(stranger.case.lineage({ approvalId: APPROVAL })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("reports a decision that followed no handoff as having no lineage", async () => {
+    const { container } = makeContainer({ lineage: { other: true } });
+
+    await expect(caller(container).case.lineage({ approvalId: APPROVAL })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("case.get", () => {
+  it("lists a case's sessions and handoffs, marking which sessions the viewer can open", async () => {
+    const { container } = makeContainer();
+
+    const result = await caller(container).case.get({ caseId: CASE });
+
+    expect(result.case.id).toBe(CASE);
+    expect(result.sessions.map((entry) => [entry.id, entry.openable])).toEqual([
+      [TRIAGE, false],
+      [SIGN_OFF, true],
+    ]);
+    expect(result.handoffs[0]).not.toHaveProperty("inputs");
+  });
+
+  it("refuses a viewer who can open none of the case's sessions", async () => {
+    const { container } = makeContainer();
+    const stranger = createCaller({
+      container,
+      userId: STRANGER,
+      authSessionId: null,
+      impersonatorId: null,
+      impersonationCookie: null,
+      isAdmin: false,
+      permissions: new Set<PermissionKey>(),
+      headers: new Headers(),
+    } satisfies TrpcContext);
+
+    await expect(stranger.case.get({ caseId: CASE })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("handoff.listForSession", () => {
+  it("lists what a session sent and received, with payloads, to someone who can open it", async () => {
+    const { container } = makeContainer();
+
+    const result = await caller(container).handoff.listForSession({ sessionId: SIGN_OFF });
+
+    expect(result).toEqual([expect.objectContaining({ id: HANDOFF, inputs: { amount: 10 } })]);
+  });
+
+  it("refuses someone who cannot open the session", async () => {
+    const { container } = makeContainer();
+
+    await expect(caller(container).handoff.listForSession({ sessionId: TRIAGE })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+});

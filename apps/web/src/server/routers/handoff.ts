@@ -3,6 +3,7 @@ import { z } from "zod";
 import { triggerInputsOfSnapshot } from "@wayfinder/domain";
 import { authenticatedProcedure, canOversee, router, type TrpcContext } from "../trpc";
 import { discoverablePublishedFlows } from "../discoverable-flows";
+import { canOpenSession } from "../session-openable";
 import { toTrpcError } from "../trpc-errors";
 import { canEditFlow } from "./flow";
 
@@ -81,5 +82,32 @@ export const handoffRouter = router({
       const result = await ctx.container.useCases.setHandoffAcceptance.execute(input);
       if (result.error) throw toTrpcError(result.error);
       return { sourceFlowIds: result.data.acceptsHandoffsFrom ?? [] };
+    }),
+
+  // What a session sent and received, with the payloads. Behind the same access
+  // as the session itself, since the payloads are part of what it holds.
+  listForSession: authenticatedProcedure
+    .input(z.object({ sessionId: z.string().guid() }))
+    .query(async ({ ctx, input }) => {
+      const viewer = { userId: ctx.userId, canOverride: canOversee(ctx) };
+      if (!(await canOpenSession(ctx.container, input.sessionId, viewer))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this session." });
+      }
+      const handoffs = await ctx.container.repos.sessionHandoffs.listForSession(input.sessionId);
+      if (handoffs.error) throw toTrpcError(handoffs.error);
+      return handoffs.data.map((handoff) => ({
+        id: handoff.id,
+        caseId: handoff.caseId,
+        fromSessionId: handoff.fromSessionId,
+        toSessionId: handoff.toSessionId,
+        toFlowId: handoff.toFlowId,
+        mode: handoff.mode,
+        status: handoff.status,
+        inputs: handoff.inputs,
+        inputsSha256: handoff.inputsSha256,
+        result: handoff.result,
+        resultSha256: handoff.resultSha256,
+        carriedDocuments: handoff.carriedDocuments,
+      }));
     }),
 });
