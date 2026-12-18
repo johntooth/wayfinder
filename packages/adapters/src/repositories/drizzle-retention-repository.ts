@@ -93,13 +93,19 @@ export const RETENTION_TARGET_TABLE_NAMES: Record<RetentionTargetKey, string> = 
   Object.entries(RETENTION_TARGETS).map(([key, target]) => [key, target.tableName]),
 ) as Record<RetentionTargetKey, string>;
 
+// Drizzle's postgres-js driver disables the timestamp serialiser, so a raw Date
+// parameter fails inside the driver. ISO text cast to timestamptz is the form
+// the event-watch and schedule repositories already use.
+const cutoffParam = (cutoff: Date): SQL => sql`${cutoff.toISOString()}::timestamptz`;
+
 // Excludes rows tied to a held session. Cast the (uuid or text) session column
 // to text so it compares against the text[] of held session ids.
 const sessionExclusion = (target: RetentionTarget, excludedSessionIds: string[]): SQL | null => {
   if (!target.sessionColumn || excludedSessionIds.length === 0) return null;
-  // Drizzle spreads a JS array into a comma-separated parameter list, so build
-  // an explicit ARRAY[...] rather than binding a single array parameter.
-  return sql`AND NOT (${target.sessionColumn}::text = ANY(ARRAY[${sql.join(excludedSessionIds, sql`, `)}]::text[]))`;
+  // Bound as one array parameter: decision lineage makes this list unbounded, and
+  // one parameter per id would pass Postgres's 65,535 bind-parameter limit.
+  // `sql.param` stops Drizzle spreading the array into a parameter list.
+  return sql`AND NOT (${target.sessionColumn}::text = ANY(${sql.param(excludedSessionIds)}::text[]))`;
 };
 
 // One bounded delete: the oldest expired ids are chosen in a nested select
@@ -117,7 +123,7 @@ export const buildDeleteExpiredStatement = (
     DELETE FROM ${target.table}
     WHERE ${target.idColumn} IN (
       SELECT ${target.idColumn} FROM ${target.table}
-      WHERE ${target.timestampColumn} < ${cutoff}
+      WHERE ${target.timestampColumn} < ${cutoffParam(cutoff)}
       ${target.mustBeUnlinkedColumn ? sql`AND ${target.mustBeUnlinkedColumn} IS NULL` : sql``}
       ${exclusion ?? sql``}
       ORDER BY ${target.timestampColumn} ASC
@@ -135,10 +141,7 @@ export const buildAuditRetentionDeleteStatement = (
   batchSize: number,
   excludedSessionIds: string[],
 ): SQL =>
-  sql`SELECT core_audit_log_retention_delete(${cutoff}, ${batchSize}, ARRAY[${sql.join(
-    excludedSessionIds,
-    sql`, `,
-  )}]::text[]) AS deleted`;
+  sql`SELECT core_audit_log_retention_delete(${cutoffParam(cutoff)}, ${batchSize}, ${sql.param(excludedSessionIds)}::text[]) AS deleted`;
 
 export class DrizzleRetentionRepository implements IRetentionRepository {
   constructor(private readonly db: Database) {}

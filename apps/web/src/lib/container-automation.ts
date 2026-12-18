@@ -48,6 +48,7 @@ import type {
   AutomationConfig,
   IApprovalRepository,
   IAuditLogger,
+  IDocumentChunkRepository,
   IDocumentIndexer,
   IEmailSender,
   IFlowEdgeRepository,
@@ -75,6 +76,7 @@ export interface AutomationDependencies {
   sessions: ISessionRepository;
   sessionUploads: ISessionUploadRepository;
   documentIndexer: IDocumentIndexer;
+  documentChunks: Pick<IDocumentChunkRepository, "deleteByStoragePath">;
   sessionMessages: ISessionMessageRepository;
   sessionStepOutputs: ISessionStepOutputRepository;
   flows: IFlowRepository;
@@ -190,6 +192,7 @@ export const buildAutomation = (deps: AutomationDependencies) => {
           objectStorage: deps.objectStorage,
           sessionUploads: deps.sessionUploads,
           documentIndexer: deps.documentIndexer,
+          documentChunks: deps.documentChunks,
           hashBytes: sha256Bytes,
         }),
         languageModel: deps.languageModel,
