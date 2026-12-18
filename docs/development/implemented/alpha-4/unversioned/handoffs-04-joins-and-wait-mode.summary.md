@@ -63,3 +63,10 @@ and `app` trees were run, with type-checks for domain, application, adapters, we
   offers declared ones.
 - **Chat is not blocked while a session is held**; the banner informs, and the held step does not begin.
 - **Component tests are model tests**, as the repo has no component harness.
+
+## QA remediation
+
+- `validate.sh` failed on this branch: three tests and one use case from H5 had landed here without the H5 wiring
+  that makes them pass (`send-changes-to-contribution.ts` and its test, `decide-approval-contribution.test.ts`, and
+  the join-deadline test in `scheduled-session-fire-handler.test.ts`). They are removed here and restored in H5,
+  where `DecideApproval` and the scheduler handler are wired for them.

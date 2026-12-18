@@ -70,3 +70,11 @@ match. It reads a seeded session whose copy was made by the real carrier. Not ru
 - A copy that cannot be indexed for retrieval is still readable in full; indexing failure is not reported.
 - A chunk's version is derived from its curation history count, so it is not a stable id across a restore of history.
 - Uploads before this thread show no hash; nothing is back-filled.
+
+## QA remediation
+
+- The e2e seed (`seedHandoffSession`) started sessions on an unpublished flow, so `POST /api/test/seed` returned 500
+  and every e2e spec would fail at the seed step. The seed now publishes the flow and records a version first.
+  `phase-handoff-carried-documents.spec.ts` was then run and passes.
+- When carrying documents fails part-way, the copies already made are now also removed from retrieval
+  (`deleteByStoragePath`), so a rolled-back copy is not searchable in the target session.

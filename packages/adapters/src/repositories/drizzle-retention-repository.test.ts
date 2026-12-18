@@ -25,7 +25,7 @@ describe("buildDeleteExpiredStatement", () => {
     expect(text).toContain("created_at");
     expect(text).toContain("<");
     expect(text).toContain("limit");
-    expect(params).toContain(cutoff);
+    expect(params).toContain(cutoff.toISOString());
     expect(params).toContain(500);
   });
 
@@ -53,9 +53,19 @@ describe("buildDeleteExpiredStatement", () => {
     );
     const text = sql.toLowerCase();
     expect(text).toContain("not (");
-    expect(text).toContain("= any(array[");
-    expect(params).toContain("s-1");
-    expect(params).toContain("s-2");
+    expect(text).toContain("= any(");
+    expect(params).toContainEqual(["s-1", "s-2"]);
+  });
+
+  // Decision lineage protects every session a decided handoff case names, so the
+  // list grows without bound; one parameter per id would hit Postgres's 65,535
+  // bind-parameter limit and abort the whole sweep.
+  it("binds the excluded sessions as one array parameter, however many there are", () => {
+    const excluded = Array.from({ length: 70_000 }, (_, index) => `s-${index}`);
+    const { params } = new PgDialect().sqlToQuery(
+      buildDeleteExpiredStatement("app_session_messages", cutoff, 100, excluded),
+    );
+    expect(params).toHaveLength(3);
   });
 
   // A session run belongs to the session's lifetime, not to the standalone-run
@@ -78,6 +88,20 @@ describe("buildDeleteExpiredStatement", () => {
   });
 });
 
+// Drizzle's postgres-js driver turns off the timestamp serialiser, so a raw
+// Date parameter fails inside the driver; the cutoff must travel as ISO text.
+it("passes the cutoff as ISO text cast to timestamptz, never as a raw Date", () => {
+  const statements = [
+    buildDeleteExpiredStatement("app_session_messages", cutoff, 100, ["s-1"]),
+    buildAuditRetentionDeleteStatement(cutoff, 100, ["s-1"]),
+  ];
+  for (const statement of statements) {
+    const { sql, params } = new PgDialect().sqlToQuery(statement);
+    expect(params.some((param) => param instanceof Date)).toBe(false);
+    expect(sql).toContain("::timestamptz");
+  }
+});
+
 describe("buildAuditRetentionDeleteStatement", () => {
   it("routes audit deletion through the append-only-safe function, not a raw DELETE", () => {
     const { sql, params } = new PgDialect().sqlToQuery(
@@ -86,8 +110,14 @@ describe("buildAuditRetentionDeleteStatement", () => {
     const text = sql.toLowerCase();
     expect(text).toContain("core_audit_log_retention_delete");
     expect(text).not.toContain("delete from");
-    expect(params).toContain(cutoff);
+    expect(params).toContain(cutoff.toISOString());
     expect(params).toContain(500);
-    expect(params).toContain("s-1");
+    expect(params).toContainEqual(["s-1"]);
+  });
+
+  it("binds the excluded sessions as one array parameter, however many there are", () => {
+    const excluded = Array.from({ length: 70_000 }, (_, index) => `s-${index}`);
+    const { params } = new PgDialect().sqlToQuery(buildAuditRetentionDeleteStatement(cutoff, 500, excluded));
+    expect(params).toHaveLength(3);
   });
 });
