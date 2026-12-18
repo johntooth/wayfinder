@@ -6,9 +6,12 @@ import {
   separationOfDutiesOf,
   type ApprovalNodeConfig,
   type DomainError,
+  type CaseApprover,
   type EarlierApprover,
   type FlowNode,
   type IApprovalRepository,
+  type IFlowRepository,
+  type ISessionHandoffRepository,
   type ISessionParticipantRepository,
   type ISessionRepository,
   type IUserRepository,
@@ -18,6 +21,13 @@ import {
   type SeparationViolation,
 } from "@wayfinder/domain";
 import { resolveSessionGraph, type SessionGraphDependencies } from "../../services/resolve-session-graph";
+
+// What the case rule reads: the handoffs that tie a case's sessions together, and
+// the flows those sessions run, to name the contribution a clash is with.
+export interface CaseSeparationSources {
+  handoffs: Pick<ISessionHandoffRepository, "listByCase">;
+  flows: Pick<IFlowRepository, "findById">;
+}
 
 export interface SeparationCheckInput {
   sessionId: string;
@@ -51,6 +61,7 @@ export class SeparationOfDutiesCheck {
     private readonly approvals: Pick<IApprovalRepository, "listBySession">,
     private readonly participants: Pick<ISessionParticipantRepository, "listBySession">,
     private readonly users: Pick<IUserRepository, "findById">,
+    private readonly caseSources: CaseSeparationSources,
   ) {}
 
   static refusalOf(result: SeparationCheckResult): DomainError | null {
@@ -77,12 +88,16 @@ export class SeparationOfDutiesCheck {
     const earlierApprovers = await this.earlierApproversOf(input, config?.distinctFromNodes ?? [], graph.data.nodes);
     if (earlierApprovers.error) return earlierApprovers;
 
+    const caseApprovers = await this.caseApproversOf(session.data, rules.includes("distinctInCase"));
+    if (caseApprovers.error) return caseApprovers;
+
     const participantIds = [session.data.userId, ...participantRows.data.map((participant) => participant.userId)];
     const violations = evaluateSeparationOfDuties(config, {
       candidate: await this.withKnownEmail(input.candidate),
       requester: await this.identityOf(input.requestedByUserId),
       participants: await Promise.all(participantIds.map((userId) => this.identityOf(userId))),
       earlierApprovers: earlierApprovers.data,
+      caseApprovers: caseApprovers.data,
     });
     return ok({ rules, violations, skippedForTestRun: false });
   }
@@ -108,6 +123,37 @@ export class SeparationOfDutiesCheck {
         })),
       ),
     );
+  }
+
+  // Who decided an approval in the other sessions of this session's case (ADR-076).
+  // Read only when the rule is on, and empty outside a case.
+  private async caseApproversOf(
+    session: { id: string; caseId?: string | null },
+    ruleIsOn: boolean,
+  ): Promise<Result<CaseApprover[]>> {
+    if (!ruleIsOn || !session.caseId) return ok([]);
+    const rows = await this.caseSources.handoffs.listByCase(session.caseId);
+    if (rows.error) return rows;
+    const otherSessionIds = [
+      ...new Set(rows.data.flatMap((row) => [row.fromSessionId, row.toSessionId]).filter((id): id is string => id !== null && id !== session.id)),
+    ];
+
+    const approvers: CaseApprover[] = [];
+    for (const sessionId of otherSessionIds) {
+      const other = await this.sessions.findById(sessionId);
+      if (other.error) return other;
+      const approvals = await this.approvals.listBySession(sessionId);
+      if (approvals.error) return approvals;
+      const decided = approvals.data.filter((approval) => approval.decidedByUserId !== null);
+      if (!other.data || decided.length === 0) continue;
+
+      const flow = await this.caseSources.flows.findById(other.data.flowId);
+      if (flow.error) return flow;
+      for (const approval of decided) {
+        approvers.push({ sessionId, flowName: flow.data?.name ?? "another flow", ...(await this.identityOf(approval.decidedByUserId)) });
+      }
+    }
+    return ok(approvers);
   }
 
   private async identityOf(userId: string | null): Promise<SeparationIdentity> {

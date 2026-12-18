@@ -35,6 +35,7 @@ import type {
   IExtractionRunRepository,
   IEmbeddingsProvider,
   IFlowEdgeRepository,
+  IFlowRepository,
   IFlowVersionRepository,
   IFlowNodeRepository,
   ILanguageModel,
@@ -60,6 +61,7 @@ export interface ApprovalUseCaseDeps {
   flowNodes: IFlowNodeRepository;
   flowEdges: IFlowEdgeRepository;
   flowVersions: IFlowVersionRepository;
+  flows: IFlowRepository;
   users: IUserRepository;
   auditLogger: IAuditLogger;
   languageModel: ILanguageModel;
@@ -118,13 +120,26 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
 
   // One check for every route to an approval, so assigning, reassigning,
   // nominating off-system and deciding are held to the same rules (ADR-078 §2).
+  const sessionHandoffs = new DrizzleSessionHandoffRepository(deps.db);
   const separationCheck = new SeparationOfDutiesCheck(
     { flowVersions: deps.flowVersions, flowNodes: deps.flowNodes, flowEdges: deps.flowEdges },
     deps.sessions,
     deps.approvals,
     deps.sessionParticipants,
     deps.users,
+    { handoffs: sessionHandoffs, flows: deps.flows },
   );
+  // Read at decision time to freeze the lineage, and by the governance re-check
+  // of the analyse runs it reaches (ADR-077 §1, ADR-078 §3).
+  const loadDecisionLineage = new LoadDecisionLineage({
+    sessions: deps.sessions,
+    handoffs: sessionHandoffs,
+    approvals: deps.approvals,
+    sessionUploads: deps.sessionUploads,
+    sessionMessages: deps.sessionMessages,
+    flowVersions: deps.flowVersions,
+    extractionRuns: deps.extractionRuns,
+  });
   const decisionGovernance = new DecisionGovernance(separationCheck, deps.auditLogger, {
     flowNodes: deps.flowNodes,
     flowEdges: deps.flowEdges,
@@ -139,7 +154,7 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
     sessions: deps.sessions,
     reader: deps.authenticationTime,
     now: () => deps.clock.now(),
-  });
+  }, { lineage: loadDecisionLineage, reverify: deps.reverifyRunEvidence });
 
   // Shared with the off-system path, which delegates the decision itself rather
   // than duplicating the commit, advance, projection, signature and
@@ -160,17 +175,9 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
     applyApprovalSignature,
     deps.decisionSigning,
     decisionGovernance,
-    new LoadDecisionLineage({
-      sessions: deps.sessions,
-      handoffs: new DrizzleSessionHandoffRepository(deps.db),
-      approvals: deps.approvals,
-      sessionUploads: deps.sessionUploads,
-      sessionMessages: deps.sessionMessages,
-      flowVersions: deps.flowVersions,
-      extractionRuns: deps.extractionRuns,
-    }),
+    loadDecisionLineage,
     new SendChangesToContribution({
-      handoffs: new DrizzleSessionHandoffRepository(deps.db),
+      handoffs: sessionHandoffs,
       sessions: deps.sessions,
       flowNodes: deps.flowNodes,
       flowEdges: deps.flowEdges,
