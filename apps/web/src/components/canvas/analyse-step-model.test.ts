@@ -3,8 +3,10 @@ import {
   analyseConfigFromForm,
   analyseFormFromConfig,
   analyseSubtitle,
+  contributionChoices,
   emptyAnalyseForm,
   findingChoices,
+  toggleContribution,
   type AnalyseForm,
 } from "./analyse-step-model";
 
@@ -350,5 +352,57 @@ describe("analyseSubtitle", () => {
     expect(analyseSubtitle({ rules: [{ id: "a", description: "A", severity: "low" }] })).toBe(
       "1 rule · 0 fields",
     );
+  });
+});
+
+describe("a case's contributions", () => {
+  it("reads the slots a saved step analyses, with the kinds it narrowed to", () => {
+    const form = analyseFormFromConfig({
+      contributions: [{ slot: "legal" }, { slot: "finance", kinds: ["upload"] }],
+    });
+
+    expect(form.contributions).toEqual([
+      { slot: "legal", uploads: true, generated: true },
+      { slot: "finance", uploads: true, generated: false },
+    ]);
+  });
+
+  it("saves the ticked slots, leaving the kinds out when both are read", () => {
+    const result = analyseConfigFromForm(
+      filled({
+        contributions: [
+          { slot: "legal", uploads: true, generated: true },
+          { slot: "finance", uploads: false, generated: true },
+        ],
+      }),
+    );
+
+    expect(result.config.contributions).toEqual([{ slot: "legal" }, { slot: "finance", kinds: ["generated"] }]);
+  });
+
+  it("saves no contributions when none are ticked", () => {
+    expect(analyseConfigFromForm(filled()).config).not.toHaveProperty("contributions");
+  });
+
+  it("names a slot with neither kind ticked as a problem", () => {
+    const result = analyseConfigFromForm(filled({ contributions: [{ slot: "legal", uploads: false, generated: false }] }));
+
+    expect(result.problems).toContain("Tick uploads, generated documents or both for each contribution.");
+  });
+
+  it("offers the flow's slots, keeping one the flow no longer declares so it can be removed", () => {
+    expect(
+      contributionChoices([{ key: "legal", label: "Legal review" }], [{ slot: "gone", uploads: true, generated: true }]),
+    ).toEqual([
+      { slot: "legal", label: "Legal review" },
+      { slot: "gone", label: "gone (no longer declared)" },
+    ]);
+  });
+
+  it("ticks and unticks a slot", () => {
+    const ticked = toggleContribution([], "legal");
+
+    expect(ticked).toEqual([{ slot: "legal", uploads: true, generated: true }]);
+    expect(toggleContribution(ticked, "legal")).toEqual([]);
   });
 });

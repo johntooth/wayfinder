@@ -44,10 +44,22 @@ export interface FindingsConfig {
   outlierFieldKeys?: string[];
 }
 
+export type ContributionDocumentKind = "upload" | "generated";
+
+// A slot of the flow whose contributing sessions' documents the step also
+// analyses (ADR-076, ADR-072 consequences). Absent kinds mean both.
+export interface ContributionDocumentSource {
+  slot: string;
+  kinds?: ContributionDocumentKind[];
+}
+
 export interface AnalyseNodeConfig {
   // Earlier steps whose uploads are analysed. Absent or empty means every file
-  // uploaded in the session. Resolved against the flow graph at publish.
+  // uploaded in the session, unless `contributions` names slots, in which case
+  // it means none of this session's own. Resolved against the flow graph at publish.
   documentSteps?: string[];
+  // Slots whose contributions' documents are analysed alongside.
+  contributions?: ContributionDocumentSource[];
   // What to pull from each document before it is judged.
   fields?: ExtractionFieldDraft[];
   rules?: AnalyseRule[];
@@ -70,6 +82,12 @@ export const analyseRulesOf = (config: AnalyseNodeConfig): AnalyseRule[] => conf
 
 export const findingsOf = (config: AnalyseNodeConfig): FindingsConfig | null =>
   config.findings ?? null;
+
+export const analyseContributionsOf = (config: AnalyseNodeConfig): ContributionDocumentSource[] =>
+  config.contributions ?? [];
+
+export const contributionKindsOf = (source: ContributionDocumentSource): ContributionDocumentKind[] =>
+  source.kinds && source.kinds.length > 0 ? source.kinds : ["upload", "generated"];
 
 export const analyseDocumentStepsOf = (config: AnalyseNodeConfig): string[] =>
   config.documentSteps ?? [];
@@ -144,6 +162,20 @@ const validateRules = (rules: AnalyseRule[], fieldKeys: Set<string>): Result<Ana
     seen.add(rule.id);
   }
   return ok(rules);
+};
+
+const validateContributions = (config: AnalyseNodeConfig): Result<void> => {
+  const seen = new Set<string>();
+  for (const source of analyseContributionsOf(config)) {
+    if (source.slot.trim() === "") {
+      return err(domainError("VALIDATION_FAILED", "Each contribution an analyse step reads needs a slot."));
+    }
+    if (seen.has(source.slot)) {
+      return err(domainError("VALIDATION_FAILED", `The "${source.slot}" slot is named more than once.`));
+    }
+    seen.add(source.slot);
+  }
+  return ok(undefined);
 };
 
 const validateFindings = (
@@ -243,6 +275,8 @@ export const analyseExtractionSchema = (config: AnalyseNodeConfig): Result<Extra
   const fieldKeys = new Set(fields.map((field) => field.field.key));
   const rules = validateRules(analyseRulesOf(config), fieldKeys);
   if (rules.error) return rules;
+  const contributions = validateContributions(config);
+  if (contributions.error) return contributions;
   const findings = validateFindings(config, fieldKeys, new Set(rules.data.map((rule) => rule.id)));
   if (findings.error) return findings;
 

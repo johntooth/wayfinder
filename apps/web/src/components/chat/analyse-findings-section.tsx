@@ -1,5 +1,5 @@
 import type { AnalyseResult } from "@wayfinder/application";
-import { findingViews } from "./analyse-findings-model";
+import { contributionCoverageViews, findingViews } from "./analyse-findings-model";
 
 interface AnalyseFindingsSectionProps {
   result: AnalyseResult;
@@ -10,8 +10,31 @@ interface AnalyseFindingsSectionProps {
 // checked, and the coverage line says what the finding was not able to see.
 export function AnalyseFindingsSection({ result }: AnalyseFindingsSectionProps) {
   const views = findingViews(result.findings, result.documents);
-  if (views.length === 0) return null;
+  const coverage = contributionCoverageViews(result.contributions);
+  if (views.length === 0 && coverage.length === 0) return null;
 
+  return (
+    <>
+      {coverage.length > 0 && (
+        <section data-testid="analyse-contribution-coverage" aria-label="Contributions analysed" className="space-y-2">
+          <h3 className="text-[13px] font-semibold text-[#1c1b19]">Contributions analysed</h3>
+          <ul className="space-y-1.5">
+            {coverage.map((entry) => (
+              <li key={entry.slot} className="rounded-[9px] border border-[#e7e3db] bg-white px-3 py-2 text-[12.5px]">
+                <span className="font-medium text-[#1c1b19]">{entry.label}</span>
+                <span className="ml-2 text-[#666055]">{entry.status}</span>
+                <p className="mt-0.5 text-[#4a463d]">{entry.summary}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {views.length > 0 && <FindingsList views={views} />}
+    </>
+  );
+}
+
+function FindingsList({ views }: { views: ReturnType<typeof findingViews> }) {
   return (
     <section
       data-testid="analyse-findings"
@@ -34,6 +57,9 @@ export function AnalyseFindingsSection({ result }: AnalyseFindingsSectionProps) 
                 </div>
               ))}
             </dl>
+            {view.contributions.length > 0 && (
+              <p className="mt-2 text-[12px] text-[#4a463d]">Drawn from: {view.contributions.join(", ")}</p>
+            )}
             {view.documents.length > 0 && (
               <p className="mt-2 text-[12px] text-[#4a463d]">
                 Spans: {view.documents.map((document) => document.filename).join(", ")}

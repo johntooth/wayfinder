@@ -108,6 +108,8 @@ const build = (
     records?: ExtractionRecord[];
     documents?: ExtractionDocument[];
     findings?: Finding[];
+    config?: object;
+    slotStatuses?: Array<{ key: string; label: string; state: string }>;
   } = {},
 ) => {
   let records = options.records ?? [
@@ -122,7 +124,7 @@ const build = (
   };
   const flowVersions = {
     getById: vi.fn(async () =>
-      ok({ snapshot: { nodes: [{ id: "node-analyse", type: "analyse", name: "A", config }] } }),
+      ok({ snapshot: { nodes: [{ id: "node-analyse", type: "analyse", name: "A", config: options.config ?? config }] } }),
     ),
   };
   const editRecordField = {
@@ -155,7 +157,12 @@ const build = (
   const evidenceTable = { write: vi.fn(async () => ok(undefined)) };
   const findings = { listByRun: vi.fn(async () => ok(options.findings ?? [])) };
   return {
-    get: new GetAnalyseResult(runs as never, flowVersions as never, findings as never),
+    get: new GetAnalyseResult(
+      runs as never,
+      flowVersions as never,
+      findings as never,
+      { execute: vi.fn(async () => ok(options.slotStatuses ?? [])) } as never,
+    ),
     override: new OverrideVerdict(
       runs as never,
       flowVersions as never,
@@ -194,7 +201,7 @@ describe("GetAnalyseResult", () => {
       nodeId: "node-analyse",
     });
 
-    expect(result.data!.findings).toEqual([finding]);
+    expect(result.data!.findings).toEqual([{ ...finding, contributions: [] }]);
   });
 
   it("has no findings for a step that did not ask for them", async () => {
@@ -391,5 +398,71 @@ describe("OverrideVerdict", () => {
 
     expect(result.error?.code).toBe("INFRA_FAILURE");
     expect(deps.sessionStepOutputs.updateFields).not.toHaveBeenCalled();
+  });
+});
+
+describe("GetAnalyseResult — a case's contributions", () => {
+  const withSlots = { ...config, contributions: [{ slot: "legal" }, { slot: "finance" }] };
+  const contributed = (id: string, slot: string, session: string): ExtractionDocument => ({
+    ...document(id, "complete"),
+    treePath: `contributions/${slot}/${session}/${id}.pdf`,
+  });
+  const statuses = [
+    { key: "legal", label: "Legal review", state: "approved" },
+    { key: "finance", label: "Finance", state: "missing" },
+  ];
+
+  it("reports each selected slot's documents separately, and lists a missing slot with none", async () => {
+    const result = await build({
+      config: withSlots,
+      slotStatuses: statuses,
+      documents: [contributed("d1", "legal", "s-legal"), document("d2", "failed", "boom")],
+      records: [record("d1", verdict("has_insurance", "pass"))],
+    }).get.execute({ sessionId: "session-1", nodeId: "node-analyse" });
+
+    expect(result.data!.contributions).toEqual([
+      {
+        slot: "legal",
+        label: "Legal review",
+        state: "approved",
+        sessionId: "s-legal",
+        documents: [{ documentId: "d1", filename: "d1.pdf", analysed: true }],
+      },
+      { slot: "finance", label: "Finance", state: "missing", sessionId: null, documents: [] },
+    ]);
+  });
+
+  it("names the contribution each analysed document came from", async () => {
+    const result = await build({
+      config: withSlots,
+      slotStatuses: statuses,
+      documents: [contributed("d1", "legal", "s-legal")],
+      records: [record("d1", verdict("has_insurance", "pass"))],
+    }).get.execute({ sessionId: "session-1", nodeId: "node-analyse" });
+
+    expect(result.data!.documents[0]).toMatchObject({ contribution: { slot: "legal", label: "Legal review", sessionId: "s-legal" } });
+  });
+
+  it("names every contribution a finding's records came from", async () => {
+    const spanning = { ...finding, recordIds: ["rec-d1", "rec-d3"] };
+    const result = await build({
+      config: withSlots,
+      slotStatuses: [{ key: "legal", label: "Legal review", state: "approved" }, { key: "finance", label: "Finance", state: "approved" }],
+      documents: [contributed("d1", "legal", "s-legal"), contributed("d3", "finance", "s-finance")],
+      records: [record("d1", verdict("has_insurance", "pass")), record("d3", verdict("has_insurance", "fail"))],
+      findings: [spanning],
+    }).get.execute({ sessionId: "session-1", nodeId: "node-analyse" });
+
+    expect(result.data!.findings[0]!.contributions).toEqual([
+      { slot: "legal", label: "Legal review", sessionId: "s-legal" },
+      { slot: "finance", label: "Finance", sessionId: "s-finance" },
+    ]);
+  });
+
+  it("reports no contributions for a step that reads none", async () => {
+    const result = await build({ findings: [finding] }).get.execute({ sessionId: "session-1", nodeId: "node-analyse" });
+
+    expect(result.data!.contributions).toEqual([]);
+    expect(result.data!.findings[0]!.contributions).toEqual([]);
   });
 });
