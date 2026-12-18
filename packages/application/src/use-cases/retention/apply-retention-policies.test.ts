@@ -4,6 +4,7 @@ import {
   err,
   ok,
   type IClock,
+  type IDecisionLineageRepository,
   type ILegalHoldRepository,
   type IRetentionRepository,
   type LegalHold,
@@ -53,6 +54,12 @@ class FailingLegalHoldRepository implements ILegalHoldRepository {
 }
 
 const noHolds = (): ILegalHoldRepository => new FakeLegalHoldRepository();
+
+const lineageProtecting = (sessionIds: string[]): IDecisionLineageRepository => ({
+  listProtectedSessionIds: async () => ok(sessionIds),
+});
+
+const noLineage = (): IDecisionLineageRepository => lineageProtecting([]);
 
 const sessionHold = (sessionId: string): LegalHold => ({
   id: `hold-${sessionId}`,
@@ -127,6 +134,7 @@ describe("ApplyRetentionPolicies", () => {
       [policy("app_error_log", 90)],
       fixedClock("2026-07-04T00:00:00.000Z"),
       noHolds(),
+      noLineage(),
       { batchSize: 100, maxBatchesPerTarget: 100 },
     );
 
@@ -147,6 +155,7 @@ describe("ApplyRetentionPolicies", () => {
       [policy("core_audit_log", 0)],
       fixedClock("2026-07-04T00:00:00.000Z"),
       noHolds(),
+      noLineage(),
     );
 
     const result = await useCase.execute();
@@ -166,6 +175,7 @@ describe("ApplyRetentionPolicies", () => {
       [policy("app_error_log", 90)],
       fixedClock("2026-07-04T00:00:00.000Z"),
       noHolds(),
+      noLineage(),
       { batchSize: 100, maxBatchesPerTarget: 100 },
     );
 
@@ -183,6 +193,7 @@ describe("ApplyRetentionPolicies", () => {
       [policy("ai_usage_events", 400)],
       fixedClock("2026-07-04T00:00:00.000Z"),
       noHolds(),
+      noLineage(),
       { batchSize: 100, maxBatchesPerTarget: 2 },
     );
 
@@ -203,6 +214,7 @@ describe("ApplyRetentionPolicies", () => {
       [policy("app_error_log", 90), policy("app_notification_log", 180)],
       fixedClock("2026-07-04T00:00:00.000Z"),
       noHolds(),
+      noLineage(),
     );
 
     const result = await useCase.execute();
@@ -223,6 +235,7 @@ describe("ApplyRetentionPolicies", () => {
       [policy("core_audit_log", 90)],
       fixedClock("2026-07-04T00:00:00.000Z"),
       new FakeLegalHoldRepository([globalHold()]),
+      noLineage(),
     );
 
     const result = await useCase.execute();
@@ -243,6 +256,7 @@ describe("ApplyRetentionPolicies", () => {
       [policy("app_session_messages", 30)],
       fixedClock("2026-07-04T00:00:00.000Z"),
       new FakeLegalHoldRepository([sessionHold("s-1"), sessionHold("s-2")]),
+      noLineage(),
     );
 
     const result = await useCase.execute();
@@ -258,6 +272,7 @@ describe("ApplyRetentionPolicies", () => {
       [policy("core_audit_log", 30)],
       fixedClock("2026-07-04T00:00:00.000Z"),
       noHolds(),
+      noLineage(),
     );
 
     const result = await useCase.execute();
@@ -276,12 +291,61 @@ describe("ApplyRetentionPolicies", () => {
       [policy("core_audit_log", 30)],
       fixedClock("2026-07-04T00:00:00.000Z"),
       new FailingLegalHoldRepository(),
+      noLineage(),
     );
 
     const result = await useCase.execute();
 
     expect(result.error?.code).toBe("INFRA_FAILURE");
     // Nothing was deleted because the guard could not be evaluated.
+    expect(repository.deletedByKey.get("core_audit_log")).toBeUndefined();
+  });
+
+  it("keeps every session a decided lineage names, alongside the held ones", async () => {
+    const repository = new FakeRetentionRepository(new Map([["app_session_messages", 5]]));
+    const useCase = new ApplyRetentionPolicies(
+      repository,
+      [policy("app_session_messages", 30)],
+      fixedClock("2026-07-04T00:00:00.000Z"),
+      new FakeLegalHoldRepository([sessionHold("s-1")]),
+      lineageProtecting(["s-2", "s-3", "s-1"]),
+    );
+
+    const result = await useCase.execute();
+
+    expect(result.error).toBeUndefined();
+    expect(repository.excludedByKey.get("app_session_messages")?.sort()).toEqual(["s-1", "s-2", "s-3"]);
+  });
+
+  it("applies today's retention when no decided lineage spans a handoff", async () => {
+    const repository = new FakeRetentionRepository(new Map([["app_session_messages", 5]]));
+    const useCase = new ApplyRetentionPolicies(
+      repository,
+      [policy("app_session_messages", 30)],
+      fixedClock("2026-07-04T00:00:00.000Z"),
+      noHolds(),
+      noLineage(),
+    );
+
+    await useCase.execute();
+
+    expect(repository.excludedByKey.get("app_session_messages")).toEqual([]);
+    expect(repository.deletedByKey.get("app_session_messages")).toBe(5);
+  });
+
+  it("aborts the sweep when the protected lineage sessions cannot be read", async () => {
+    const repository = new FakeRetentionRepository(new Map([["core_audit_log", 10]]));
+    const useCase = new ApplyRetentionPolicies(
+      repository,
+      [policy("core_audit_log", 30)],
+      fixedClock("2026-07-04T00:00:00.000Z"),
+      noHolds(),
+      { listProtectedSessionIds: async () => err(domainError("INFRA_FAILURE", "lineage unavailable")) },
+    );
+
+    const result = await useCase.execute();
+
+    expect(result.error?.code).toBe("INFRA_FAILURE");
     expect(repository.deletedByKey.get("core_audit_log")).toBeUndefined();
   });
 });

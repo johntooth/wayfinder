@@ -6,6 +6,7 @@ import {
   DecisionGovernance,
   GetDecisionChecks,
   GetSigningRequirement,
+  LoadDecisionLineage,
   ListApprovals,
   ListApprovalsWithContext,
   LoadPendingApproval,
@@ -22,6 +23,7 @@ import {
   type UpdateDocumentFields,
   type UpdateStructuredStepOutput,
 } from "@wayfinder/application";
+import { DrizzleSessionHandoffRepository, type Database } from "@wayfinder/adapters";
 import type {
   IApprovalRepository,
   IAuditLogger,
@@ -41,6 +43,7 @@ import type {
   ISessionParticipantRepository,
   ISessionRepository,
   ISessionStepOutputRepository,
+  ISessionUploadRepository,
   IUnitOfWork,
   IUserRepository,
   Sha256Hex,
@@ -83,6 +86,9 @@ export interface ApprovalUseCaseDeps {
   reverifyRunEvidence: ReverifyRunEvidence;
   // When a decision's session signed in, for steps that require a recent sign-in (ADR-078 §4).
   authenticationTime: IAuthenticationTimeReader;
+  // A decision that followed a handoff freezes where its inputs came from (ADR-077 §1).
+  sessionUploads: ISessionUploadRepository;
+  db: Database;
 }
 
 // The approval use-case cluster, factored out of the main container to keep
@@ -153,6 +159,15 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
     applyApprovalSignature,
     deps.decisionSigning,
     decisionGovernance,
+    new LoadDecisionLineage({
+      sessions: deps.sessions,
+      handoffs: new DrizzleSessionHandoffRepository(deps.db),
+      approvals: deps.approvals,
+      sessionUploads: deps.sessionUploads,
+      sessionMessages: deps.sessionMessages,
+      flowVersions: deps.flowVersions,
+      extractionRuns: deps.extractionRuns,
+    }),
   );
 
   return {

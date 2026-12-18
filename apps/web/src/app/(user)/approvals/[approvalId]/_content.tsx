@@ -122,6 +122,15 @@ export function ApprovalDetailContent({ approvalId }: { approvalId: string }) {
             <PreviousStep previousStep={approval.previousStep} />
           </section>
 
+          {approval.approval.recordSnapshot && "lineage" in approval.approval.recordSnapshot && (
+            <Link
+              href={`/approvals/${approvalId}/lineage`}
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-wf-primary"
+            >
+              See what fed this decision
+            </Link>
+          )}
+
           {/* The question a historical decision actually raises: what happened
               after I signed it. */}
           <section className="rounded-[14px] border-[1.5px] border-[#e7e3db] bg-white p-[16px_18px]">
