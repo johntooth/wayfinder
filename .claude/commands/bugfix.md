@@ -133,7 +133,6 @@ Most bug fixes need **no** e2e test. The Step 2 regression test is the guard tha
 
 ### Step 6 — On completion
 
-- **Temporary fork override:** do not bump versions; docs go to `implemented/<release line>/unversioned/`. See the override at the top of **Versioning** in `CLAUDE.md`. Remove this line when that override is remediated.
 - Move bug-fix doc: `to-be-implemented/<name>.md` → `implemented/<release line>/v[version]/<name>.md`
   The release line comes from the **Release Branching** section of `CLAUDE.md`, not from the
   version number: use the `Next release line` value when your base branch is `main`, and the
