@@ -120,8 +120,6 @@ Once all sub-components pass validation, decide whether the feature needs an e2e
 
 ### Step 4 — On completion
 
-> **Temporary fork override:** do not bump versions; docs go to `implemented/<release line>/unversioned/`. See the override at the top of **Versioning** in `CLAUDE.md`. Remove this note when that override is remediated.
-
 - Move phase doc: `to-be-implemented/<name>.md` → `implemented/<release line>/v[version]/<name>.md`
   The release line comes from the **Release Branching** section of `CLAUDE.md`, not from the
   version number: use the `Next release line` value when your base branch is `main`, and the

@@ -146,22 +146,6 @@ it from the version number, and never write into `implemented/` directly.
 
 ## Versioning
 
-> **TEMPORARY FORK OVERRIDE — remediate after the Analyse and Handoffs delivery.**
-> This fork (`johntooth/wayfinder`) does not bump versions while the threads in
-> `docs/development/to-be-implemented/_delivery-plan-analyse-then-handoffs.md` are delivered.
-> It overrides every version rule below and in every skill (`/build`, `/enhance`, `/bugfix`, `/doc-review`):
->
-> - Leave `VERSION` and root `package.json` `version` unchanged (they stay matched, so `validate.sh` passes).
-> - Move a shipped phase doc, and write its summary, into `implemented/<release line>/unversioned/`
->   instead of `v<version>/`.
-> - Still state the bump the change *would* take upstream (MINOR / PATCH) in the change summary,
->   the implementation summary and the PR body, marked "upstream".
-> - `/doc-review` check 5 passes when the upstream bump type is stated and correct; no version number is required.
->
-> **Remediation, before sending upstream:** assign versions in merge order, move each doc from
-> `unversioned/` into its `v<version>/` folder, bump `VERSION` and `package.json`, then delete this
-> override and the matching notes in `.claude/commands/{build,enhance,bugfix,doc-review}.md`.
-
 `VERSION` and root `package.json` `version` must always match. `validate.sh` enforces this.
 
 Wayfinder is pre-release, so it follows semver's pre-1.0 rule: **MAJOR stays `0`

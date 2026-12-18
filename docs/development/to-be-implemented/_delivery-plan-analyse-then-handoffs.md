@@ -1,6 +1,6 @@
 # Delivery Plan — Analyse, then Handoffs
 
-- **Status**: Re-sorted 2026-12-17, replaces the eight-phase order approved the same day
+- **Status**: Delivered (H8 merged); versions assigned 2026-12-18 (§3). Re-sorted 2026-12-17, replacing the eight-phase order approved the same day
 - **PRDs**: `analyse-node.prd.md`, `flow-handoffs-and-decision-lineage.prd.md`, `approval-governance.prd.md`
 - **ADRs**: 071–078
 - **Base branch**: `main` (release line `alpha-4`)
@@ -28,16 +28,31 @@ migration; the second to merge rebases onto the first.
 
 ## 3. Versions
 
-Not bumped on the fork. `VERSION`, `package.json` and the `implemented/` version folder are set when the
-threads are sent upstream. Each phase doc records the upstream bump type (MINOR, with or without a
-schema change).
+Versions were held on the fork while the threads were delivered, then assigned in merge order
+after H8 merged. Each doc lives in `implemented/alpha-4/v<version>/`.
 
-While this plan is delivered, a temporary override at the top of **Versioning** in `CLAUDE.md` stops
-`/build`, `/enhance` and `/bugfix` from bumping, and sends shipped docs to `implemented/alpha-4/unversioned/`.
+| Version | Thread | PR | Bump |
+|---|---|---|---|
+| 0.49.0 | A1 | johntooth/wayfinder#23 | MINOR |
+| 0.50.0 | A2 | johntooth/wayfinder#24 | MINOR (schema) |
+| 0.51.0 | A3 | johntooth/wayfinder#25 | MINOR |
+| 0.52.0 | A4 | johntooth/wayfinder#26 | MINOR |
+| 0.53.0 | A5 | johntooth/wayfinder#27 | MINOR |
+| 0.54.0 | A6 | johntooth/wayfinder#28 | MINOR (schema) |
+| 0.55.0 | A7 | johntooth/wayfinder#29 | MINOR |
+| 0.56.0 | A8 | johntooth/wayfinder#30 | MINOR |
+| 0.56.1 | Analyse governance QA fixes | johntooth/wayfinder#31 | PATCH |
+| 0.57.0 | H1 | johntooth/wayfinder#32 | MINOR (schema) |
+| 0.58.0 | H2 | johntooth/wayfinder#33 | MINOR (schema) |
+| 0.59.0 | H3 | johntooth/wayfinder#34 | MINOR |
+| 0.60.0 | H4 | johntooth/wayfinder#35 | MINOR (schema) |
+| 0.61.0 | H5 | johntooth/wayfinder#36 | MINOR |
+| 0.62.0 | H6 | johntooth/wayfinder#37 | MINOR |
+| 0.63.0 | H7 | johntooth/wayfinder#38 | MINOR |
+| 0.64.0 | H8 | johntooth/wayfinder#39 | MINOR |
 
-**Remediate after the last thread (H8) merges:** assign versions in merge order, move each doc from
-`unversioned/` into its `v<version>/` folder, bump `VERSION` and `package.json`, and delete the override
-in `CLAUDE.md` and the notes in `.claude/commands/{build,enhance,bugfix,doc-review}.md`.
+The temporary fork override in `CLAUDE.md` and the matching notes in
+`.claude/commands/{build,enhance,bugfix,doc-review}.md` are removed.
 
 ## 4. Track 1 — Analyse
 
@@ -67,8 +82,9 @@ in `CLAUDE.md` and the notes in `.claude/commands/{build,enhance,bugfix,doc-revi
 
 ## 6. Merges
 
-16 merges to `main`: 8 for Analyse, 8 for Handoffs, in the order above. Six threads carry a
-migration (A2, A6, H1, H2, H4, H7) and always merge strictly in sequence.
+16 merges to `main`: 8 for Analyse, 8 for Handoffs, in the order above. Six threads were planned
+with a migration (A2, A6, H1, H2, H4, H7) and always merge strictly in sequence. H7 shipped without
+one (see its summary), so five carry a migration.
 
 ## 7. Issues resolved in this re-sort
 
@@ -77,7 +93,7 @@ migration (A2, A6, H1, H2, H4, H7) and always merge strictly in sequence.
 | Case-wide analysis was promised "in the joins phase" but no phase built it | New thread H6 |
 | Step-up check not confirmed | Confirmed: kept as A8 |
 | Session-run retention target open | Session runs follow their session (ADR-072 §7); every session in a decided lineage, the deciding session included, is excluded from every sweep (ADR-077 §5), so the final approver can trace the request back within the system |
-| Version numbers fixed in advance | Removed; versions are set when sent upstream |
+| Version numbers fixed in advance | Removed; versions assigned in merge order after H8 (§3) |
 | Governance needed cases for one rule only | Split: A7/A8 after Analyse, H8 after Handoffs |
 | Analyse phase 1 and 2, handoffs phase 4 and 5 too large for one review | Split into A2/A3, A4/A5, H1/H2/H3, H4/H5 |
 
@@ -133,4 +149,4 @@ is kept as long as it.
 ### Build details
 - **Architecture:** complies with ADR-001; rules are pure domain, persistence in adapters, wiring in the container.
 - **Docs:** 3 PRDs, 8 ADRs (071–078), 16 phase docs, this plan.
-- **Version:** not bumped on the fork; set when sent upstream (one MINOR per thread there).
+- **Version:** one MINOR per thread, assigned in merge order after H8: 0.49.0–0.64.0 (§3).
