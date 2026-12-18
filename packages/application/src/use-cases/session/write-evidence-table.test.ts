@@ -14,6 +14,7 @@ const result: AnalyseResult = {
       recordId: "rec-1",
       documentId: "doc-1",
       filename: "contract.pdf",
+      contribution: null,
       extracted: [],
       verdicts: [
         { ruleId: "r1", description: "Rule", severity: "low", verdict: "pass", confidence: 0.9, rationale: "", humanCorrected: false, needsReview: false },
@@ -21,6 +22,7 @@ const result: AnalyseResult = {
     },
   ],
   excluded: [],
+  contributions: [],
   findings: [],
 };
 

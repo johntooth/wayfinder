@@ -482,3 +482,50 @@ describe("checkFlowReferences — handoff targets", () => {
     expect(issues).toEqual([]);
   });
 });
+
+describe("checkFlowReferences — contribution slots of this flow", () => {
+  const slot = { key: "legal", label: "Legal review", sourceFlowIds: [], fields: [{ key: "clause", label: "Clause" }], required: true };
+  const analysing = (slotKey: string): NodeFixture => ({
+    id: "analyse",
+    name: "Analyse",
+    type: "analyse",
+    config: { contributions: [{ slot: slotKey }] },
+  });
+
+  it("accepts an analyse step reading a slot the flow declares", () => {
+    const issues = checkFlowReferences([], [analysing("legal")], { triggerInputs: [], contributionSlots: [slot] });
+
+    expect(issues).toEqual([]);
+  });
+
+  it("reports an analyse step reading a slot the flow does not declare", () => {
+    const issues = checkFlowReferences([], [analysing("finance")], { triggerInputs: [], contributionSlots: [slot] });
+
+    expect(issues).toEqual([
+      expect.objectContaining({ code: "contribution_slot_unknown", nodeId: "analyse", location: "contributions.finance" }),
+    ]);
+  });
+
+  it("reports a value read from a slot or a field the flow does not declare", () => {
+    const read = (source: FieldValueSource) => reader("reader", { request: source });
+
+    const issues = checkFlowReferences(
+      [],
+      [
+        read({ kind: "contribution", slot: "legal", fieldKey: "clause" }),
+        { ...read({ kind: "contribution", slot: "legal", fieldKey: "missing" }), id: "second" },
+        { ...read({ kind: "contribution", slot: "gone", fieldKey: "clause" }), id: "third" },
+      ],
+      { triggerInputs: [], contributionSlots: [slot] },
+    );
+
+    expect(issues.map((issue) => [issue.nodeId, issue.code])).toEqual([
+      ["second", "contribution_slot_unknown"],
+      ["third", "contribution_slot_unknown"],
+    ]);
+  });
+
+  it("does not check slots when the caller did not supply them", () => {
+    expect(checkFlowReferences([], [analysing("anything")], { triggerInputs: [] })).toEqual([]);
+  });
+});

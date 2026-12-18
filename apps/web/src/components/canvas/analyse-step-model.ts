@@ -1,7 +1,9 @@
 import {
+  analyseContributionsOf,
   analyseExtractionSchema,
   analyseRulesOf,
   buildExtractionField,
+  contributionKindsOf,
   DEFAULT_FINDING_THRESHOLD,
   DEFAULT_MINIMUM_DOCUMENTS,
   DEFAULT_REVIEW_THRESHOLD,
@@ -10,6 +12,7 @@ import {
   reviewThresholdOf,
   type AnalyseNodeConfig,
   type AnalyseRule,
+  type ContributionDocumentSource,
   type FindingsConfig,
   type RuleSeverity,
 } from "@wayfinder/domain";
@@ -50,8 +53,16 @@ export interface FindingsForm {
   outlierFieldKeys: string[];
 }
 
+// A slot of this flow whose contributing sessions' documents the step reads.
+export interface ContributionRow {
+  slot: string;
+  uploads: boolean;
+  generated: boolean;
+}
+
 export interface AnalyseForm {
   documentStepIds: string[];
+  contributions: ContributionRow[];
   fields: ExtractionFieldModel[];
   rules: AnalyseRuleRow[];
   instruction: string;
@@ -72,6 +83,7 @@ export const emptyRuleRow = (): AnalyseRuleRow => ({ id: "", description: "", se
 
 export const emptyAnalyseForm = (): AnalyseForm => ({
   documentStepIds: [],
+  contributions: [],
   fields: [emptyExtractionField()],
   rules: [emptyRuleRow()],
   instruction: "",
@@ -117,11 +129,49 @@ export const analyseFormFromConfig = (config: AnalyseNodeConfig): AnalyseForm =>
   const rules = analyseRulesOf(config);
   return {
     documentStepIds: config.documentSteps ?? [],
+    contributions: analyseContributionsOf(config).map((source) => {
+      const kinds = contributionKindsOf(source);
+      return { slot: source.slot, uploads: kinds.includes("upload"), generated: kinds.includes("generated") };
+    }),
     fields: fieldModelsFrom(config),
     rules: rules.length > 0 ? rules.map((rule) => ({ ...rule })) : [emptyRuleRow()],
     instruction: config.instruction ?? "",
     reviewThresholdPercent: String(Math.round(reviewThresholdOf(config) * 100)),
     findings: findingsFormFrom(findingsOf(config)),
+  };
+};
+
+// The flow's declared slots to tick, plus any already ticked that the flow has
+// since stopped declaring, so they can still be seen and removed.
+export const contributionChoices = (
+  declared: readonly { key: string; label: string }[],
+  ticked: readonly ContributionRow[],
+): { slot: string; label: string }[] => [
+  ...declared.map((slot) => ({ slot: slot.key, label: slot.label })),
+  ...ticked
+    .filter((row) => !declared.some((slot) => slot.key === row.slot))
+    .map((row) => ({ slot: row.slot, label: `${row.slot} (no longer declared)` })),
+];
+
+export const toggleContribution = (rows: readonly ContributionRow[], slot: string): ContributionRow[] =>
+  rows.some((row) => row.slot === slot)
+    ? rows.filter((row) => row.slot !== slot)
+    : [...rows, { slot, uploads: true, generated: true }];
+
+const contributionsConfigFrom = (
+  rows: readonly ContributionRow[],
+): { config?: ContributionDocumentSource[]; problems: string[] } => {
+  if (rows.length === 0) return { problems: [] };
+  if (rows.some((row) => !row.uploads && !row.generated)) {
+    return { problems: ["Tick uploads, generated documents or both for each contribution."] };
+  }
+  return {
+    config: rows.map((row) =>
+      row.uploads && row.generated
+        ? { slot: row.slot }
+        : { slot: row.slot, kinds: [row.uploads ? "upload" : "generated"] },
+    ),
+    problems: [],
   };
 };
 
@@ -209,8 +259,10 @@ export const analyseConfigFromForm = (form: AnalyseForm): AnalyseConfigOutcome =
   const threshold = thresholdFrom(form.reviewThresholdPercent);
   const instruction = form.instruction.trim();
   const findings = findingsConfigFrom(form.findings);
+  const contributions = contributionsConfigFrom(form.contributions);
   const config: AnalyseNodeConfig = {
     ...(form.documentStepIds.length > 0 ? { documentSteps: form.documentStepIds } : {}),
+    ...(contributions.config ? { contributions: contributions.config } : {}),
     fields: form.fields
       .filter((field) => field.label.trim().length > 0)
       .map(extractionFieldToDraft),
@@ -220,7 +272,11 @@ export const analyseConfigFromForm = (form: AnalyseForm): AnalyseConfigOutcome =
     ...(findings.config ? { findings: findings.config } : {}),
   };
 
-  const problems = [...(threshold.problem ? [threshold.problem] : []), ...findings.problems];
+  const problems = [
+    ...(threshold.problem ? [threshold.problem] : []),
+    ...findings.problems,
+    ...contributions.problems,
+  ];
   const schema = analyseExtractionSchema(config);
   if (schema.error) problems.push(schema.error.message);
   return { config, problems };
