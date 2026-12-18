@@ -9,12 +9,14 @@ import {
   type Flow,
   type FlowContextDoc,
   type FlowNode,
+  type IAuditLogger,
   type IDocumentGenerator,
   type IObjectStorage,
   type ILanguageModel,
   type ISessionMessageRepository,
   type ISessionStepOutputRepository,
   type ResolvedDocumentGenerationBudget,
+  type Sha256Bytes,
   type IValueSetProvider,
   type Result,
   type SessionDocument,
@@ -68,6 +70,13 @@ export interface GenerateDocumentOutput {
   document: SessionDocument;
 }
 
+// What lets a generated document carry a content hash and leave an audit trail
+// (ADR-077 §2). Optional so a caller with no audit log can still generate.
+export interface DocumentIntegrity {
+  auditLogger: IAuditLogger;
+  hashBytes: Sha256Bytes;
+}
+
 export class GenerateDocument {
   constructor(
     private readonly documentGenerator: IDocumentGenerator,
@@ -78,6 +87,7 @@ export class GenerateDocument {
     // Optional: a deployment with no registered lookup sources needs none, and
     // a template with no external fields never reaches it.
     private readonly valueSetProvider?: IValueSetProvider,
+    private readonly integrity?: DocumentIntegrity,
   ) {}
 
   async execute(input: GenerateDocumentInput): Promise<Result<GenerateDocumentOutput>> {
@@ -161,6 +171,7 @@ export class GenerateDocument {
       storagePath: storageKey,
       summary,
       generatedAt: new Date().toISOString(),
+      sha256: this.integrity?.hashBytes(generateResult.data.bytes),
       editedAt: null,
       editedByUserId: null,
       editHistory,
@@ -168,6 +179,8 @@ export class GenerateDocument {
 
     const updateResult = await this.sessionMessages.updateDocument(input.messageId, document);
     if (updateResult.error) return updateResult;
+
+    await this.recordGenerated(input, document);
 
     await this.persistStepOutput({
       sessionId: input.sessionId,
@@ -196,6 +209,24 @@ export class GenerateDocument {
     }
 
     return ok({ document });
+  }
+
+  // The record that an unsigned document existed with this content. A failed
+  // write must not discard a document the user is waiting for.
+  private async recordGenerated(input: GenerateDocumentInput, document: SessionDocument): Promise<void> {
+    if (!this.integrity || !document.sha256) return;
+    await this.integrity.auditLogger.log({
+      actorId: input.userId ?? null,
+      action: "document.generated",
+      resourceType: "session",
+      resourceId: input.sessionId,
+      metadata: {
+        messageId: input.messageId,
+        nodeId: input.node.id,
+        filename: document.filename,
+        sha256: document.sha256,
+      },
+    });
   }
 
   private async resolveFieldValues(

@@ -6,7 +6,9 @@ import {
   handoffConfigFromForm,
   handoffFormFromConfig,
   handoffSubtitle,
+  setCarryChoice,
   setTargetFlow,
+  toggleCarryStep,
 } from "./handoff-step-model";
 
 describe("handoffSubtitle", () => {
@@ -36,7 +38,42 @@ describe("handoffFormFromConfig", () => {
       flowId: "b",
       inputMapping: { amount: { kind: "literal", value: "1" } },
       assignee: { mode: "named_user", userId: "u1" },
+      carryDocuments: "none",
+      carryFromSteps: [],
     });
+  });
+
+  it("reads which documents a target carries back", () => {
+    const form = handoffFormFromConfig({
+      targets: [
+        { flowId: "b", inputMapping: {}, mode: "continue", assignee: { mode: "source_owner" }, carryDocuments: "selected", carryFromSteps: ["s1"] },
+      ],
+    });
+
+    expect(form.targets[0]).toMatchObject({ carryDocuments: "selected", carryFromSteps: ["s1"] });
+  });
+});
+
+describe("carrying documents", () => {
+  it("carries nothing by default", () => {
+    expect(emptyTargetForm()).toMatchObject({ carryDocuments: "none", carryFromSteps: [] });
+  });
+
+  it("forgets the chosen steps when the choice is no longer selected", () => {
+    const target = { ...emptyTargetForm(), carryDocuments: "selected" as const, carryFromSteps: ["s1"] };
+
+    expect(setCarryChoice(target, "all")).toMatchObject({ carryDocuments: "all", carryFromSteps: [] });
+    expect(setCarryChoice(target, "none")).toMatchObject({ carryDocuments: "none", carryFromSteps: [] });
+  });
+
+  it("adds a step to the chosen ones and removes it again", () => {
+    const target = { ...emptyTargetForm(), carryDocuments: "selected" as const };
+
+    const added = toggleCarryStep(target, "s1");
+    const removed = toggleCarryStep(added, "s1");
+
+    expect(added.carryFromSteps).toEqual(["s1"]);
+    expect(removed.carryFromSteps).toEqual([]);
   });
 });
 
@@ -81,7 +118,7 @@ describe("assigneeFromChoice", () => {
 describe("handoffConfigFromForm", () => {
   it("builds a continue target from each row", () => {
     const { config, problems } = handoffConfigFromForm({
-      targets: [{ flowId: "b", inputMapping: {}, assignee: { mode: "source_owner" } }],
+      targets: [{ ...emptyTargetForm(), flowId: "b" }],
     });
 
     expect(problems).toEqual([]);
@@ -90,9 +127,26 @@ describe("handoffConfigFromForm", () => {
     ]);
   });
 
+  it("saves the documents a target carries, and the steps they come from", () => {
+    const { config, problems } = handoffConfigFromForm({
+      targets: [{ ...emptyTargetForm(), flowId: "b", carryDocuments: "selected", carryFromSteps: ["s1"] }],
+    });
+
+    expect(problems).toEqual([]);
+    expect(config.targets[0]).toMatchObject({ carryDocuments: "selected", carryFromSteps: ["s1"] });
+  });
+
+  it("asks which steps to carry from when selected documents have no step", () => {
+    const { problems } = handoffConfigFromForm({
+      targets: [{ ...emptyTargetForm(), flowId: "b", carryDocuments: "selected" }],
+    });
+
+    expect(problems).toEqual(["Target 1 carries selected documents but no step is chosen."]);
+  });
+
   it("reports a row with no flow and a named user with nobody chosen", () => {
     const { problems } = handoffConfigFromForm({
-      targets: [emptyTargetForm(), { flowId: "b", inputMapping: {}, assignee: { mode: "named_user", userId: "" } }],
+      targets: [emptyTargetForm(), { ...emptyTargetForm(), flowId: "b", assignee: { mode: "named_user", userId: "" } }],
     });
 
     expect(problems).toEqual(["Target 1 has no flow chosen.", "Target 2 names a user to assign but none is chosen."]);

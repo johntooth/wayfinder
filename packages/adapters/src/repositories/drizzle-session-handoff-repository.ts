@@ -29,6 +29,7 @@ const toHandoff = (row: HandoffRow): SessionHandoff => ({
   status: row.status,
   result: row.result ?? null,
   resultSha256: row.result_sha256 ?? null,
+  carriedDocuments: row.carried_documents,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -69,6 +70,7 @@ export class DrizzleSessionHandoffRepository implements ISessionHandoffRepositor
         .set({
           ...(patch.toSessionId !== undefined ? { to_session_id: patch.toSessionId } : {}),
           ...(patch.status !== undefined ? { status: patch.status } : {}),
+          ...(patch.carriedDocuments !== undefined ? { carried_documents: patch.carriedDocuments } : {}),
           updated_at: new Date(),
         })
         .where(eq(app_session_handoffs.id, id))

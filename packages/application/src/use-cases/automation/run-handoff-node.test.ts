@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildFlowSnapshot,
+  domainError,
+  err,
   ok,
   type Case,
   type Flow,
@@ -9,6 +11,8 @@ import {
   type HandoffTarget,
   type NewSessionHandoff,
   type Session,
+  type SessionMessage,
+  type SessionUpload,
   type SessionHandoff,
   type SessionHandoffUpdate,
   type TriggerInput,
@@ -82,6 +86,8 @@ interface BuildOptions {
   holders?: { userId: string | null }[];
   startFailure?: Extract<StartUnattendedRunOutput, { started: false }>;
   existing?: SessionHandoff[];
+  uploads?: SessionUpload[];
+  carryFailure?: boolean;
 }
 
 const build = (options: BuildOptions = {}) => {
@@ -97,6 +103,7 @@ const build = (options: BuildOptions = {}) => {
   const audit: Array<{ action: string; resourceId: string | null; metadata?: Record<string, unknown> | null }> = [];
   const messages: Array<{ content: string }> = [];
   const outputs: Array<{ fields: Array<{ key: string; value: string }> }> = [];
+  const carries: Array<{ toSessionId: string; uploadIds: string[] }> = [];
   let sessionCounter = 0;
 
   const useCase = new RunHandoffNode({
@@ -161,6 +168,21 @@ const build = (options: BuildOptions = {}) => {
         });
       },
     },
+    sessionUploads: { listBySession: async () => ok(options.uploads ?? []) },
+    documentCarrier: {
+      execute: async (carry: { toSessionId: string; uploads: SessionUpload[] }) => {
+        carries.push({ toSessionId: carry.toSessionId, uploadIds: carry.uploads.map((upload) => upload.id) });
+        if (options.carryFailure) return err(domainError("INFRA_FAILURE", "storage down"));
+        return ok(
+          carry.uploads.map((upload) => ({
+            fromUploadId: upload.id,
+            toUploadId: `copy-of-${upload.id}`,
+            filename: upload.filename,
+            sha256: `hash-of-${upload.id}`,
+          })),
+        );
+      },
+    },
     languageModel: {} as never,
     sessionMessages: {
       create: async (message: { content: string }) => {
@@ -187,17 +209,22 @@ const build = (options: BuildOptions = {}) => {
     })(),
   });
 
-  const run = (config: { session?: Session; targets?: HandoffTarget[]; sourceFlow?: Flow }) =>
+  const run = (config: {
+    session?: Session;
+    targets?: HandoffTarget[];
+    sourceFlow?: Flow;
+    sourceMessages?: SessionMessage[];
+  }) =>
     useCase.execute({
       session: config.session ?? session(),
       flow: config.sourceFlow ?? flow("flow-a"),
       nodes: [],
       node: node(config.targets ?? [target()]),
-      messages: [],
+      messages: config.sourceMessages ?? [],
       priorStepOutputs: [],
     });
 
-  return { run, handoffRows, updates, cases, sessionPatches, starts, audit, messages, outputs };
+  return { run, handoffRows, updates, cases, sessionPatches, starts, audit, messages, outputs, carries };
 };
 
 describe("RunHandoffNode", () => {
@@ -401,3 +428,66 @@ describe("RunHandoffNode", () => {
     ]);
   });
 });
+
+describe("RunHandoffNode — carried documents", () => {
+  const upload = (id: string, createdAtMinute: number): SessionUpload =>
+    ({ id, filename: `${id}.pdf`, createdAt: new Date(Date.UTC(2026, 0, 1, 10, createdAtMinute)) }) as SessionUpload;
+  const stepMessage = (stepNodeId: string, minute: number): SessionMessage =>
+    ({ stepNodeId, createdAt: new Date(Date.UTC(2026, 0, 1, 10, minute)) }) as SessionMessage;
+
+  const uploads = [upload("early", 5), upload("late", 15)];
+  const sourceMessages = [stepMessage("intake", 0), stepMessage("review", 10)];
+
+  it("carries nothing unless the target asks for documents", async () => {
+    const harness = build({ uploads });
+
+    await harness.run({ sourceMessages });
+
+    expect(harness.carries).toEqual([{ toSessionId: "session-b1", uploadIds: [] }]);
+    expect(harness.updates.at(-1)?.patch.carriedDocuments).toEqual([]);
+  });
+
+  it("copies every upload into the new session when the target asks for all", async () => {
+    const harness = build({ uploads });
+
+    await harness.run({ targets: [target({ carryDocuments: "all" })], sourceMessages });
+
+    expect(harness.carries).toEqual([{ toSessionId: "session-b1", uploadIds: ["early", "late"] }]);
+  });
+
+  it("copies only the uploads of the chosen steps when the target asks for selected", async () => {
+    const harness = build({ uploads });
+
+    await harness.run({
+      targets: [target({ carryDocuments: "selected", carryFromSteps: ["review"] })],
+      sourceMessages,
+    });
+
+    expect(harness.carries).toEqual([{ toSessionId: "session-b1", uploadIds: ["late"] }]);
+  });
+
+  it("records the carried documents and their hashes on the handoff", async () => {
+    const harness = build({ uploads });
+
+    await harness.run({ targets: [target({ carryDocuments: "all" })], sourceMessages });
+
+    expect(harness.updates.at(-1)?.patch).toMatchObject({
+      status: "delivered",
+      carriedDocuments: [
+        { fromUploadId: "early", toUploadId: "copy-of-early", filename: "early.pdf", sha256: "hash-of-early" },
+        { fromUploadId: "late", toUploadId: "copy-of-late", filename: "late.pdf", sha256: "hash-of-late" },
+      ],
+    });
+  });
+
+  it("fails the handoff when the documents cannot be carried", async () => {
+    const harness = build({ uploads, carryFailure: true });
+
+    const result = await harness.run({ targets: [target({ carryDocuments: "all" })], sourceMessages });
+
+    expect(result.error).toBeDefined();
+    expect(harness.handoffRows[0]?.status).toBe("failed");
+    expect(harness.audit.map((event) => event.action)).toEqual(["handoff.created", "handoff.failed"]);
+  });
+});
+

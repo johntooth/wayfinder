@@ -32,6 +32,9 @@ export interface FlowContextDoc {
   storagePath: string;
   extractedText: string | null;
   extractionStatus: ExtractionStatus;
+  // SHA-256 of `extractedText`, stamped into a version's snapshot when it is
+  // published (ADR-077 §4). Never set on the live flow row.
+  sha256?: string | null;
 }
 
 export interface Flow {

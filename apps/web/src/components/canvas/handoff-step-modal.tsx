@@ -20,11 +20,15 @@ import { trpc } from "@/trpc/client";
 import { FieldValueSelector } from "./field-value-selector";
 import {
   ASSIGNEE_OPTIONS,
+  CARRY_OPTIONS,
   assigneeFromChoice,
   emptyTargetForm,
   handoffConfigFromForm,
   handoffFormFromConfig,
+  setCarryChoice,
   setTargetFlow,
+  toggleCarryStep,
+  type CarryDocumentsChoice,
   type HandoffForm,
   type HandoffTargetForm,
 } from "./handoff-step-model";
@@ -33,9 +37,16 @@ import { PersonPicker } from "./person-picker";
 const SELECT_CLASS =
   "flex h-9 w-full rounded-[9px] border border-[#e7e3db] bg-[#faf9f7] px-3 py-1.5 text-[13px] text-[#1c1b19] focus:border-wf-primary focus:bg-white focus:outline-hidden";
 
+export interface HandoffDocumentStepOption {
+  nodeId: string;
+  stepLabel: string;
+}
+
 export interface HandoffStepModalProps {
   open: boolean;
   flowId: string;
+  // The steps whose uploads a target can take along, other than this one.
+  documentSteps: HandoffDocumentStepOption[];
   initialName: string;
   initialConfig: Record<string, unknown>;
   priorStepFields: PriorStepField[];
@@ -50,6 +61,7 @@ interface TargetRowProps {
   target: HandoffTargetForm;
   candidates: { id: string; name: string; acceptsThisFlow: boolean }[];
   priorStepFields: PriorStepField[];
+  documentSteps: HandoffDocumentStepOption[];
   assigneeName: string | null;
   onChange: (next: HandoffTargetForm) => void;
   onAssigneeNamed: (userId: string, name: string) => void;
@@ -61,6 +73,7 @@ function TargetRow({
   target,
   candidates,
   priorStepFields,
+  documentSteps,
   assigneeName,
   onChange,
   onAssigneeNamed,
@@ -129,6 +142,40 @@ function TargetRow({
       )}
 
       <div className="space-y-1">
+        <Label htmlFor={`${rowId}-documents`}>Documents to send along</Label>
+        <select
+          id={`${rowId}-documents`}
+          className={SELECT_CLASS}
+          value={target.carryDocuments}
+          onChange={(event) => onChange(setCarryChoice(target, event.target.value as CarryDocumentsChoice))}
+        >
+          {CARRY_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {target.carryDocuments === "selected" && (
+          <fieldset className="space-y-1">
+            <legend className="sr-only">Steps whose uploads are sent</legend>
+            {documentSteps.map((step) => (
+              <label key={step.nodeId} className="flex items-center gap-2 text-[13px] text-[#1c1b19]">
+                <input
+                  type="checkbox"
+                  checked={target.carryFromSteps.includes(step.nodeId)}
+                  onChange={() => onChange(toggleCarryStep(target, step.nodeId))}
+                />
+                {step.stepLabel}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <p className="text-[12px] text-[#736d5f]">
+          Each document is copied, so the new owner can read it without access to this session.
+        </p>
+      </div>
+
+      <div className="space-y-1">
         <Label htmlFor={`${rowId}-assignee`}>Who owns the new session</Label>
         <select
           id={`${rowId}-assignee`}
@@ -187,6 +234,7 @@ function TargetRow({
 export function HandoffStepModal({
   open,
   flowId,
+  documentSteps,
   initialName,
   initialConfig,
   priorStepFields,
@@ -258,6 +306,7 @@ export function HandoffStepModal({
                 target={target}
                 candidates={candidates.data ?? []}
                 priorStepFields={priorStepFields}
+                documentSteps={documentSteps}
                 assigneeName={
                   target.assignee.mode === "named_user" ? (assigneeNames[target.assignee.userId] ?? null) : null
                 }

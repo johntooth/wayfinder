@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AiTurnPayload, Flow, FlowNode, SessionMessage, SessionUpload } from "@wayfinder/domain";
+import type { AiTurnPayload, Flow, FlowNode, RetrievedChunk, SessionMessage, SessionUpload } from "@wayfinder/domain";
 import {
   appendShortcomingsToContext,
   applyAdvanceSideEffects,
@@ -7,6 +7,7 @@ import {
   buildGatheredContext,
   buildPromptSessionUploads,
   buildCrossCheckGapNote,
+  turnEvidenceRecords,
   CROSS_CHECK_PASS_NOTE,
   generateDocument,
   generateInitialMessage,
@@ -323,6 +324,8 @@ describe("buildPromptSessionUploads", () => {
     storagePath: "session/sess-1/doc.txt",
     extractedText: "hello world",
     extractionStatus: "complete",
+    sha256: null,
+    handedOffFromUploadId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -330,7 +333,13 @@ describe("buildPromptSessionUploads", () => {
 
   it("includes completed uploads with extracted text", () => {
     const result = buildPromptSessionUploads([makeUpload()], 1000);
-    expect(result).toEqual([{ filename: "doc.txt", extractedText: "hello world" }]);
+    expect(result).toEqual([{ uploadId: "u-1", sha256: null, filename: "doc.txt", extractedText: "hello world" }]);
+  });
+
+  it("carries the upload's id and hash so the turn can record what it injected", () => {
+    const result = buildPromptSessionUploads([makeUpload({ sha256: "a".repeat(64) })], 1000);
+
+    expect(result[0]).toMatchObject({ uploadId: "u-1", sha256: "a".repeat(64) });
   });
 
   it("skips uploads still extracting or with no text", () => {
@@ -1475,3 +1484,42 @@ describe("AiTurnPayload typing guard", () => {
     expect(payload.contextGathered.length).toBe(1);
   });
 });
+
+describe("turnEvidenceRecords", () => {
+  const chunk: RetrievedChunk = {
+    chunkId: "chunk-1",
+    chunkVersion: 2,
+    filename: "policy.pdf",
+    chunkIndex: 0,
+    chunkText: "Policy text",
+    sourceType: "flow_context_doc",
+    similarity: 0.8,
+  };
+
+  it("records the retrieved chunks and the uploads injected whole", () => {
+    const evidence = turnEvidenceRecords(
+      [chunk],
+      [{ uploadId: "u-1", sha256: "a".repeat(64), filename: "doc.txt", extractedText: "hello" }],
+    );
+
+    expect(evidence).toEqual({
+      retrievedChunks: [
+        { chunkId: "chunk-1", chunkVersion: 2, source: "policy.pdf", sourceType: "flow_context_doc", score: 0.8 },
+      ],
+      injectedDocuments: [{ kind: "session_upload", id: "u-1", filename: "doc.txt", sha256: "a".repeat(64) }],
+    });
+  });
+
+  it("adds nothing for a turn that retrieved and injected nothing", () => {
+    expect(turnEvidenceRecords([], [])).toEqual({});
+  });
+
+  it("records an injected upload written before hashes as unhashed", () => {
+    const evidence = turnEvidenceRecords([], [{ uploadId: "u-1", filename: "doc.txt", extractedText: "hello" }]);
+
+    expect(evidence.injectedDocuments).toEqual([
+      { kind: "session_upload", id: "u-1", filename: "doc.txt", sha256: null },
+    ]);
+  });
+});
+

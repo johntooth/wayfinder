@@ -12,6 +12,10 @@ export interface PromptUserProfile {
 }
 
 export interface PromptSessionUpload {
+  // Which upload this is and its hash, so a turn can record what it injected
+  // (ADR-077 §4). Absent where the caller has no upload row to name.
+  uploadId?: string;
+  sha256?: string | null;
   filename: string;
   extractedText: string;
 }

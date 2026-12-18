@@ -15,6 +15,12 @@ export interface SessionUpload {
   storagePath: string;
   extractedText: string | null;
   extractionStatus: ExtractionStatus;
+  // SHA-256 of the uploaded bytes, taken on upload (ADR-077 §2). Null for an
+  // upload written before hashes were taken; nothing is back-filled.
+  sha256: string | null;
+  // The upload in another session this one is a copy of, set when a handoff
+  // carries documents (ADR-077 §3).
+  handedOffFromUploadId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -28,6 +34,8 @@ export interface NewSessionUpload {
   storagePath: string;
   extractedText: string | null;
   extractionStatus: ExtractionStatus;
+  sha256?: string | null;
+  handedOffFromUploadId?: string | null;
 }
 
 export const sumSessionUploadChars = (
