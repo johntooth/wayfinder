@@ -513,7 +513,7 @@ const build = () => {
     resolveCostCeilingUsd: async () =>
       (await runtimeConfig.getExtractionConfig()).perRunCostCeilingUsd,
     resolvePromptBudget: () => runtimeConfig.resolveExtractionPromptBudget(),
-    sessions, sessionUploads, sessionStepOutputs, resolveModelName: async () => (await runtimeConfig.getAiConfig()).models.chat,
+    sessions, sessionUploads, sessionMessages, schedules, clock, sessionStepOutputs, resolveModelName: async () => (await runtimeConfig.getAiConfig()).models.chat,
   });
   const contextDocContent = new DrizzleContextDocContentRepository(db);
   const documentChunks = new DrizzleDocumentChunksRepository(db);

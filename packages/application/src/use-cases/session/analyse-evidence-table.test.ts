@@ -41,9 +41,10 @@ const resultWith = (
   rules: [{ id: "has_insurance", description: "Holds insurance.", severity: "high" }],
   reviewThreshold: 0.7,
   documents: [
-    { recordId: "rec-1", documentId: "doc-1", filename: "contract.pdf", extracted: [], verdicts },
+    { recordId: "rec-1", documentId: "doc-1", filename: "contract.pdf", contribution: null, extracted: [], verdicts },
   ],
   excluded,
+  contributions: [],
   findings,
 });
 
@@ -63,6 +64,7 @@ describe("evidenceTableSheets", () => {
             evidence: [],
             computedBasis: { measure: "rule_failures", failing: 1, analysed: 1 },
             coverage: { documentsAnalysed: 1, excluded: [], ranAfterFailed: false },
+            contributions: [],
             createdAt: new Date(2026, 0, 1),
             updatedAt: new Date(2026, 0, 1),
           },
@@ -168,5 +170,72 @@ describe("evidenceTableSheets", () => {
 
   it("omits the not-analysed sheet when every document was analysed", () => {
     expect(evidenceTableSheets(resultWith([verdict()]))).toHaveLength(1);
+  });
+
+  describe("a case's contributions", () => {
+    const caseResult = (): AnalyseResult => ({
+      ...resultWith([verdict()]),
+      documents: [
+        {
+          recordId: "rec-1",
+          documentId: "doc-1",
+          filename: "contract.pdf",
+          contribution: { slot: "legal", label: "Legal review", sessionId: "s-legal" },
+          extracted: [],
+          verdicts: [verdict()],
+        },
+      ],
+      contributions: [
+        {
+          slot: "legal",
+          label: "Legal review",
+          state: "approved",
+          sessionId: "s-legal",
+          documents: [{ documentId: "doc-1", filename: "contract.pdf", analysed: true }],
+        },
+        { slot: "finance", label: "Finance", state: "missing", sessionId: null, documents: [] },
+      ],
+      findings: [
+        {
+          id: "f1",
+          runId: "run-1",
+          kind: "pattern",
+          statement: "Both fail.",
+          recordIds: ["rec-1"],
+          evidence: [],
+          computedBasis: { measure: "rule_failures", failing: 1 },
+          coverage: { documentsAnalysed: 1, excluded: [], ranAfterFailed: [] },
+          contributions: [
+            { slot: "legal", label: "Legal review", sessionId: "s-legal" },
+            { slot: "finance", label: "Finance", sessionId: "s-finance" },
+          ],
+          createdAt: new Date(2026, 0, 1),
+          updatedAt: new Date(2026, 0, 1),
+        } as never,
+      ],
+    });
+
+    it("names the contribution beside each document's evidence", () => {
+      const [evidence] = evidenceTableSheets(caseResult());
+
+      expect(evidence!.columns.map((column) => column.key)).toContain("contribution");
+      expect(evidence!.rows[0]).toMatchObject({ contribution: "Legal review (session s-legal)" });
+    });
+
+    it("lists each slot's documents on a coverage sheet, a missing slot with none", () => {
+      const sheets = evidenceTableSheets(caseResult());
+
+      expect(sheets.map((sheet) => sheet.name)).toEqual(["Evidence", "Findings", "Contributions"]);
+      expect(sheets[2]!.rows).toEqual([
+        { slot: "Legal review", status: "approved", session: "s-legal", documents: "contract.pdf" },
+        { slot: "Finance", status: "missing", session: "", documents: "" },
+      ]);
+    });
+
+    it("names the contributions a finding drew on", () => {
+      const sheets = evidenceTableSheets(caseResult());
+
+      expect(sheets[1]!.rows[0]).toMatchObject({ contributions: "Legal review, Finance" });
+    });
   });
 });

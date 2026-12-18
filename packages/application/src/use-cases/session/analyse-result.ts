@@ -1,5 +1,9 @@
 import {
+  analyseContributionsOf,
   analyseRulesOf,
+  contributionCoverageOf,
+  contributionOfTreePath,
+  contributionsOfRecord,
   domainError,
   err,
   isTerminalRun,
@@ -11,6 +15,7 @@ import {
   type AnalyseRule,
   type ExtractionDocument,
   type ExtractionFieldResult,
+  type ContributionCoverage,
   type ExtractionRun,
   type Finding,
   type FieldSourceRef,
@@ -21,6 +26,7 @@ import {
   type PreviousFieldFinding,
   type Result,
   type RuleSeverity,
+  type SlotStatus,
   type Verdict,
 } from "@wayfinder/domain";
 import type { EditRecordField } from "../extraction/edit-record-field";
@@ -41,10 +47,22 @@ export interface AnalyseVerdictView {
   needsReview: boolean;
 }
 
+// Where a case-wide analysis's document or finding came from: the slot and the
+// session that filled it (ADR-076).
+export interface ContributionView {
+  slot: string;
+  label: string;
+  sessionId: string;
+}
+
+export type AnalyseFindingView = Finding & { contributions: ContributionView[] };
+
 export interface AnalyseDocumentView {
   recordId: string;
   documentId: string;
   filename: string;
+  // Null for a document of the analysing session's own.
+  contribution: ContributionView | null;
   extracted: ExtractionFieldResult[];
   verdicts: AnalyseVerdictView[];
 }
@@ -73,8 +91,11 @@ export interface AnalyseResult {
   documents: AnalyseDocumentView[];
   // Coverage: the documents that were not analysed, and why.
   excluded: AnalyseExcludedDocument[];
+  // Coverage by contribution: each slot the step reads and the documents it
+  // supplied, a missing slot included with none.
+  contributions: ContributionCoverage[];
   // What holds across documents, computed rather than judged (ADR-074).
-  findings: Finding[];
+  findings: AnalyseFindingView[];
 }
 
 export interface AnalyseStepRef {
@@ -117,6 +138,8 @@ export class GetAnalyseResult {
     >,
     private readonly flowVersions: Pick<IFlowVersionRepository, "getById">,
     private readonly findings: Pick<IFindingRepository, "listByRun">,
+    // Absent where a result is read without a case behind it.
+    private readonly slotStatuses?: { execute(sessionId: string): Promise<Result<SlotStatus[]>> },
   ) {}
 
   async execute(step: AnalyseStepRef): Promise<Result<AnalyseResult>> {
@@ -135,6 +158,24 @@ export class GetAnalyseResult {
     const findings = await this.findings.listByRun(run.id);
     if (findings.error) return findings;
 
+    const sources = analyseContributionsOf(config.data);
+    const statuses =
+      sources.length > 0 && this.slotStatuses && run.sessionId
+        ? await this.slotStatuses.execute(run.sessionId)
+        : ok<SlotStatus[]>([]);
+    if (statuses.error) return statuses;
+    const labelOf = (slot: string) => statuses.data.find((status) => status.key === slot)?.label ?? slot;
+    const viewOf = (origin: { slot: string; sessionId: string }): ContributionView => ({
+      slot: origin.slot,
+      label: labelOf(origin.slot),
+      sessionId: origin.sessionId,
+    });
+
+    const originOf = (treePath: string): ContributionView | null => {
+      const origin = contributionOfTreePath(treePath);
+      return origin ? viewOf(origin) : null;
+    };
+
     const rules = analyseRulesOf(config.data);
     const threshold = reviewThresholdOf(config.data);
     const isVerdict = (key: string) => rules.some((rule) => rule.id === key);
@@ -150,6 +191,7 @@ export class GetAnalyseResult {
           recordId: record.id,
           documentId: document.id,
           filename: document.filename,
+          contribution: originOf(document.treePath),
           extracted: record.fields.filter((field) => !isVerdict(field.key)),
           verdicts: rules.flatMap((rule): AnalyseVerdictView[] => {
             const field = record.fields.find((candidate) => candidate.key === rule.id);
@@ -181,7 +223,19 @@ export class GetAnalyseResult {
           status: document.status,
           error: document.error,
         })),
-      findings: findings.data,
+      contributions: contributionCoverageOf(
+        sources.map((source) => source.slot),
+        statuses.data,
+        documents.data,
+        analysedIds,
+      ),
+      findings: findings.data.map((finding) => ({
+        ...finding,
+        contributions: contributionsOfRecord(
+          records.data.filter((record) => finding.recordIds.includes(record.id)).flatMap((record) => record.sourceDocumentIds),
+          documents.data,
+        ).map(viewOf),
+      })),
     });
   }
 

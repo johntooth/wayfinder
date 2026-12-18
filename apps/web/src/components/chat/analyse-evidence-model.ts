@@ -7,6 +7,7 @@ export interface EvidenceRow {
   recordId: string;
   documentId: string;
   filename: string;
+  source: string | null;
   verdict: AnalyseVerdictView;
 }
 
@@ -21,9 +22,14 @@ export const evidenceRows = (documents: AnalyseDocumentView[], filter: EvidenceF
         recordId: document.recordId,
         documentId: document.documentId,
         filename: document.filename,
+        source: documentSourceLabel(document),
         verdict,
       })),
   );
+
+// Where a case-wide analysis's document came from; null for the session's own.
+export const documentSourceLabel = (document: Pick<AnalyseDocumentView, "contribution">): string | null =>
+  document.contribution ? `${document.contribution.label} (session ${document.contribution.sessionId.slice(0, 8)})` : null;
 
 export const reviewCount = (documents: AnalyseDocumentView[]): number => evidenceRows(documents, "review").length;
 

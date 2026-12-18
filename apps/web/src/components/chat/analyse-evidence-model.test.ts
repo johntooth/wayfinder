@@ -4,6 +4,7 @@ import {
   checkLabel,
   correctionNote,
   evidenceRows,
+  documentSourceLabel,
   pageOf,
   reviewCount,
   verdictLabel,
@@ -25,6 +26,7 @@ const document = (filename: string, verdicts: AnalyseVerdictView[]): AnalyseDocu
   recordId: `rec-${filename}`,
   documentId: `doc-${filename}`,
   filename,
+  contribution: null,
   extracted: [],
   verdicts,
 });
@@ -121,5 +123,15 @@ describe("correctionNote", () => {
     const note = correctionNote(verdict({ verdict: "pass", humanCorrected: true, previous: { value: "maybe" } }));
 
     expect(note).toBe("Corrected from No verdict to Pass");
+  });
+});
+
+describe("documentSourceLabel", () => {
+  it("names the contribution a document came from, and nothing for the session's own", () => {
+    const own = document("own.pdf", []);
+    const contributed = { ...own, contribution: { slot: "legal", label: "Legal review", sessionId: "7c4c6c2c-8ab7" } };
+
+    expect(documentSourceLabel(contributed)).toBe("Legal review (session 7c4c6c2c)");
+    expect(documentSourceLabel(own)).toBeNull();
   });
 });

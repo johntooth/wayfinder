@@ -1,4 +1,5 @@
 import {
+  analyseContributionsOf,
   analyseDocumentStepsOf,
   analyseExtractionSchema,
   analyseRulesOf,
@@ -26,6 +27,7 @@ import { buildExtractionSystemPrompt } from "../extraction/build-extraction-prom
 import { FINDING_STATEMENT_SYSTEM } from "../extraction/run-findings-stage";
 import type { StartSessionRunInput } from "../extraction/start-session-run";
 import { updatePendingExecutions } from "./pending-executions";
+import type { ResolveContributionDocuments } from "./resolve-contribution-documents";
 
 export interface RunAnalyseNodeInput {
   session: Session;
@@ -70,6 +72,7 @@ export class RunAnalyseNode {
     private readonly startSessionRun: RunStarter,
     private readonly runs: Pick<IExtractionRunRepository, "updateRunStatus">,
     private readonly options: RunAnalyseNodeOptions,
+    private readonly contributions: Pick<ResolveContributionDocuments, "execute">,
   ) {}
 
   async execute(input: RunAnalyseNodeInput): Promise<Result<RunAnalyseNodeOutput>> {
@@ -135,24 +138,38 @@ export class RunAnalyseNode {
     input: RunAnalyseNodeInput,
     config: AnalyseNodeConfig,
   ): Promise<Result<NewExtractionDocument[]>> {
+    const sources = analyseContributionsOf(config);
+    const steps = analyseDocumentStepsOf(config);
+    const contributed =
+      sources.length > 0
+        ? await this.contributions.execute({ session: input.session, sources })
+        : ok<NewExtractionDocument[]>([]);
+    if (contributed.error) return contributed;
+
+    // Naming slots without naming steps means the case's documents alone, not
+    // every file this session holds, which would include the carried copies of
+    // the same contributions.
+    const readsOwnUploads = sources.length === 0 || steps.length > 0;
+    const own = readsOwnUploads ? await this.ownDocuments(input, steps) : ok<NewExtractionDocument[]>([]);
+    if (own.error) return own;
+
+    const documents = [...own.data, ...contributed.data];
+    if (documents.length > 0) return ok(documents);
+    return err(
+      domainError(
+        "VALIDATION_FAILED",
+        sources.length > 0
+          ? "No contribution has supplied documents for this step to analyse."
+          : "There are no uploaded documents for this step to analyse.",
+      ),
+    );
+  }
+
+  private async ownDocuments(input: RunAnalyseNodeInput, steps: string[]): Promise<Result<NewExtractionDocument[]>> {
     const uploads = await this.sessionUploads.listBySession(input.session.id);
     if (uploads.error) return uploads;
-
-    const selected = selectUploadsForSteps(
-      uploads.data,
-      input.messages,
-      analyseDocumentStepsOf(config),
-    );
-    if (selected.length === 0) {
-      return err(
-        domainError(
-          "VALIDATION_FAILED",
-          "There are no uploaded documents for this step to analyse.",
-        ),
-      );
-    }
     return ok(
-      selected.map((upload) => ({
+      selectUploadsForSteps(uploads.data, input.messages, steps).map((upload) => ({
         filename: upload.filename,
         treePath: upload.filename,
         storageKey: upload.storagePath,

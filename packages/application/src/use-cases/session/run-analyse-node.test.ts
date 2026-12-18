@@ -100,7 +100,12 @@ const run: ExtractionRun = {
 };
 
 const build = (
-  options: { current?: Session; uploads?: SessionUpload[]; startError?: boolean } = {},
+  options: {
+    current?: Session;
+    uploads?: SessionUpload[];
+    startError?: boolean;
+    contributed?: Array<{ filename: string; treePath: string; storageKey: string; mimeType: string }>;
+  } = {},
 ) => {
   let stored = options.current ?? session();
   const sessions = {
@@ -119,6 +124,7 @@ const build = (
     ),
   };
   const runs = { updateRunStatus: vi.fn(async () => ok(undefined)) };
+  const contributions = { execute: vi.fn(async () => ok(options.contributed ?? [])) };
   const useCase = new RunAnalyseNode(
     sessions as never,
     sessionUploads as never,
@@ -128,8 +134,9 @@ const build = (
       resolveModel: async () => "model-1",
       now: () => at(40),
     },
+    contributions as never,
   );
-  return { useCase, sessions, startSessionRun, runs, getSession: () => stored };
+  return { useCase, sessions, startSessionRun, runs, contributions, getSession: () => stored };
 };
 
 const input = (overrides: { node?: FlowNode; messages?: SessionMessage[] } = {}) => ({
@@ -271,5 +278,57 @@ describe("RunAnalyseNode", () => {
 
     expect(result.error?.code).toBe("VALIDATION_FAILED");
     expect(deps.startSessionRun.execute).not.toHaveBeenCalled();
+  });
+
+  describe("a case's contributions", () => {
+    const legal = {
+      filename: "contract.pdf",
+      treePath: "contributions/legal/s-legal/contract.pdf",
+      storageKey: "uploads/s-legal/contract.pdf",
+      mimeType: "application/pdf",
+    };
+    const documentsOf = (deps: ReturnType<typeof build>) =>
+      (deps.startSessionRun.execute.mock.calls[0] as unknown as [{ documents: Array<{ treePath: string }> }])[0].documents.map(
+        (document) => document.treePath,
+      );
+
+    it("analyses the contributions' documents in place of the session's own when no steps are named", async () => {
+      const deps = build({ contributed: [legal] });
+
+      await deps.useCase.execute(input({ node: node({ contributions: [{ slot: "legal" }] }) }));
+
+      expect(documentsOf(deps)).toEqual(["contributions/legal/s-legal/contract.pdf"]);
+      expect(deps.contributions.execute).toHaveBeenCalledWith({
+        session: expect.objectContaining({ id: "session-1" }),
+        sources: [{ slot: "legal" }],
+      });
+    });
+
+    it("adds the session's own uploads from the steps the node names", async () => {
+      const deps = build({ contributed: [legal], uploads: [upload("review-file", 12)] });
+
+      await deps.useCase.execute(
+        input({ node: node({ documentSteps: ["review"], contributions: [{ slot: "legal" }] }), messages: [message("review", 10)] }),
+      );
+
+      expect(documentsOf(deps)).toEqual(["review-file.pdf", "contributions/legal/s-legal/contract.pdf"]);
+    });
+
+    it("says no contribution supplied anything when every slot is missing", async () => {
+      const deps = build({ contributed: [] });
+
+      const result = await deps.useCase.execute(input({ node: node({ contributions: [{ slot: "legal" }] }) }));
+
+      expect(result.error?.message).toContain("No contribution");
+      expect(deps.startSessionRun.execute).not.toHaveBeenCalled();
+    });
+
+    it("does not look for contributions when the step names none", async () => {
+      const deps = build();
+
+      await deps.useCase.execute(input());
+
+      expect(deps.contributions.execute).not.toHaveBeenCalled();
+    });
   });
 });

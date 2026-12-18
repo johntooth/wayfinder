@@ -83,7 +83,10 @@ export function AnalyseEvidenceTable({ sessionId, nodeId, result, canCorrect }: 
           <TableBody>
             {visible.items.map((row) => (
               <TableRow key={`${row.recordId}-${row.verdict.ruleId}`}>
-                <TableCell className="align-top text-[12.5px]">{row.filename}</TableCell>
+                <TableCell className="align-top text-[12.5px]">
+                  {row.filename}
+                  {row.source && <span className="block text-[11px] text-[#666055]">{row.source}</span>}
+                </TableCell>
                 <TableCell className="align-top text-[12.5px]">{row.verdict.description}</TableCell>
                 <TableCell className="align-top text-[12.5px]">
                   <span className="font-medium">{verdictLabel(row.verdict.verdict)}</span>

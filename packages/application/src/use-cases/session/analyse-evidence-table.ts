@@ -1,5 +1,5 @@
 import type { Finding, SpreadsheetColumn, SpreadsheetSheet } from "@wayfinder/domain";
-import type { AnalyseResult, AnalyseVerdictView } from "./analyse-result";
+import type { AnalyseDocumentView, AnalyseResult, AnalyseVerdictView } from "./analyse-result";
 
 const EVIDENCE_COLUMNS: SpreadsheetColumn[] = [
   { key: "document", label: "Document" },
@@ -18,8 +18,12 @@ const EVIDENCE_COLUMNS: SpreadsheetColumn[] = [
 
 const yesNo = (value: boolean): string => (value ? "yes" : "no");
 
-const rowOf = (filename: string, verdict: AnalyseVerdictView): Record<string, string> => ({
-  document: filename,
+const contributionText = (contribution: AnalyseDocumentView["contribution"]): string =>
+  contribution ? `${contribution.label} (session ${contribution.sessionId})` : "";
+
+const rowOf = (document: AnalyseDocumentView, verdict: AnalyseVerdictView, withContribution: boolean): Record<string, string> => ({
+  document: document.filename,
+  ...(withContribution ? { contribution: contributionText(document.contribution) } : {}),
   rule: verdict.description,
   severity: verdict.severity,
   verdict: verdict.verdict ?? "",
@@ -38,7 +42,24 @@ const basisText = (basis: Finding["computedBasis"]): string =>
     .map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(", ") : value}`)
     .join("; ");
 
+const contributionsSheet = (result: AnalyseResult): SpreadsheetSheet => ({
+  name: "Contributions",
+  columns: [
+    { key: "slot", label: "Contribution" },
+    { key: "status", label: "Status" },
+    { key: "session", label: "Session" },
+    { key: "documents", label: "Documents" },
+  ],
+  rows: result.contributions.map((coverage) => ({
+    slot: coverage.label,
+    status: coverage.state,
+    session: coverage.sessionId ?? "",
+    documents: coverage.documents.map((document) => document.filename).join(", "),
+  })),
+});
+
 const findingsSheet = (result: AnalyseResult): SpreadsheetSheet => {
+  const withContribution = result.contributions.length > 0;
   const filenames = new Map(
     result.documents.map((document) => [document.recordId, document.filename]),
   );
@@ -49,6 +70,7 @@ const findingsSheet = (result: AnalyseResult): SpreadsheetSheet => {
       { key: "statement", label: "Finding" },
       { key: "documents", label: "Documents" },
       { key: "basis", label: "Computed from" },
+      ...(withContribution ? [{ key: "contributions", label: "Contributions" }] : []),
     ],
     rows: result.findings.map((finding) => ({
       kind: finding.kind,
@@ -57,6 +79,9 @@ const findingsSheet = (result: AnalyseResult): SpreadsheetSheet => {
         .map((recordId) => filenames.get(recordId) ?? recordId)
         .join(", "),
       basis: basisText(finding.computedBasis),
+      ...(withContribution
+        ? { contributions: finding.contributions.map((contribution) => contribution.label).join(", ") }
+        : {}),
     })),
   };
 };
@@ -66,15 +91,19 @@ const findingsSheet = (result: AnalyseResult): SpreadsheetSheet => {
 // product. Findings follow the verdicts. Documents left out are listed so the table never reads as complete
 // when it is not.
 export const evidenceTableSheets = (result: AnalyseResult): SpreadsheetSheet[] => {
+  const withContribution = result.contributions.length > 0;
   const evidence: SpreadsheetSheet = {
     name: "Evidence",
-    columns: EVIDENCE_COLUMNS,
+    columns: withContribution
+      ? [EVIDENCE_COLUMNS[0]!, { key: "contribution", label: "Contribution" }, ...EVIDENCE_COLUMNS.slice(1)]
+      : EVIDENCE_COLUMNS,
     rows: result.documents.flatMap((document) =>
-      document.verdicts.map((verdict) => rowOf(document.filename, verdict)),
+      document.verdicts.map((verdict) => rowOf(document, verdict, withContribution)),
     ),
   };
   const sheets = [evidence];
   if (result.findings.length > 0) sheets.push(findingsSheet(result));
+  if (withContribution) sheets.push(contributionsSheet(result));
   if (result.excluded.length === 0) return sheets;
 
   return [
