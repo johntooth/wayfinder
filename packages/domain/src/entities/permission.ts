@@ -11,6 +11,7 @@ export type PermissionKey =
   | "extraction:author"
   | "extraction:run"
   | "flow:webhook_trigger"
+  | "flow:handoff"
   | "admin:technical"
   | "admin:users"
   | "admin:oversight";
@@ -77,6 +78,12 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     label: "Start flows via webhook",
     description:
       "Turn on a secure web address that lets other systems start a flow the user owns (ADR-064 §3).",
+  },
+  {
+    key: "flow:handoff",
+    label: "Hand off between flows",
+    description:
+      "Add steps to a flow the user owns that start other flows, and let a flow the user owns accept handoffs from named flows (ADR-075 §6).",
   },
   {
     key: "admin:technical",

@@ -49,6 +49,8 @@ export * from "./drizzle-budget-repository";
 export * from "./drizzle-extraction-run-repository";
 export * from "./drizzle-finding-repository";
 export * from "./drizzle-stage-receipt-repository";
+export * from "./drizzle-case-repository";
+export * from "./drizzle-session-handoff-repository";
 export * from "./drizzle-extraction-draft-repository";
 export * from "./drizzle-flow-observation-repository";
 export * from "./drizzle-flow-lesson-repository";

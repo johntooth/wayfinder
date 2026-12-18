@@ -26,6 +26,8 @@ export * from "./node-executor";
 export * from "./n8n-workflow-directory";
 export * from "./agent-directory";
 export * from "./flow-repository";
+export * from "./case-repository";
+export * from "./session-handoff-repository";
 export * from "./flow-version-repository";
 export * from "./flow-node-repository";
 export * from "./flow-archive";

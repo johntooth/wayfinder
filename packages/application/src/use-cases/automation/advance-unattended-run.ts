@@ -51,7 +51,7 @@ export type AdvanceUnattendedRunOutput =
 const MAX_STEPS_PER_CALL = 50;
 const LEASE_SECONDS = 300;
 
-const RESUMABLE_TYPES: readonly FlowNodeType[] = ["ai_task", "email", "auto", "mcp"];
+const RESUMABLE_TYPES: readonly FlowNodeType[] = ["ai_task", "email", "auto", "mcp", "handoff"];
 const FLAG_GATED_LABELS: Partial<Record<FlowNodeType, string>> = {
   ai_task: "AI task",
   email: "Email",

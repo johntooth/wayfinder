@@ -207,3 +207,38 @@ describe("ResolveSessionAccess", () => {
     expect(participants.rows).toHaveLength(0);
   });
 });
+
+describe("a session started by a handoff (ADR-075 §5)", () => {
+  it("does not open to the person who owns the source session", async () => {
+    const participants = new FakeParticipants();
+    const useCase = new ResolveSessionAccess(participants, makeAudit());
+    const handoffSession = makeSession({ userId: "assignee-1", origin: "handoff", caseId: "case-1" });
+
+    const result = await useCase.execute({
+      session: handoffSession,
+      flow: makeFlow({ kind: "private" }),
+      userId: "source-owner-1",
+      isAdmin: false,
+      isApprover: false,
+      allowAutoEnrol: true,
+    });
+
+    expect(result.error?.code).toBe("FORBIDDEN");
+    expect(participants.rows).toEqual([]);
+  });
+
+  it("still opens to the assignee who owns it", async () => {
+    const useCase = new ResolveSessionAccess(new FakeParticipants(), makeAudit());
+
+    const result = await useCase.execute({
+      session: makeSession({ userId: "assignee-1", origin: "handoff", caseId: "case-1" }),
+      flow: makeFlow({ kind: "private" }),
+      userId: "assignee-1",
+      isAdmin: false,
+      isApprover: false,
+      allowAutoEnrol: true,
+    });
+
+    expect(result.data).toMatchObject({ role: "owner", canSend: true });
+  });
+});

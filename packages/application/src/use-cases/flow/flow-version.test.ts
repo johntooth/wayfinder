@@ -396,6 +396,71 @@ describe("PublishFlowVersion", () => {
     expect(result.error).toBeUndefined();
   });
 
+  describe("handoff targets (ADR-075)", () => {
+    const publishTarget = async (triggerInputs: Flow["triggerInputs"]) => {
+      flows.flows.set("flow-b", makeFlow({ id: "flow-b", name: "Executive sign-off", triggerInputs }));
+      await versions.createPublished({
+        flowId: "flow-b",
+        snapshot: buildFlowSnapshot(flows.flows.get("flow-b")!, [], []),
+        publishedByUserId: "user-1",
+      });
+    };
+
+    const handoffNode = (inputMapping: Record<string, unknown>): FlowNode =>
+      makeNode({
+        id: "node-2",
+        type: "handoff",
+        name: "Hand off",
+        config: { targets: [{ flowId: "flow-b", inputMapping, mode: "continue", assignee: { mode: "source_owner" } }] },
+      });
+
+    it("refuses a handoff whose mapping leaves a required input of the target unbound", async () => {
+      await publishTarget([{ key: "amount", label: "Amount", type: "number", required: true }]);
+      nodes.nodes.set("node-2", handoffNode({}));
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.code).toBe("VALIDATION_FAILED");
+      expect(result.error?.message).toContain("target_input_missing");
+      expect(result.error?.message).toContain("Hand off");
+    });
+
+    it("refuses a handoff to a flow that has no published version", async () => {
+      flows.flows.set("flow-b", makeFlow({ id: "flow-b", name: "Executive sign-off" }));
+      nodes.nodes.set("node-2", handoffNode({}));
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.message).toContain("not published");
+    });
+
+    it("publishes a handoff whose mapping covers the target's required inputs", async () => {
+      await publishTarget([{ key: "amount", label: "Amount", type: "number", required: true }]);
+      nodes.nodes.set("node-2", handoffNode({ amount: { kind: "literal", value: "10" } }));
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error).toBeUndefined();
+    });
+
+    it("refuses a handoff step that names no flow to hand off to", async () => {
+      nodes.nodes.set("node-2", makeNode({ id: "node-2", type: "handoff", name: "Hand off", config: { targets: [] } }));
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.code).toBe("VALIDATION_FAILED");
+      expect(result.error?.message).toContain("Hand off — Choose at least one flow to hand off to.");
+    });
+
+    it("freezes the flows it accepts handoffs from into the version", async () => {
+      flows.flows.set("flow-1", makeFlow({ acceptsHandoffsFrom: ["flow-a"] }));
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.data?.snapshot.flow.acceptsHandoffsFrom).toEqual(["flow-a"]);
+    });
+  });
+
   describe("reference integrity (ADR-071)", () => {
     const readerNode = (id: string, name: string, source: unknown): FlowNode =>
       makeNode({

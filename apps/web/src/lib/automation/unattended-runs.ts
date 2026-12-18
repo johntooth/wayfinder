@@ -64,6 +64,12 @@ export const buildAdvanceUnattendedRun = (container: Container): AdvanceUnattend
       runAuto: (input) => container.useCases.runAutoNode.execute(input),
       runMcp: (input) => container.useCases.runMcpNode.execute(input),
       runAnalyse: (input) => container.useCases.runAnalyseNode.execute(input),
+      runHandoff: async (input) => {
+        const result = await container.useCases.runHandoffNode.execute(input);
+        if (result.error) return result;
+        for (const delivered of result.data.delivered) kickUnattendedRun(container, { sessionId: delivered.id });
+        return result;
+      },
       applyExecutionResult: (input) => container.useCases.applyAutoNodeResult.execute(input),
       scheduleNode: (input) => container.useCases.scheduleNodeEvent.execute(input),
       requestApproval: (session, node) =>
@@ -142,7 +148,11 @@ export const continueRunAtNode = async (
     container.repos.flowNodes.findById(nodeId),
   ]);
   if (session.error || !session.data || node.error || !node.data) return false;
-  const runsHere = node.data.type === "ai_task" || node.data.type === "email" || node.data.type === "analyse";
+  const runsHere =
+    node.data.type === "ai_task" ||
+    node.data.type === "email" ||
+    node.data.type === "analyse" ||
+    node.data.type === "handoff";
   if (!runsHere && !isUnattendedOrigin(session.data.origin)) return false;
   kickUnattendedRun(container, { sessionId });
   return true;

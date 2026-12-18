@@ -173,6 +173,7 @@ export const toSessionEntity = (row: typeof app_sessions.$inferSelect): Session 
   triggerSourceId: row.trigger_source_id ?? null,
   triggerPayload: row.trigger_payload ?? null,
   runError: row.run_error ?? null,
+  caseId: row.case_id ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -194,6 +195,7 @@ export class DrizzleSessionRepository implements ISessionRepository {
           origin: input.origin ?? "manual",
           trigger_source_id: input.triggerSourceId ?? null,
           trigger_payload: input.triggerPayload ?? null,
+          case_id: input.caseId ?? null,
         })
         .returning();
       if (!row) return err(domainError("INFRA_FAILURE", "Session insert returned no row."));
@@ -433,6 +435,7 @@ export class DrizzleSessionRepository implements ISessionRepository {
             ? { manual_estimate_minutes: patch.manualEstimateMinutes }
             : {}),
           ...(patch.runError !== undefined ? { run_error: patch.runError } : {}),
+          ...(patch.caseId !== undefined ? { case_id: patch.caseId } : {}),
           version: sql`${app_sessions.version} + 1`,
           updated_at: new Date(),
         })
