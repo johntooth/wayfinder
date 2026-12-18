@@ -33,23 +33,23 @@ after H8 merged. Each doc lives in `implemented/alpha-4/v<version>/`.
 
 | Version | Thread | PR | Bump |
 |---|---|---|---|
-| 0.49.0 | A1 | #23 | MINOR |
-| 0.50.0 | A2 | #24 | MINOR (schema) |
-| 0.51.0 | A3 | #25 | MINOR |
-| 0.52.0 | A4 | #26 | MINOR |
-| 0.53.0 | A5 | #27 | MINOR |
-| 0.54.0 | A6 | #28 | MINOR (schema) |
-| 0.55.0 | A7 | #29 | MINOR |
-| 0.56.0 | A8 | #30 | MINOR |
-| 0.56.1 | Analyse governance QA fixes | #31 | PATCH |
-| 0.57.0 | H1 | #32 | MINOR (schema) |
-| 0.58.0 | H2 | #33 | MINOR (schema) |
-| 0.59.0 | H3 | #34 | MINOR |
-| 0.60.0 | H4 | #35 | MINOR (schema) |
-| 0.61.0 | H5 | #36 | MINOR |
-| 0.62.0 | H6 | #37 | MINOR |
-| 0.63.0 | H7 | #38 | MINOR (schema) |
-| 0.64.0 | H8 | #39 | MINOR |
+| 0.49.0 | A1 | johntooth/wayfinder#23 | MINOR |
+| 0.50.0 | A2 | johntooth/wayfinder#24 | MINOR (schema) |
+| 0.51.0 | A3 | johntooth/wayfinder#25 | MINOR |
+| 0.52.0 | A4 | johntooth/wayfinder#26 | MINOR |
+| 0.53.0 | A5 | johntooth/wayfinder#27 | MINOR |
+| 0.54.0 | A6 | johntooth/wayfinder#28 | MINOR (schema) |
+| 0.55.0 | A7 | johntooth/wayfinder#29 | MINOR |
+| 0.56.0 | A8 | johntooth/wayfinder#30 | MINOR |
+| 0.56.1 | Analyse governance QA fixes | johntooth/wayfinder#31 | PATCH |
+| 0.57.0 | H1 | johntooth/wayfinder#32 | MINOR (schema) |
+| 0.58.0 | H2 | johntooth/wayfinder#33 | MINOR (schema) |
+| 0.59.0 | H3 | johntooth/wayfinder#34 | MINOR |
+| 0.60.0 | H4 | johntooth/wayfinder#35 | MINOR (schema) |
+| 0.61.0 | H5 | johntooth/wayfinder#36 | MINOR |
+| 0.62.0 | H6 | johntooth/wayfinder#37 | MINOR |
+| 0.63.0 | H7 | johntooth/wayfinder#38 | MINOR |
+| 0.64.0 | H8 | johntooth/wayfinder#39 | MINOR |
 
 The temporary fork override in `CLAUDE.md` and the matching notes in
 `.claude/commands/{build,enhance,bugfix,doc-review}.md` are removed.
@@ -82,8 +82,9 @@ The temporary fork override in `CLAUDE.md` and the matching notes in
 
 ## 6. Merges
 
-16 merges to `main`: 8 for Analyse, 8 for Handoffs, in the order above. Six threads carry a
-migration (A2, A6, H1, H2, H4, H7) and always merge strictly in sequence.
+16 merges to `main`: 8 for Analyse, 8 for Handoffs, in the order above. Six threads were planned
+with a migration (A2, A6, H1, H2, H4, H7) and always merge strictly in sequence. H7 shipped without
+one (see its summary), so five carry a migration.
 
 ## 7. Issues resolved in this re-sort
 

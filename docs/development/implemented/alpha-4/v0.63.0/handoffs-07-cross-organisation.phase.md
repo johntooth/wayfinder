@@ -1,7 +1,7 @@
 # Phase — H7 Flow Handoffs Across Organisations
 
 - **Status**: Awaiting review
-- **Version**: 0.63.0 (MINOR — new capability and permission; back-fill migration)
+- **Version**: 0.63.0 (MINOR — new capability and permission; **no migration** shipped, see the summary)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md`
 - **ADRs**: ADR-075 §6, ADR-077 §6; assumes ADR-037 and `038-organisations-as-sharing-scope.adr.md`
 - **Sequence**: thread H7 of `_delivery-plan-analyse-then-handoffs.md`; after H3 and H4
