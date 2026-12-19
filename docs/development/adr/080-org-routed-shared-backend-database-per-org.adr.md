@@ -2,7 +2,7 @@
 
 - **Status**: Proposed (scoped by `split-deployment-and-shared-org-backend.prd.md`)
 - **Date**: 2026-12-19
-- **Supersedes**: ADR-038 Context §3 only ("isolation is a deployment
+- **Supersedes**: ADR-038 Context item 3 only ("isolation is a deployment
   concern"). ADR-038's organisation-as-sharing-scope model is unchanged and still
   applies *inside* each org's database.
 - **Builds on**: ADR-079 (backend in `apps/api`), ADR-041 (DB-first config),
@@ -28,9 +28,21 @@ only the compute.
 ### 1. The org is resolved from the host, before any adapter exists
 
 `IOrgResolver` maps the request host to an `OrgBinding` using the control-plane
-registry (`admin_org_deployments`, `admin_org_hosts`). The org is never taken
-from a client-supplied id, header or body. An unknown or suspended host fails in
-the gate (ADR-081) before a container is built.
+registry (`admin_org_deployments`, `admin_org_hosts`). An unknown or suspended
+host fails in the gate (ADR-081) before a container is built.
+
+Behind the web proxy, the API's own `Host` header is `API_INTERNAL_URL`'s host,
+and `X-Forwarded-Host` is a header any client can set. So the host is taken
+only from a value that is bound to something the caller cannot forge:
+
+- **Proxied and SSR requests**: the host claim inside the signed workload
+  assertion (ADR-081 §2.1). The web tier sets it from the host the browser
+  reached. `Host` and `X-Forwarded-Host` are ignored.
+- **Signed inbound webhooks** (ADR-081 §2.4): the `Host` header of the direct
+  request, accepted only because the webhook signature is then verified with
+  the resolved org's own secret. A forged host fails the signature.
+
+The org is never taken from a client-supplied id, unsigned header or body.
 
 ### 2. One container scope per org
 
@@ -55,7 +67,11 @@ reach the scope bound to it. No adapter holds a connection to more than one org.
 
 - The registry lives in an optional control-plane database
   (`CONTROL_PLANE_DATABASE_URL`) with its own migrations folder. The API's
-  credential for it is read-only.
+  credential for it is read-only on the registry tables.
+- The control-plane database also holds `admin_platform_audit_events`, the
+  platform's own audit log (§7). The API writes it through a second, insert-only
+  role (`CONTROL_PLANE_AUDIT_DATABASE_URL`) that has `INSERT` on that table and
+  nothing else.
 - Database and storage credentials are *references* resolved by
   `ISecretResolver`. This change ships an env/file adapter.
 - `migrate --all-orgs` applies migrations to each org under its existing
@@ -73,6 +89,24 @@ to 0.64.0.
 
 Branding is already DB-first, so it is now naturally per org. ADR-061's "one
 brand per install" becomes one brand per org without code change.
+
+### 7. Org and platform administration are separate
+
+There are two administrative scopes, and neither reaches into the other.
+
+| | Org scope | Platform scope |
+|---|---|---|
+| Who | Org admins (existing admin roles, ADR-038 §5) | Platform operator |
+| Data | The org's own database and bucket | The control-plane database only |
+| Audit log | The org's `core_audit_log` (ADR-033) | `admin_platform_audit_events` |
+| Records | Everything that happens inside the org, including gate denials for a request that resolved to the org | Gate denials where no org resolved (unknown or suspended host), and registry changes (`org add`, `org suspend`) |
+| Tooling | The admin UI | The `org` and `migrate` CLI commands, run with the operator's own credential |
+
+- An org admin never sees the platform log, and nothing about other orgs.
+- The platform operator manages the registry and reads the platform log. The
+  control plane gives no read path into any org's database or audit log.
+- The API process holds no write credential on the registry. Registry writes
+  come only from the CLI.
 
 ## Alternatives considered
 

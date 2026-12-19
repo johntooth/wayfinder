@@ -1,6 +1,6 @@
 # Phase — Split Deployment, Part 1: Backend Extraction and the Trust Gate
 
-- **Status**: Awaiting review (`/doc-review`)
+- **Status**: Reviewed (`/doc-review` passed 2026-12-19); ready for `/build`
 - **Target version**: **MINOR**, 0.64.0 → 0.65.0 (new deployment topology and
   image target, no schema change)
 - **PRD**: `docs/development/prd/split-deployment-and-shared-org-backend.prd.md`
@@ -50,8 +50,9 @@ privilege in part 2.
 
 ### Database & migration impact
 - Org databases keep today's schema.
-- New control-plane tables `admin_org_deployments` and `admin_org_hosts` in a
-  separate, optional database. These are additive new tables.
+- New control-plane tables `admin_org_deployments`, `admin_org_hosts` and
+  `admin_platform_audit_events` in a separate, optional database. These are
+  additive new tables.
 - `migrate --all-orgs` fans out under the existing advisory lock.
 
 ### Risks
@@ -60,14 +61,16 @@ privilege in part 2.
 - Connection budget grows with orgs × instances, so a pooler is a prerequisite.
 - Partial migration fan-out, contained by per-org schema gating.
 - SSR latency from the extra hop.
-- …and 2 more (moving Better Auth across processes; Lambda handler drift).
+- Moving Better Auth across processes must keep cookie names, callbacks and
+  `BETTER_AUTH_URL` unchanged, or existing sessions are lost.
+- Lambda handlers wired against the web container drift when it moves.
 
 ### Out of scope
 - Pooled RLS tenancy, static export, moving existing deployments onto a fleet,
   a control-plane UI, Lambda topology changes.
 
 ### Deviations
-- ADR-038 Context §3 is superseded by ADR-080.
+- ADR-038 Context item 3 is superseded by ADR-080.
 - `apps/web` imports neither `@wayfinder/application` nor `@wayfinder/adapters`
   (ADR-079 §2).
 - Docs land on the session branch `claude/ecstatic-ride-7540pc` rather than a
@@ -84,7 +87,7 @@ single zero-trust gate in `apps/api`, with single-org behaviour unchanged.
 
 Move first, then cut over. Routers, route handlers and container wiring move to
 `apps/api` unchanged in behaviour. Web switches from in-process tRPC to an HTTP
-client, plus a same-origin rewrite. The gate runs in single-org mode: the org
+client, plus a same-origin middleware proxy. The gate runs in single-org mode: the org
 resolver always returns the one binding from `DATABASE_URL`, so checks 1 and 3
 of ADR-081 §2 are live, and check 2 is trivially satisfied until part 2.
 
@@ -107,21 +110,39 @@ of ADR-081 §2 are live, and check 2 is trivially satisfied until part 2.
   path. Better Auth goes through its Node handler. Verify both APIs in
   `node_modules`.
 - `RequestTrustGate` middleware ahead of every router, plus an explicit public
-  allowlist (sign-in, branding logo, signed inbound webhooks). A test fails if
-  any route is mounted outside the gate.
+  allowlist that skips the session check only (sign-in and auth callbacks,
+  branding logo, flow inbound trigger). A test fails if any route other than
+  `GET /health` is mounted outside the gate.
+- Signed inbound webhooks (`/v1/webhooks/n8n/:sessionId`): the HMAC signature
+  replaces the workload check (ADR-081 §2.4). In this phase the single org
+  resolves for every host and the secret is `N8N_WEBHOOK_SECRET`.
+- `GET /health` becomes liveness only (`{ ok: true }`, no container call). The
+  current `GetSystemHealth` payload moves behind the gate to
+  `GET /health/details`. Compose and cloud-guide health checks keep using
+  `/health`.
 - The scheduler calls the tick use case in-process, and the
   `/api/internal/scheduler/tick` route is deleted.
-- Denials write audit events (ADR-033) with reason, host, workload and actor.
+- Denials write audit events to the org's `core_audit_log` (ADR-033) with
+  reason, host, workload and actor. Single-org mode always resolves an org, so
+  the platform audit log (part 2) is not needed here.
 
 ### 3.4 `apps/web`
 - Server-side tRPC caller → HTTP client that forwards cookies and mints an
-  assertion per request. The ADR-012 prefetch and hydration shape is unchanged.
-- `next.config.ts` rewrite: `/api/:path*` → `${API_INTERNAL_URL}/api/:path*`.
+  assertion per request, with the browser's host as its host claim. The ADR-012
+  prefetch and hydration shape is unchanged.
+- `src/middleware.ts` proxies `/api/:path*` to `${API_INTERNAL_URL}/api/:path*`
+  with `NextResponse.rewrite(url, { request: { headers } })`, adding a fresh
+  assertion to each request (ADR-079 §3). No `next.config.ts` rewrite: it
+  cannot add a header signed per request. The assertion is signed with Web
+  Crypto so it runs in the middleware runtime.
 - Remove `@wayfinder/application` and `@wayfinder/adapters` from dependencies
   and `transpilePackages`, along with now-unused `serverExternalPackages`.
-- Type-only import of the API's `AppRouter`.
-- A test asserts web's dependency list and that no web source reads
-  `DATABASE_URL`, `MINIO_*`, `BETTER_AUTH_SECRET` or AI provider env.
+- Type-only import of the API's `AppRouter`, through a workspace
+  devDependency on `@wayfinder/api`.
+- A test asserts web's dependency list (no `@wayfinder/application` or
+  `@wayfinder/adapters`; `@wayfinder/api` only as a devDependency, only via
+  `import type`) and that no web source reads `DATABASE_URL`, `MINIO_*`,
+  `BETTER_AUTH_SECRET` or AI provider env.
 
 ### 3.5 Packaging and deployment
 - `Dockerfile`: new `runtime-web` target (no LibreOffice, JRE, DSS or onnx),
@@ -129,8 +150,12 @@ of ADR-081 §2 are live, and check 2 is trivially satisfied until part 2.
 - `docker-compose.prod.yml`: `web` gets `API_INTERNAL_URL: http://api:3001`
   and `WORKLOAD_ASSERTION_SECRET`; `api` gets the secret and the auth env;
   `SCHEDULER_TICK_SECRET` and `WEB_BASE_URL` are removed.
-- `.env.min.example.prod` and `docs/guides/upgrading.md`: rename the secret,
-  with an upgrade note.
+- Rename `SCHEDULER_TICK_SECRET` to `WORKLOAD_ASSERTION_SECRET` everywhere it
+  is read today: `.env.example`, `.env.min.example.dev`,
+  `.env.min.example.prod`, `restart.sh`, `README.md`,
+  `.github/workflows/ci.yml`, `.github/workflows/e2e.yml`,
+  `deploy/lambda/infra/app.ts` and `deploy/lambda/infra/wayfinder-lambda-stack.ts`.
+  `docs/guides/upgrading.md` gets the upgrade note.
 - Cloud guides (AWS, Azure, Railway): add `API_INTERNAL_URL`, the API on a
   private network, and optional `:<version>-web`.
 - `deploy/lambda`: re-point handlers at the moved container and mint
@@ -142,20 +167,27 @@ None.
 
 ## 5. Implementation order
 
-1. Spike: prove Next rewrites stream SSE chat without buffering on the installed
-   Next version. Stop and re-plan if they don't.
+1. Spike: prove the middleware proxy (`NextResponse.rewrite` with added request
+   headers) streams SSE chat without buffering on the installed Next version.
+   Stop and re-plan if it doesn't.
 2. Domain entities, ports and `decideTrust`, test first.
 3. Assertion signer/verifier and `SingleOrgResolver` adapters, test first.
 4. Move the container and routers to `apps/api`, then mount tRPC and Better Auth.
 5. Move the route handlers, then add the gate and the mounted-outside-gate test.
-6. Switch web to the HTTP client and rewrite, and strip its dependencies.
+6. Switch web to the HTTP client and middleware proxy, and strip its
+   dependencies.
 7. Move the scheduler tick in-process and retire `SCHEDULER_TICK_SECRET`.
 8. Dockerfile target, compose, env examples, guides, Lambda.
 9. Full e2e run against the compose topology, then `./validate.sh`.
 
 ## 6. Risks / open questions
 
-- SSE buffering through the rewrite (step 1 gates the phase).
+- SSE buffering through the middleware proxy (step 1 gates the phase).
+- Behind the proxy the API's `Host` is internal. The org host comes only from
+  the assertion's signed host claim (ADR-080 §1), never from `Host` or
+  `X-Forwarded-Host`.
+- Type-checking web through the `@wayfinder/api` devDependency must not pull
+  backend code into the web build. The dependency test checks the build output.
 - Better Auth cookie names, callbacks and `BETTER_AUTH_URL` must be unchanged,
   or existing sessions are lost on upgrade.
 - An SSR page that issues many tRPC calls pays the hop on each one. Batch through
@@ -164,11 +196,16 @@ None.
 
 ## 7. Acceptance criteria
 
-- [ ] SSE chat streams through the rewrite (spike result recorded in the
-      implementation summary).
+- [ ] SSE chat streams through the middleware proxy (spike result recorded in
+      the implementation summary).
 - [ ] `apps/web` has no `@wayfinder/application` or `@wayfinder/adapters`
       dependency and reads no backend secret (test).
-- [ ] No API route is reachable outside `RequestTrustGate` (test).
+- [ ] No API route other than `GET /health` is reachable outside
+      `RequestTrustGate` (test), and `GET /health` returns only `{ ok: true }`.
+- [ ] An n8n webhook with a valid signature and no assertion is accepted; one
+      with a bad signature is denied and audited.
+- [ ] A request whose `Host` or `X-Forwarded-Host` disagrees with the
+      assertion's host claim is resolved by the claim, never the header.
 - [ ] A request without a valid assertion is denied and audited, including one
       sent directly to the API port.
 - [ ] A request with a valid assertion but no session is denied on every
@@ -179,5 +216,6 @@ None.
       is configured.
 - [ ] Every existing unit, component and e2e test passes. Existing sessions
       survive an upgrade from 0.64.0.
+- [ ] No file in the repository reads `SCHEDULER_TICK_SECRET`.
 - [ ] The `runtime-web` image contains no LibreOffice, JRE or onnxruntime.
 - [ ] `VERSION` and root `package.json` read `0.65.0`.

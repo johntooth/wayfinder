@@ -1,6 +1,6 @@
 # Phase — Split Deployment, Part 2: Org-Routed Backend, One Database per Org
 
-- **Status**: Awaiting review (`/doc-review`); depends on
+- **Status**: Reviewed (`/doc-review` passed 2026-12-19); depends on
   `split-backend-extraction.phase.md` being implemented
 - **Target version**: **MINOR**, 0.65.0 → 0.66.0 (new control-plane schema, new
   feature)
@@ -39,13 +39,23 @@ and prove it with a cross-org leak suite before multi-org mode can start.
   `admin_org_deployments` (`id`, `created_at`, `updated_at`, `slug` unique,
   `status`, `database_secret_ref`, `storage_bucket`, `storage_secret_ref`) and
   `admin_org_hosts` (`id`, `created_at`, `updated_at`, `host` unique,
-  `org_deployment_id`).
-- `RegistryOrgResolver` (read-only control-plane credential, short TTL cache
+  `org_deployment_id`), and `admin_platform_audit_events` (`id`, `created_at`,
+  `updated_at`, `event_type`, `reason_code`, `host`, `workload`, `actor`,
+  `request_id`). The platform audit table keeps `updated_at` like every other
+  table; rows are never updated because the API's role can only insert.
+- Two control-plane roles: a read-only registry role for the API, and an
+  insert-only role on `admin_platform_audit_events`
+  (`CONTROL_PLANE_AUDIT_DATABASE_URL`). The CLI uses the operator's own
+  credential for registry writes.
+- `PlatformAuditLog` adapter writing gate denials with no resolved org, and
+  `org add` / `org suspend` registry changes.
+- `RegistryOrgResolver` (read-only registry role, short TTL cache
   keyed by host).
 - `EnvFileSecretResolver`.
-- Org-keyed cache factory. Every existing in-process cache (auth cache,
-  `cached-admin-settings`, `cached-permission-resolver`, `ttl-cache` users,
-  runtime config) is created through it.
+- Org-keyed cache factory. Every existing in-process cache is created through
+  it: the auth cache and runtime config, `cached-admin-settings` and
+  `cached-permission-resolver` (in `apps/api/src/lib` after part 1; today in
+  `apps/web/src/lib`), and the `ttl-cache` users in `packages/adapters`.
 - `PostgresSessionEventBus`: one listener per org database.
 - AI provider and Langfuse factories: in multi-org mode, credentials come only
   from org config (ADR-041). The env fallback is disabled.
@@ -54,8 +64,13 @@ and prove it with a cross-org leak suite before multi-org mode can start.
 - `createOrgContainer(binding)`, cached with bounded LRU and per-org
   `ORG_POOL_MAX`. Request handlers get the scope from the gate, never from a
   module import.
-- The gate's org check is now real: host → binding, assertion host must match,
-  and the session is validated only in that org's database.
+- The gate's org check is now real: the assertion's host claim (or a signed
+  webhook's `Host`) → binding, and the session is validated only in that org's
+  database.
+- Signed inbound webhooks verify with the resolved org's webhook secret from
+  org config; `N8N_WEBHOOK_SECRET` is not read in multi-org mode.
+- Denials with no resolved org go to `admin_platform_audit_events`; all others
+  go to the resolved org's `core_audit_log` (ADR-081 §4).
 - Scheduler and workers: iterate active orgs, run each job in its org scope, and
   elect a leader by advisory lock in the org database.
 - Schema gate: an org whose applied migrations are behind returns 503 for that
@@ -89,16 +104,22 @@ and prove it with a cross-org leak suite before multi-org mode can start.
 | ----- | ------ | ------------- |
 | `admin_org_deployments` (control-plane DB) | NEW | yes (`admin_`) |
 | `admin_org_hosts` (control-plane DB) | NEW | yes (`admin_`) |
+| `admin_platform_audit_events` (control-plane DB) | NEW | yes (`admin_`) |
 | Org databases | None | n/a |
 
-Generated migrations only. The unique indexes are created on new, empty tables.
-If `migration-safety.test.ts` flags them, declare
-`-- data-impact: preserved — new table, no existing rows`.
+Generated migrations only. `migration-safety.test.ts` today reads only
+`packages/adapters/drizzle`. Extend it to also read the control-plane
+migrations folder, so both folders are checked by the same rules. The unique
+indexes on `slug` and `host` are created on new, empty tables. Declare
+`-- data-impact: preserved — new table, no existing rows` in each migration
+that creates one, as CLAUDE.md requires for `CREATE UNIQUE INDEX`.
 
 ## 5. Implementation order
 
 1. Write the cross-org leak suite first (it fails today) and the cache lint rule.
-2. Control-plane schema, migrations, `RegistryOrgResolver`, `EnvFileSecretResolver`.
+2. Extend `migration-safety.test.ts` to the control-plane folder, then the
+   control-plane schema, migrations, roles, `RegistryOrgResolver`,
+   `EnvFileSecretResolver` and `PlatformAuditLog`.
 3. Org-keyed cache factory; migrate every existing cache onto it.
 4. `createOrgContainer` and the per-request scope from the gate.
 5. Event bus, storage, AI/Langfuse credential rules.
@@ -122,7 +143,13 @@ If `migration-safety.test.ts` flags them, declare
 - [ ] The cross-org leak suite passes for every asserted path.
 - [ ] Lint fails on a new module-level mutable cache outside the factory.
 - [ ] Unknown and suspended hosts are denied before any org container is built,
-      and are audited in the control-plane log.
+      and are audited in `admin_platform_audit_events`.
+- [ ] Denials for a resolved org appear only in that org's `core_audit_log`,
+      never in the platform log, and the reverse.
+- [ ] The API's control-plane roles cannot update or delete
+      `admin_platform_audit_events` or write the registry tables (test).
+- [ ] An n8n webhook for org A's host signed with org B's secret is denied.
+- [ ] `migration-safety.test.ts` checks the control-plane migrations folder.
 - [ ] A session from org A is denied on org B's host.
 - [ ] In multi-org mode, an org with no AI credentials in its config fails
       closed. It never uses env credentials.

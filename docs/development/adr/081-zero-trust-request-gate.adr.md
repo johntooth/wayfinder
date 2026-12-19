@@ -24,35 +24,66 @@ on every deployment target.
 
 `RequestTrustGate` is Express middleware in `apps/api`, mounted before every
 router. A test fails if any route is mounted outside it (like the existing
-`removed-routes.test.ts`). The allow/deny logic is a pure domain function
+`removed-routes.test.ts`). The only route allowed outside it is the liveness
+probe (§2.5), named in that test. The allow/deny logic is a pure domain function
 returning a `TrustDecision`, unit-tested without HTTP.
 
 ### 2. Three checks, all required
 
 1. **Workload.** The caller proves it is a Wayfinder workload with a short-lived
    assertion (HMAC-SHA256, ≤ 60 s, audience `api`, bound to the request host),
-   verified by `IWorkloadAssertionVerifier`. The web tier adds it to every
-   proxied and SSR request. Workers and Lambda handlers mint their own. An
-   assertion alone grants **no data access**.
-2. **Org.** `IOrgResolver` resolves the host to an `OrgBinding` (ADR-080). The
-   assertion's host claim must match. Unknown, suspended or mismatched → deny.
+   verified by `IWorkloadAssertionVerifier`. The web tier's middleware adds it
+   to every proxied request (ADR-079 §3) and its tRPC HTTP client to every SSR
+   call. Workers and Lambda handlers mint their own. An assertion alone grants
+   **no data access**.
+2. **Org.** `IOrgResolver` resolves the host to an `OrgBinding` (ADR-080 §1).
+   For an asserted request, the host is the assertion's signed host claim;
+   `Host` and `X-Forwarded-Host` are not used. Unknown or suspended → deny.
 3. **User.** The Better Auth session is validated **only in the resolved org's
    database**, so a session from org A cannot validate for org B. Public
-   endpoints (sign-in, branding logo, inbound webhooks with their own signature)
-   are an explicit allowlist that still requires checks 1 and 2.
+   endpoints are an explicit allowlist that skips this check only: sign-in and
+   auth callbacks, the branding logo, and a flow's inbound trigger (its own
+   bearer token, ADR-064 §3). They still require checks 1 and 2; they arrive
+   through the web proxy like any other `/api/*` call.
+
+Two kinds of caller cannot mint an assertion, and each has one named rule:
+
+4. **Signed inbound webhooks** (today `POST /v1/webhooks/n8n/:sessionId`). The
+   sender is a third party that calls the API directly. Its own HMAC signature
+   replaces check 1. Check 2 still applies: the org is resolved from the
+   request's `Host`, and the signature is verified with **that org's** webhook
+   secret (from org config in multi-org mode, `N8N_WEBHOOK_SECRET` in single-org
+   mode). A request for org A's host signed with org B's secret is denied. Check
+   3 does not apply. The webhook allowlist is a fixed list in code, with a test.
+5. **Liveness probe** (`GET /health`). Container and load-balancer probes reach
+   it without any credential. It is the only route outside the gate, it returns
+   only `{ ok: true }`, and it builds no org container. The current health
+   payload (database, AI and job checks) moves behind the gate, per org, to
+   `GET /health/details`.
 
 ### 3. Least privilege behind the gate
 
 - Each org's database role and bucket credential reach only that org's
   resources (ADR-080 §3).
-- The API's control-plane credential is read-only.
+- The API's control-plane registry credential is read-only. Its audit
+  credential can only insert into `admin_platform_audit_events` (ADR-080 §4).
 - The web tier holds only the assertion secret and `API_INTERNAL_URL`.
 
 ### 4. Every denial is audited
 
-A denial writes an audit event (ADR-033) to the resolved org's log, or to the
-control-plane log when no org resolved. It records the reason code, host,
-workload and actor (ADR-060). Denials are never silently dropped.
+A denial is written to exactly one log, following the org/platform boundary
+in ADR-080 §7:
+
+- **An org resolved**: the org's `core_audit_log` (ADR-033), visible to that
+  org's admins. This covers a bad or missing assertion, a session from another
+  org, and a bad webhook signature on a known host.
+- **No org resolved** (unknown or suspended host): `admin_platform_audit_events`
+  in the control-plane database, visible to the platform operator only. In
+  single-org mode every host resolves, so this case does not arise.
+
+Each event records the reason code, host, workload and actor (ADR-060). Denials
+are never silently dropped. If the audit write itself fails, the request is
+still denied and the failure is logged.
 
 ### 5. Practical defaults
 

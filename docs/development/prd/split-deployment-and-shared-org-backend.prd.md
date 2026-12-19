@@ -86,12 +86,15 @@ traces, cached settings or documents reaching another org.
 ## 7. Pages / surfaces affected
 
 - All `apps/web/src/app/api/**` route handlers move to `apps/api`. The browser
-  reaches them through a same-origin Next.js rewrite, so URLs are unchanged.
+  reaches them through a same-origin proxy in Next.js middleware, so URLs are
+  unchanged.
 - `apps/web/src/server/**` (tRPC routers, context, gates) move to `apps/api`.
 - `apps/web/src/lib/container*.ts` move to `apps/api`. Web keeps only a typed
   tRPC HTTP client.
 - `/api/internal/scheduler/tick` is removed: the scheduler calls its use case
   in-process in `apps/api`.
+- `GET /health` becomes liveness only (`{ ok: true }`). The current health
+  payload moves behind the gate to `GET /health/details`.
 - New neutral page for an unknown or unprovisioned host.
 - `apps/api` CLI: `migrate --all-orgs`, `org add | list | suspend`.
 
@@ -102,18 +105,30 @@ traces, cached settings or documents reaching another org.
 | Org databases | None. Each org database keeps today's schema | n/a |
 | `admin_org_deployments` (control-plane DB) | NEW: slug, status, database/storage/secret references | yes (`admin_`) |
 | `admin_org_hosts` (control-plane DB) | NEW: host (unique) → org deployment | yes (`admin_`) |
+| `admin_platform_audit_events` (control-plane DB) | NEW: platform audit log (gate denials with no resolved org, registry changes). Insert-only for the API | yes (`admin_`) |
 
 The control-plane database is optional and exists only in multi-org mode. Its
-migrations are additive new tables in their own migrations folder.
+migrations are additive new tables in their own migrations folder, covered by
+`migration-safety.test.ts`.
+
+Org data and platform data stay apart (ADR-080 §7): org admins see their own
+org's `core_audit_log` only, and the platform operator sees the control-plane
+database only.
 
 ## 9. Architectural decisions
 
 - **ADR-079**: `apps/web` is UI-only and the backend lives in `apps/api` (new).
 - **ADR-080**: org-routed shared backend with a database per org. Supersedes
-  ADR-038 Context §3 (new).
+  ADR-038 Context item 3 (new).
 - **ADR-081**: zero-trust request gate at the API boundary (new).
-- Assumes ADR-001, ADR-007, ADR-012, ADR-033, ADR-041, ADR-046, ADR-047,
-  ADR-056, ADR-061.
+- Assumes `001-hexagonal-architecture`, `007-session-scoped-langgraph`,
+  `012-trpc-ssr-prefetching`, `033-immutable-audit-log-and-legal-hold`,
+  `038-organisations-as-sharing-scope`, `041-first-run-onboarding-and-db-first-config`,
+  `046-container-image-distribution`, `047-migrations-as-explicit-command`,
+  `056-lambda-as-a-second-deployment-topology`,
+  `060-request-scoped-audit-actor-context`,
+  `061-install-wide-branding-and-theme-tokens`. File names are given because
+  ADR numbers 033, 038, 056 and 060 are each used by two ADRs.
 
 ## 10. Acceptance criteria
 
@@ -124,7 +139,14 @@ migrations are additive new tables in their own migrations folder.
 - [ ] The API rejects any request without a valid workload assertion, even from
       inside the network.
 - [ ] The API rejects a request whose user session, assertion org or host
-      disagree on the org, and writes an audit event for it.
+      disagree on the org, and writes an audit event for it: to the org's
+      `core_audit_log` when an org resolved, otherwise to
+      `admin_platform_audit_events`.
+- [ ] An org admin cannot read `admin_platform_audit_events` or any other org's
+      data, and the API cannot write the registry tables (test).
+- [ ] A signed inbound webhook is accepted only with the resolved org's own
+      secret; `GET /health` is the only route outside the gate and returns no
+      org data.
 - [ ] With no control-plane database configured, the API serves `DATABASE_URL`
       and behaves exactly as 0.64.0.
 - [ ] The cross-org leak suite (two orgs, one process) passes: no row, object,
@@ -143,11 +165,18 @@ migrations are additive new tables in their own migrations folder.
 
 ## 12. Risks / open questions
 
-- Next.js rewrites must stream SSE chat without buffering. Verify against the
-  installed Next version during build.
+- The web middleware proxy (`NextResponse.rewrite` with request headers) must
+  stream SSE chat without buffering. Verify against the installed Next version
+  during build.
+- Behind the proxy the API's `Host` is internal, so the org comes from the
+  assertion's signed host claim, never from `Host` or `X-Forwarded-Host`
+  (ADR-080 §1).
 - One connection pool per org per API instance. A pooler is a prerequisite for
   multi-org mode.
 - SSR pages gain a network hop (ADR-012 prefetching).
 - Better Auth moving into Express must keep cookie names, callback URLs and
   `BETTER_AUTH_URL` semantics unchanged.
 - The Lambda handlers (ADR-056) wire against `container.ts`, which moves.
+- Web's type-only `AppRouter` import goes through a devDependency on
+  `@wayfinder/api`. The dependency test must allow it as type-only, or
+  type-checking web fails (ADR-079 §2).
