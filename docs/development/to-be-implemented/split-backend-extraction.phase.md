@@ -219,3 +219,19 @@ None.
 - [ ] No file in the repository reads `SCHEDULER_TICK_SECRET`.
 - [ ] The `runtime-web` image contains no LibreOffice, JRE or onnxruntime.
 - [ ] `VERSION` and root `package.json` read `0.65.0`.
+
+---
+
+## Build-time change summary (approved)
+
+Approved at `/build` Step 1 with no notes. Deviations from the doc, accepted:
+
+- The control-plane tables and `migrate --all-orgs` in the approved summary above
+  belong to Part 2 (0.66.0); this phase follows §4 (no schema change).
+- The full e2e run in §5 step 9 is left to CI (`.github/workflows/e2e.yml`);
+  existing specs are amended where the health check or proxy path changes.
+- The test-only routes (`/api/test/*`, `dev-login`, `auth/test-session`) move
+  with the other handlers and stay behind the gate and out of production.
+
+Build order: spike → domain → adapters → API core → API routes and gate → web
+cutover → scheduler → packaging → finish.
