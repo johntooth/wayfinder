@@ -38,10 +38,12 @@ Four things, whatever the platform:
 | Sign-in | Microsoft Entra ID — natively supported, see §8 |
 | AI provider | Anthropic, OpenAI, Mistral or Amazon Bedrock — see §6 |
 
-`web` never calls `api`. The traffic goes the other way: `api`'s scheduler
-heartbeat POSTs the web app's internal tick endpoint at `WEB_BASE_URL`, which is
-why `api` can sit on internal ingress. The one route an outside caller hits is
-the n8n callback webhook (`/v1/webhooks`), if you use it.
+`web` forwards every `/api/*` request to `api` at `API_INTERNAL_URL`, signing
+each one with a 60-second workload assertion (ADR-081). `api` refuses anything
+unsigned, so give it internal ingress and point `API_INTERNAL_URL` at its
+internal FQDN. The one route an outside caller hits is the n8n callback webhook
+(`/v1/webhooks`), if you use it; it carries its own signature. Keep both apps'
+clocks synchronised (NTP): assertions expire after 60 seconds.
 
 ---
 
@@ -151,7 +153,7 @@ managed identity), so they are never inline in the container app definition:
 |---|---|
 | `BETTER_AUTH_SECRET` | `openssl rand -hex 32` |
 | `SETTINGS_ENCRYPTION_KEY` | `openssl rand -hex 32` |
-| `SCHEDULER_TICK_SECRET` | `openssl rand -hex 32` |
+| `WORKLOAD_ASSERTION_SECRET` | `openssl rand -hex 32` |
 | Database password | Your own |
 | `MINIO_SECRET_KEY` | Your object store's secret key |
 
@@ -159,8 +161,11 @@ managed identity), so they are never inline in the container app definition:
 the setup wizard stores. Lose it and those rows become unreadable, and every
 integration has to be reconfigured from scratch.
 
-`SCHEDULER_TICK_SECRET` must be the **same value on both apps**. Without it the
-API logs `Scheduler enabled but not started` and scheduled sessions never fire.
+`WORKLOAD_ASSERTION_SECRET` must be the **same value on both apps**. The API
+will not start without it, and with a mismatch every request from `web` is
+refused with a 401. To rotate it without downtime, set the new value on both
+apps and move the old one to `WORKLOAD_ASSERTION_SECRET_PREVIOUS` on `api` until
+`web` has restarted.
 
 ## 6. Environment variable mapping
 
@@ -172,12 +177,12 @@ smallest working set for a deployment, with each value explained. On Azure:
 | `NODE_ENV` | `production` | both |
 | `DATABASE_URL` | Flexible Server endpoint, `?sslmode=require` | both |
 | `DATABASE_POOL_MAX` | `10`, sized against `max_connections` | both |
-| `BETTER_AUTH_SECRET` | Key Vault reference | web |
+| `BETTER_AUTH_SECRET` | Key Vault reference | api |
 | `SETTINGS_ENCRYPTION_KEY` | Key Vault reference | both |
-| `BETTER_AUTH_URL` | Your public origin, e.g. `https://wayfinder.example.com` — no trailing slash | web |
-| `WEB_BASE_URL` | The same origin, or the web app's internal Container Apps FQDN | api |
-| `SCHEDULER_TICK_SECRET` | Key Vault reference, same value on both | both |
-| `ADMIN_SEED_EMAIL` | Optional — pre-fills and binds the admin email on `/setup` | web |
+| `BETTER_AUTH_URL` | Your public origin, e.g. `https://wayfinder.example.com` — no trailing slash | api |
+| `API_INTERNAL_URL` | The api app's internal FQDN, e.g. `http://wayfinder-api` | web |
+| `WORKLOAD_ASSERTION_SECRET` | Key Vault reference, same value on both | both |
+| `ADMIN_SEED_EMAIL` | Optional — pre-fills and binds the admin email on `/setup` | api |
 | `WEB_PORT` / `API_PORT` | `3000` / `3001` (defaults) | web / api |
 
 Object storage and the AI provider are **normally configured in the setup
@@ -319,7 +324,7 @@ may create the admin.
 | `no pg_hba.conf entry … no encryption` | Add `?sslmode=require` to `DATABASE_URL` |
 | Sign-in redirects to `localhost:3000` | `BETTER_AUTH_URL` is unset or still the default — it must be the public origin, with no trailing slash |
 | Entra sign-in fails on redirect | The app registration is missing `${BETTER_AUTH_URL}/api/auth/callback/microsoft` as a Web redirect URI |
-| `Scheduler enabled but not started` in the api log | `SCHEDULER_TICK_SECRET` is unset; set the same value on both apps |
+| Every page fails with a 401 from the API, or the api log shows `gate.denied` | `WORKLOAD_ASSERTION_SECRET` differs between the apps, or their clocks are more than a minute apart |
 | Scheduled sessions fire only sometimes | The api app is scaling to zero — set its min replicas to 1 |
 | Real-time session updates stop arriving | `DATABASE_URL` points at PgBouncer; set `DATABASE_LISTEN_URL` to the direct 5432 endpoint |
 | Web app starts but every query fails | Migrations were never run for this version — run the `migrate` command (see [`upgrading.md`](upgrading.md)) |

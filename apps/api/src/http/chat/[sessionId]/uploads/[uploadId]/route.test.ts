@@ -6,7 +6,7 @@ const listBySession = vi.fn();
 const getObject = vi.fn();
 const authorizeSessionAccess = vi.fn();
 
-vi.mock("@/lib/container", () => ({
+vi.mock("~api/lib/container", () => ({
   getContainer: () => ({
     resolveSession,
     resolveEffectivePermissions,
@@ -15,13 +15,13 @@ vi.mock("@/lib/container", () => ({
   }),
 }));
 
-vi.mock("@/lib/session-token", () => ({
+vi.mock("~api/lib/session-token", () => ({
   getSessionTokenFromRequest: (req: Request) => req.headers.get("x-test-token"),
   getImpersonationCookieFromRequest: (req: Request) => req.headers.get("x-test-impersonation"),
 }));
 
-vi.mock("@/lib/oversight", () => ({ resolveCanOversee: async () => false }));
-vi.mock("@/lib/session-access", () => ({
+vi.mock("~api/lib/oversight", () => ({ resolveCanOversee: async () => false }));
+vi.mock("~api/lib/session-access", () => ({
   authorizeSessionAccess: (...args: unknown[]) => authorizeSessionAccess(...args),
   accessError: (status: number) => (status === 404 ? "Session not found" : "Forbidden"),
 }));

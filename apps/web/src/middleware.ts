@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { readApiConnection } from "@/lib/api-connection";
+import { mintWorkloadAssertion } from "@/lib/workload-assertion";
 
 const getSessionCookie = (req: NextRequest) =>
   req.cookies
@@ -24,8 +26,31 @@ const redirectToLogin = (req: NextRequest, pathname: string): NextResponse => {
   return NextResponse.redirect(url);
 };
 
-export const middleware = (req: NextRequest): NextResponse => {
+const ASSERTION_HEADER = "x-workload-assertion";
+const HOST_HEADER = "x-wayfinder-host";
+
+// The browser keeps calling /api on this origin, so cookies, CSRF posture and
+// BETTER_AUTH_URL are unchanged and no CORS is needed. Each proxied request gets
+// its own short-lived assertion, which a static next.config rewrite could not
+// provide (ADR-079 §3). Anything the browser sent under the two header names is
+// overwritten, so it cannot choose its own host or assertion.
+const proxyToApi = async (req: NextRequest): Promise<NextResponse> => {
+  const { origin, secret } = readApiConnection();
+  const host = req.headers.get("host") ?? req.nextUrl.host;
+
+  const headers = new Headers(req.headers);
+  headers.set(ASSERTION_HEADER, await mintWorkloadAssertion({ secret, host }));
+  headers.set(HOST_HEADER, host);
+
+  return NextResponse.rewrite(new URL(`${req.nextUrl.pathname}${req.nextUrl.search}`, origin), {
+    request: { headers },
+  });
+};
+
+export const middleware = async (req: NextRequest): Promise<NextResponse> => {
   const { pathname } = req.nextUrl;
+
+  if (pathname.startsWith("/api/")) return proxyToApi(req);
 
   if (pathname.startsWith("/admin") || pathname.startsWith("/chats") || pathname.startsWith("/flows")) {
     const sessionCookie = getSessionCookie(req);
@@ -38,5 +63,5 @@ export const middleware = (req: NextRequest): NextResponse => {
 };
 
 export const config = {
-  matcher: ["/login", "/register", "/admin/:path*", "/chats/:path*", "/chats", "/flows/:path*"],
+  matcher: ["/api/:path*", "/login", "/register", "/admin/:path*", "/chats/:path*", "/chats", "/flows/:path*"],
 };

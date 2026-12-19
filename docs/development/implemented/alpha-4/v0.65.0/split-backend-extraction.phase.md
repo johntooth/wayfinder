@@ -1,11 +1,11 @@
 # Phase — Split Deployment, Part 1: Backend Extraction and the Trust Gate
 
-- **Status**: Reviewed (`/doc-review` passed 2026-12-19); ready for `/build`
+- **Status**: Implemented in 0.65.0 (see `split-backend-extraction.summary.md`)
 - **Target version**: **MINOR**, 0.64.0 → 0.65.0 (new deployment topology and
   image target, no schema change)
 - **PRD**: `docs/development/prd/split-deployment-and-shared-org-backend.prd.md`
 - **ADRs**: ADR-079 (web UI-only, backend in api), ADR-081 (zero-trust gate)
-- **Followed by**: `org-routed-backend.phase.md` (0.66.0)
+- **Followed by**: Part 2, the org-routed backend phase (0.66.0)
 
 ---
 
@@ -196,29 +196,29 @@ None.
 
 ## 7. Acceptance criteria
 
-- [ ] SSE chat streams through the middleware proxy (spike result recorded in
+- [x] SSE chat streams through the middleware proxy (spike result recorded in
       the implementation summary).
-- [ ] `apps/web` has no `@wayfinder/application` or `@wayfinder/adapters`
+- [x] `apps/web` has no `@wayfinder/application` or `@wayfinder/adapters`
       dependency and reads no backend secret (test).
-- [ ] No API route other than `GET /health` is reachable outside
+- [x] No API route other than `GET /health` is reachable outside
       `RequestTrustGate` (test), and `GET /health` returns only `{ ok: true }`.
-- [ ] An n8n webhook with a valid signature and no assertion is accepted; one
+- [x] An n8n webhook with a valid signature and no assertion is accepted; one
       with a bad signature is denied and audited.
-- [ ] A request whose `Host` or `X-Forwarded-Host` disagrees with the
+- [x] A request whose `Host` or `X-Forwarded-Host` disagrees with the
       assertion's host claim is resolved by the claim, never the header.
-- [ ] A request without a valid assertion is denied and audited, including one
+- [x] A request without a valid assertion is denied and audited, including one
       sent directly to the API port.
-- [ ] A request with a valid assertion but no session is denied on every
+- [x] A request with a valid assertion but no session is denied on every
       non-public route.
-- [ ] Assertions older than 60 s, for another audience or for another host, are
+- [x] Assertions older than 60 s, for another audience or for another host, are
       denied (unit tests on `decideTrust`).
-- [ ] Rotation: requests signed with the previous secret are accepted while it
+- [x] Rotation: requests signed with the previous secret are accepted while it
       is configured.
 - [ ] Every existing unit, component and e2e test passes. Existing sessions
       survive an upgrade from 0.64.0.
-- [ ] No file in the repository reads `SCHEDULER_TICK_SECRET`.
+- [x] No file in the repository reads `SCHEDULER_TICK_SECRET`.
 - [ ] The `runtime-web` image contains no LibreOffice, JRE or onnxruntime.
-- [ ] `VERSION` and root `package.json` read `0.65.0`.
+- [x] `VERSION` and root `package.json` read `0.65.0`.
 
 ---
 

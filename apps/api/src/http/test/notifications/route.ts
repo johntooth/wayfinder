@@ -1,5 +1,5 @@
 import { schema } from "@wayfinder/adapters";
-import { getContainer } from "@/lib/container";
+import { getContainer } from "~api/lib/container";
 
 // This endpoint only exists when TEST_AUTH_BYPASS=true. It exposes the
 // app_notification_log outbox so the E2E suite can assert that triggers wrote

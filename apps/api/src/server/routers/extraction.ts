@@ -4,7 +4,7 @@ import {
 } from "@wayfinder/domain";
 import { buildExtractionSystemPrompt } from "@wayfinder/application";
 import { DocumentGeneratorRouter, DocxGenerator, XlsxGenerator } from "@wayfinder/adapters";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { canOversee, router, type TrpcContext } from "../trpc";

@@ -4,7 +4,7 @@ import {
   extractTemplate,
   generatorFor,
   readUploadedTemplate,
-} from "@/lib/template-route-helpers";
+} from "~api/lib/template-route-helpers";
 
 // Step 0 of the guided flow: read the uploaded document and hand back the
 // placeholders the author wrote into it. A document either carries {{ tags }} or

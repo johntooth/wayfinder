@@ -1,8 +1,8 @@
-import { getContainer } from "@/lib/container";
-import { kickUnattendedRun } from "@/lib/automation/unattended-runs";
-import { bearerTokenOf, parseWebhookBody, webhookResponseFor } from "@/lib/automation/webhook-request";
-import { tooManyRequestsResponse } from "@/lib/rate-limit";
-import { JSON_BODY_LIMIT_BYTES, readBodyWithinLimit } from "@/lib/request-body-limit";
+import { getContainer } from "~api/lib/container";
+import { kickUnattendedRun } from "~api/lib/automation/unattended-runs";
+import { bearerTokenOf, parseWebhookBody, webhookResponseFor } from "~api/lib/automation/webhook-request";
+import { tooManyRequestsResponse } from "~api/lib/rate-limit";
+import { JSON_BODY_LIMIT_BYTES, readBodyWithinLimit } from "~api/lib/request-body-limit";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

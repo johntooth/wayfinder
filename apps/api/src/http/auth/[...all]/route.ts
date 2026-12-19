@@ -1,6 +1,6 @@
 import { toNextJsHandler } from "better-auth/next-js";
-import { getContainer } from "@/lib/container";
-import { clientIpFromHeaders, tooManyRequestsResponse } from "@/lib/rate-limit";
+import { getContainer } from "~api/lib/container";
+import { clientIpFromHeaders, tooManyRequestsResponse } from "~api/lib/rate-limit";
 
 export async function GET(request: Request) {
   const auth = await getContainer().getAuth();

@@ -1,9 +1,9 @@
 import express, { type Express } from "express";
 import type { IClock, IOrgResolver } from "@wayfinder/domain";
 import { HmacWorkloadAssertionVerifier } from "@wayfinder/adapters";
-import type { Container } from "@/lib/container";
-import { requestTrustGate } from "@/gate/request-trust-gate";
-import { mountRoutes } from "@/http/routes";
+import type { Container } from "~api/lib/container";
+import { requestTrustGate } from "~api/gate/request-trust-gate";
+import { mountRoutes } from "~api/http/routes";
 import { errorHandler } from "./middleware/error-handler";
 import { buildWebhooksRouter } from "./webhooks";
 

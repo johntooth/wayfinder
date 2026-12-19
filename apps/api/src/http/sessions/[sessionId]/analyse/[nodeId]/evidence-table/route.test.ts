@@ -5,7 +5,7 @@ const resolveEffectivePermissions = vi.fn();
 const findSessionRun = vi.fn();
 const authorizeSessionAccess = vi.fn();
 
-vi.mock("@/lib/container", () => ({
+vi.mock("~api/lib/container", () => ({
   getContainer: () => ({
     resolveSession,
     resolveEffectivePermissions,
@@ -13,17 +13,17 @@ vi.mock("@/lib/container", () => ({
   }),
 }));
 
-vi.mock("@/lib/session-token", () => ({
+vi.mock("~api/lib/session-token", () => ({
   getSessionTokenFromRequest: () => "token",
   getImpersonationCookieFromRequest: () => null,
 }));
 
-vi.mock("@/lib/session-access", () => ({
+vi.mock("~api/lib/session-access", () => ({
   authorizeSessionAccess: (...args: unknown[]) => authorizeSessionAccess(...args),
   accessError: () => "Access denied",
 }));
 
-vi.mock("@/lib/oversight", () => ({ resolveCanOversee: async () => false }));
+vi.mock("~api/lib/oversight", () => ({ resolveCanOversee: async () => false }));
 
 const { GET } = await import("./route");
 

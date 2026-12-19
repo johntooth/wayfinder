@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { ok, err, domainError, type AuthConfig } from "@wayfinder/domain";
-import { readSetCookie } from "@/lib/http-cookies";
+import { readSetCookie } from "~api/lib/http-cookies";
 
 const { authenticate, container, setPkiState } = vi.hoisted(() => {
   let authConfig: AuthConfig = {
@@ -35,7 +35,7 @@ const { authenticate, container, setPkiState } = vi.hoisted(() => {
   };
 });
 
-vi.mock("@/lib/container", () => ({ getContainer: () => container }));
+vi.mock("~api/lib/container", () => ({ getContainer: () => container }));
 
 import { GET, POST } from "./route";
 

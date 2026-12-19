@@ -1,6 +1,6 @@
 import { BRANDING_LOGO_MAX_BYTES, type DomainError } from "@wayfinder/domain";
-import { getContainer } from "@/lib/container";
-import { withPrincipal } from "@/lib/with-principal";
+import { getContainer } from "~api/lib/container";
+import { withPrincipal } from "~api/lib/with-principal";
 import { toPublicBranding } from "@wayfinder/shared";
 
 // The install logo (ADR-061 §4). GET is public because the sign-in page shows

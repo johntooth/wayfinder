@@ -1,6 +1,6 @@
 import type { TemplateAnnotationEdit } from "@wayfinder/domain";
 import { TEMPLATE_STRUCTURED_CONTENT_MAX_CHARS } from "@wayfinder/shared";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { buildAnnotationEdits, type AnnotationRow } from "@wayfinder/shared";
 import {
   authoriseTemplateNode,
@@ -9,8 +9,8 @@ import {
   readUploadedTemplate,
   TEMPLATE_MIME,
   type TemplateFormat,
-} from "@/lib/template-route-helpers";
-import { JSON_BODY_LIMIT_BYTES, readJsonWithinLimit } from "@/lib/request-body-limit";
+} from "~api/lib/template-route-helpers";
+import { JSON_BODY_LIMIT_BYTES, readJsonWithinLimit } from "~api/lib/request-body-limit";
 
 const parseAnnotationRows = (raw: FormDataEntryValue | null): AnnotationRow[] | null => {
   if (typeof raw !== "string" || !raw.trim()) return null;

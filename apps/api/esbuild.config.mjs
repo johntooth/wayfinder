@@ -29,7 +29,7 @@ await build({
   entryPoints: ["src/index.ts", "src/cli/migrate.ts"],
   outdir: "dist",
   bundle: true,
-  alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+  alias: { "~api": fileURLToPath(new URL("./src", import.meta.url)) },
   platform: "node",
   target: "node20",
   format: "esm",

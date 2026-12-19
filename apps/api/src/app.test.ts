@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HmacWorkloadAssertionSigner, SingleOrgResolver } from "@wayfinder/adapters";
 import { ok, type IClock } from "@wayfinder/domain";
 import { buildApp, type AppDependencies } from "./app";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 
-vi.mock("@/lib/container", () => ({ getContainer: () => { throw new Error("handlers must not run in this test"); } }));
+vi.mock("~api/lib/container", () => ({ getContainer: () => { throw new Error("handlers must not run in this test"); } }));
 
 const SECRET = "s".repeat(32);
 const clock: IClock = { now: () => new Date(1_800_000_000 * 1000) };

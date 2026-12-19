@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FlowLesson } from "@wayfinder/domain";
-import type { getContainer } from "@/lib/container";
+import type { getContainer } from "~api/lib/container";
 import { lessonsForStep } from "./flow-memory-lessons";
 
 type Container = ReturnType<typeof getContainer>;

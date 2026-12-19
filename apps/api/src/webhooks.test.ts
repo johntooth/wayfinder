@@ -1,7 +1,7 @@
 import type { AddressInfo } from "net";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { buildWebhooksRouter } from "./webhooks";
 
 const makeContainer = (applyAutoNodeResult: { execute: ReturnType<typeof vi.fn> }): Container =>

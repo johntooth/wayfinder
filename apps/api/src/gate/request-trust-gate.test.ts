@@ -72,19 +72,19 @@ describe("requestTrustGate on a session route", () => {
   it("lets a request through with a fresh assertion and a valid session", async () => {
     const harness = start();
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`, {
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
       headers: await signedHeaders({ cookie: "better-auth.session_token=good-session" }),
     });
 
     expect(response.status).toBe(200);
-    expect(harness.reached).toEqual(["GET /api/trpc/user.me"]);
+    expect(harness.reached).toEqual(["GET /api/documents/abc"]);
     expect(harness.audited).toEqual([]);
   });
 
   it("denies and audits a request that carries no assertion, even with a valid session", async () => {
     const harness = start();
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`, {
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
       headers: { cookie: "better-auth.session_token=good-session" },
     });
 
@@ -94,7 +94,7 @@ describe("requestTrustGate on a session route", () => {
       expect.objectContaining({
         action: "gate.denied",
         resourceType: "request",
-        metadata: expect.objectContaining({ reason: "ASSERTION_MISSING", method: "GET", path: "/api/trpc/user.me" }),
+        metadata: expect.objectContaining({ reason: "ASSERTION_MISSING", method: "GET", path: "/api/documents/abc" }),
       }),
     ]);
   });
@@ -102,7 +102,7 @@ describe("requestTrustGate on a session route", () => {
   it("denies an assertion signed with a secret the API does not hold", async () => {
     const harness = start();
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`, {
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
       headers: {
         "x-workload-assertion": await assertionFor(HOST, "x".repeat(32)),
         "x-wayfinder-host": HOST,
@@ -117,7 +117,7 @@ describe("requestTrustGate on a session route", () => {
   it("accepts an assertion signed with the previous secret during rotation", async () => {
     const harness = start();
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`, {
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
       headers: {
         "x-workload-assertion": await assertionFor(HOST, PREVIOUS_SECRET),
         "x-wayfinder-host": HOST,
@@ -131,7 +131,7 @@ describe("requestTrustGate on a session route", () => {
   it("denies an assertion older than its 60 seconds", async () => {
     const harness = start();
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`, {
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
       headers: {
         "x-workload-assertion": await assertionFor(HOST, SECRET, NOW_SECONDS - 61),
         "x-wayfinder-host": HOST,
@@ -146,7 +146,7 @@ describe("requestTrustGate on a session route", () => {
   it("denies an assertion bound to another host than the one the caller names", async () => {
     const harness = start();
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`, {
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
       headers: await signedHeaders({ "x-wayfinder-host": "other.example.com", cookie: "better-auth.session_token=good-session" }),
     });
 
@@ -157,7 +157,7 @@ describe("requestTrustGate on a session route", () => {
   it("denies a valid assertion with no session", async () => {
     const harness = start();
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`, { headers: await signedHeaders() });
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, { headers: await signedHeaders() });
 
     expect(response.status).toBe(401);
     expect(harness.audited[0]?.metadata).toMatchObject({ reason: "SESSION_REQUIRED", host: HOST });
@@ -166,7 +166,7 @@ describe("requestTrustGate on a session route", () => {
   it("denies a session that does not validate in the resolved org", async () => {
     const harness = start();
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`, {
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
       headers: await signedHeaders({ cookie: "better-auth.session_token=session-from-another-org" }),
     });
 
@@ -178,7 +178,7 @@ describe("requestTrustGate on a session route", () => {
     const resolve = vi.fn(async () => ok(activeOrg));
     const harness = start({ orgResolver: { resolve } });
 
-    await fetch(`${harness.baseUrl}/api/trpc/user.me`, {
+    await fetch(`${harness.baseUrl}/api/documents/abc`, {
       headers: await signedHeaders({
         host: "attacker.example.com",
         "x-forwarded-host": "attacker.example.com",
@@ -194,7 +194,7 @@ describe("requestTrustGate on a session route", () => {
     const suspended: OrgBinding = { ...activeOrg, status: "suspended" };
     const harness = start({ orgResolver: new SingleOrgResolver(suspended) });
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`, {
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
       headers: await signedHeaders({ cookie: "better-auth.session_token=good-session" }),
     });
 
@@ -209,7 +209,7 @@ describe("requestTrustGate on a session route", () => {
       logger: { info: vi.fn(), warn: vi.fn(), error, debug: vi.fn(), fatal: vi.fn() },
     });
 
-    const response = await fetch(`${harness.baseUrl}/api/trpc/user.me`);
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`);
 
     expect(response.status).toBe(401);
     expect(error).toHaveBeenCalledWith("Gate denial could not be audited", expect.objectContaining({ reason: "ASSERTION_MISSING" }));
@@ -226,6 +226,22 @@ describe("requestTrustGate on a public route", () => {
     });
 
     expect(response.status).toBe(200);
+  });
+
+  it("leaves the user check on tRPC to its procedures, so the login page can call public ones", async () => {
+    const harness = start();
+
+    const response = await fetch(`${harness.baseUrl}/api/trpc/settings.getBranding`, { headers: await signedHeaders() });
+
+    expect(response.status).toBe(200);
+  });
+
+  it("still denies a tRPC call that has no assertion", async () => {
+    const harness = start();
+
+    const response = await fetch(`${harness.baseUrl}/api/trpc/settings.getBranding`);
+
+    expect(response.status).toBe(401);
   });
 
   it("denies a public route that has no assertion", async () => {

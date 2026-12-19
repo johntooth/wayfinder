@@ -15,7 +15,7 @@ import type {
   TurnStreamWriter,
 } from "@wayfinder/domain";
 import { branchChoiceSchema, turnResponseSchema, type BranchChoice } from "@wayfinder/shared";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { shouldComputeBranchChoice } from "./branch-gate";
 import { countGateHoldsOnNode } from "./gate-holds";
 import { citedSourcesFor, type ToolActivityListener } from "./mcp-turn-helpers";

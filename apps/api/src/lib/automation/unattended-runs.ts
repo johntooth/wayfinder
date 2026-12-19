@@ -4,14 +4,14 @@ import {
   type AdvanceUnattendedRunInput,
 } from "@wayfinder/application";
 import { isUnattendedOrigin, type FlowNode, type Session } from "@wayfinder/domain";
-import type { getContainer } from "@/lib/container";
+import type { getContainer } from "~api/lib/container";
 import {
   resolveGlobalInstructions,
   resolveIsAdmin,
   resolveOrganisationName,
   resolveUserProfile,
-} from "@/lib/chat/prompt-context";
-import { buildGatheredContext, generateInitialMessage } from "@/http/chat/[sessionId]/stream/turn-helpers";
+} from "~api/lib/chat/prompt-context";
+import { buildGatheredContext, generateInitialMessage } from "~api/http/chat/[sessionId]/stream/turn-helpers";
 import { buildAiTaskContext } from "./ai-task-context";
 import { publishStepActivity } from "./step-activity";
 import { flagForStep, raiseUnattendedApproval } from "./unattended-approval";

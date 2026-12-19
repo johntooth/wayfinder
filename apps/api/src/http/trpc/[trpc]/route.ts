@@ -1,8 +1,8 @@
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { runWithAuditActor } from "@wayfinder/adapters";
-import { payloadTooLargeResponse, readBodyWithinLimit, TRPC_BODY_LIMIT_BYTES } from "@/lib/request-body-limit";
-import { appRouter } from "@/server/router";
-import { createTrpcContext } from "@/server/trpc";
+import { payloadTooLargeResponse, readBodyWithinLimit, TRPC_BODY_LIMIT_BYTES } from "~api/lib/request-body-limit";
+import { appRouter } from "~api/server/router";
+import { createTrpcContext } from "~api/server/trpc";
 
 // The context is built first so the actor scope can be opened around every
 // procedure in the request — including the mutations that audit, which have no

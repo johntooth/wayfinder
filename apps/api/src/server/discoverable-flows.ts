@@ -1,5 +1,5 @@
 import { groupIdsForMemberships, isFlowDiscoverableBy, type Flow } from "@wayfinder/domain";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { toTrpcError } from "./trpc-errors";
 
 // Maps each of the given user ids to their organisation id (or omits them when

@@ -1,4 +1,4 @@
-import { getScriptedLanguageModel } from "@/lib/scripted-llm";
+import { getScriptedLanguageModel } from "~api/lib/scripted-llm";
 
 // This endpoint only exists when TEST_AUTH_BYPASS=true. It registers canned AI
 // responses for a session so E2E specs can drive the server-side model — the

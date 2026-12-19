@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 
 const callbackSchema = z.object({
   correlationId: z.string().optional(),

@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
-import { getContainer } from "@/lib/container";
-import { setResponseCookie } from "@/lib/http-cookies";
+import { getContainer } from "~api/lib/container";
+import { setResponseCookie } from "~api/lib/http-cookies";
 import { schema } from "@wayfinder/adapters";
 
 export async function POST(req: Request): Promise<Response> {

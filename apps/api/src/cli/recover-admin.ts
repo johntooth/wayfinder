@@ -38,7 +38,7 @@ import {
   parseSiemConfig,
   type SiemConfig,
 } from "@wayfinder/domain";
-import { serverEnv } from "@/lib/env";
+import { serverEnv } from "~api/lib/env";
 
 interface Arguments {
   readonly email: string;
@@ -131,7 +131,7 @@ const main = async (): Promise<number> => {
       getAuth: async () =>
         createAuth(database, {
           secret: process.env.BETTER_AUTH_SECRET ?? "admin-recovery-cli",
-          baseURL: process.env.BETTER_AUTH_URL ?? env.WEB_BASE_URL,
+          baseURL: env.BETTER_AUTH_URL,
           adminSeedEmail: undefined,
           authMethod: { type: "email-password" },
           // The defaults already say "email + password on, nothing else", which

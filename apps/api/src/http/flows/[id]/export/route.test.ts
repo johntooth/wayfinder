@@ -5,7 +5,7 @@ const resolveEffectivePermissions = vi.fn();
 const exportExecute = vi.fn();
 const isFeatureEnabledForUser = vi.fn();
 
-vi.mock("@/lib/container", () => ({
+vi.mock("~api/lib/container", () => ({
   getContainer: () => ({
     resolveSession,
     resolveEffectivePermissions,
@@ -16,7 +16,7 @@ vi.mock("@/lib/container", () => ({
   }),
 }));
 
-vi.mock("@/lib/session-token", () => ({
+vi.mock("~api/lib/session-token", () => ({
   getSessionTokenFromRequest: (req: Request) => req.headers.get("x-test-token"),
   getImpersonationCookieFromRequest: (req: Request) =>
     req.headers.get("x-test-impersonation"),

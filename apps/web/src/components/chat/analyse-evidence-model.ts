@@ -1,5 +1,5 @@
 import { parseVerdict, type EvidenceCheck, type Verdict } from "@wayfinder/domain";
-import type { AnalyseDocumentView, AnalyseVerdictView } from "@wayfinder/application";
+import type { AnalyseDocumentView, AnalyseVerdictView } from "@wayfinder/domain";
 
 export type EvidenceFilter = "all" | "review";
 

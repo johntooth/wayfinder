@@ -4,7 +4,7 @@ const draftExecute = vi.fn();
 const storagePut = vi.fn();
 const authorise = vi.fn();
 
-vi.mock("@/lib/template-route-helpers", () => ({
+vi.mock("~api/lib/template-route-helpers", () => ({
   authoriseTemplateNode: (...args: unknown[]) => authorise(...args),
   // Example bytes in these tests are their own text, so extraction is a decode.
   generatorFor: () => ({

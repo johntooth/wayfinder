@@ -1,11 +1,11 @@
 import { FireDueSchedules, PollA2aTasks, ResumeStalledRuns, SettleAnalyseRuns } from "@wayfinder/application";
 import { SystemClock, type DueScheduleFirer } from "@wayfinder/adapters";
 import type { Result } from "@wayfinder/domain";
-import type { Container } from "@/lib/container";
-import { ScheduledSessionFireHandler } from "@/lib/scheduler/scheduled-session-fire-handler";
-import { kickUnattendedRun } from "@/lib/automation/unattended-runs";
-import { buildPollDueWatches } from "@/lib/automation/event-watches";
-import { applyAgentStepResult } from "@/lib/automation/agent-step-result";
+import type { Container } from "~api/lib/container";
+import { ScheduledSessionFireHandler } from "~api/lib/scheduler/scheduled-session-fire-handler";
+import { kickUnattendedRun } from "~api/lib/automation/unattended-runs";
+import { buildPollDueWatches } from "~api/lib/automation/event-watches";
+import { applyAgentStepResult } from "~api/lib/automation/agent-step-result";
 
 // An unattended run untouched this long on a step the driver runs alone has lost
 // its hook (a callback, a crash); the sweep drives it on (ADR-065 §2).

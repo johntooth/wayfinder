@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { clientIpFromHeaders } from "@/lib/rate-limit";
+import { clientIpFromHeaders } from "~api/lib/rate-limit";
 import { publicProcedure, router } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
 

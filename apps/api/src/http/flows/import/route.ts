@@ -1,9 +1,9 @@
 import { FLOW_ARCHIVE_LIMITS } from "@wayfinder/domain";
 import type { ResolvedSession } from "@wayfinder/adapters";
-import { getContainer } from "@/lib/container";
-import { withPrincipal } from "@/lib/with-principal";
-import { statusForDomainError } from "@/lib/http-errors";
-import { featureGateResponse } from "@/lib/feature-gate-response";
+import { getContainer } from "~api/lib/container";
+import { withPrincipal } from "~api/lib/with-principal";
+import { statusForDomainError } from "~api/lib/http-errors";
+import { featureGateResponse } from "~api/lib/feature-gate-response";
 
 // Both halves of inspect-then-commit live here, chosen by the `mode` field.
 // The client holds the file and posts it twice — once to see what is in it, once

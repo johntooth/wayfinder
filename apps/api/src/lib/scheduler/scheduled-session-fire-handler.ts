@@ -14,26 +14,26 @@ import {
   type SessionSchedule,
 } from "@wayfinder/domain";
 import { branchChoiceSchema } from "@wayfinder/shared";
-import type { getContainer } from "@/lib/container";
-import { toBranchChoiceMessages } from "@/lib/chat/branch-choice-messages";
-import { continueRunAtNode, kickUnattendedRun } from "@/lib/automation/unattended-runs";
+import type { getContainer } from "~api/lib/container";
+import { toBranchChoiceMessages } from "~api/lib/chat/branch-choice-messages";
+import { continueRunAtNode, kickUnattendedRun } from "~api/lib/automation/unattended-runs";
 import {
   resolveGlobalInstructions,
   resolveIsAdmin,
   resolveOrganisationName,
   resolveUserProfile,
   resolveUserRole,
-} from "@/lib/chat/prompt-context";
+} from "~api/lib/chat/prompt-context";
 import {
   buildGatheredContext,
   dispatchAutoNode,
   generateInitialMessage,
   isAutoNodeEnabled,
-} from "@/http/chat/[sessionId]/stream/turn-helpers";
+} from "~api/http/chat/[sessionId]/stream/turn-helpers";
 import {
   dispatchScheduledNode,
   isScheduledNodeEnabled,
-} from "@/http/chat/[sessionId]/stream/scheduled-node-dispatch";
+} from "~api/http/chat/[sessionId]/stream/scheduled-node-dispatch";
 
 type Container = ReturnType<typeof getContainer>;
 

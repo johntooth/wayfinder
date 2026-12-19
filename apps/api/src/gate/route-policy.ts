@@ -9,6 +9,11 @@ interface RouteRule {
 // a resolved org (ADR-081 §2.3). Every entry has a reason; anything not listed is
 // a session route, so a new route is gated by default.
 const PUBLIC_ROUTES: readonly RouteRule[] = [
+  // tRPC decides per procedure: the login, setup and registration pages call
+  // public procedures before anyone has a session, while every other procedure is
+  // built on authenticatedProcedure and refuses a missing session itself
+  // (server/trpc.ts). The workload and org checks still apply to all of it.
+  { methods: "any", pattern: /^\/api\/trpc(?:\/.*)?$/ },
   // Sign-in, sign-out and the provider callbacks: a person has no session yet.
   { methods: "any", pattern: /^\/api\/auth\/[^/]+(?:\/.*)?$/ },
   // The login page shows the brand before anyone has signed in. Only reading it

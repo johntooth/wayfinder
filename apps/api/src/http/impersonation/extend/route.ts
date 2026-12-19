@@ -1,9 +1,9 @@
 import { extendImpersonation } from "@wayfinder/domain";
 import { signImpersonationTicket, verifyImpersonationTicket } from "@wayfinder/adapters";
-import { getContainer } from "@/lib/container";
-import { setImpersonationCookie } from "@/lib/impersonation-actions";
-import { getImpersonationCookieFromRequest } from "@/lib/session-token";
-import { withPrincipal } from "@/lib/with-principal";
+import { getContainer } from "~api/lib/container";
+import { setImpersonationCookie } from "~api/lib/impersonation-actions";
+import { getImpersonationCookieFromRequest } from "~api/lib/session-token";
+import { withPrincipal } from "~api/lib/with-principal";
 
 export const POST = (req: Request): Promise<Response> =>
   withPrincipal(req, async (principal) => {

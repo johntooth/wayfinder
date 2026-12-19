@@ -1,6 +1,6 @@
 import type { PermissionKey } from "@wayfinder/domain";
 import { describe, expect, it, vi } from "vitest";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { createCallerFactory, router, type TrpcContext } from "../trpc";
 import { flowRouter } from "./flow";
 

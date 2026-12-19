@@ -1,5 +1,5 @@
 import type { ExperimentalFeatureFlag } from "@wayfinder/application";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 
 // A route handler's reading of an experimental flag for the signed-in caller:
 // null when the flag is on for them, otherwise the 403 to answer with. A failed

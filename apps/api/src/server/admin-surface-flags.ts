@@ -1,4 +1,4 @@
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 
 // Feature flags that switch an admin surface on and off (ADR-066 §5). Their role
 // scoping (ADR-022, ADR-063 §8) narrows who may *author* with the capability; on

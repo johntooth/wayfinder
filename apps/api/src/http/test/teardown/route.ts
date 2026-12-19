@@ -1,5 +1,5 @@
-import { getContainer } from "@/lib/container";
-import { teardownE2EFixtures } from "@/lib/e2e-fixtures";
+import { getContainer } from "~api/lib/container";
+import { teardownE2EFixtures } from "~api/lib/e2e-fixtures";
 
 // This endpoint only exists when TEST_AUTH_BYPASS=true. It clears all seeded and
 // test-created flow/session data from the E2E database after the suite runs.

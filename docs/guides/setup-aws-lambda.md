@@ -37,7 +37,8 @@ The same four things as every other platform, plus one Lambda-specific note:
 | Wayfinder piece | AWS service |
 |---|---|
 | `web` (Next.js) | Lambda behind a Function URL in `RESPONSE_STREAM` mode, fronted by CloudFront |
-| Scheduler tick | EventBridge rule POSTing the web app's existing internal tick endpoint |
+| `api` (Express) | Lambda behind a buffered Function URL. `web` forwards `/api/*` to it with a signed workload assertion (ADR-081) |
+| Scheduler tick | Lambda on an EventBridge rule (1 minute) |
 | Extraction tick | Lambda on an EventBridge rule (1 minute) |
 | Retention sweep | Lambda on an EventBridge rule (daily) |
 | `migrate` | One-shot Lambda, invoked by the deploy pipeline before the new version serves |
@@ -53,10 +54,15 @@ The same four things as every other platform, plus one Lambda-specific note:
 stream, and it caps at 30 seconds against a turn that runs to roughly 300. Function
 URLs with response streaming are the only viable front door.
 
-The scheduler needs no Lambda of its own. Firing logic already lives behind
-`/api/internal/scheduler/tick` on the web app, protected by a shared secret, so
-EventBridge POSTs it directly rather than through a function that would only
-forward the call.
+The web function is UI-only: it holds no business logic and forwards `/api/*` to
+the `api` function (`API_INTERNAL_URL`, set by the stack). The `api` function
+refuses any request without a valid workload assertion, so its public Function
+URL exposes nothing to an unsigned caller. The scheduler no longer has a web
+endpoint; it is a tick function like the extraction and retention workers.
+
+A buffered Function URL cannot stream. Streaming routes served by the `api`
+function (chat turns, session events) are delivered whole rather than
+incrementally on this topology; run those through the always-on service below.
 
 ---
 
@@ -91,7 +97,7 @@ access is not sufficient on its own.
 ### Secrets Manager
 
 Create secrets for the database credentials, the direct `LISTEN` URL, the
-scheduler tick secret, and the application secrets (`BETTER_AUTH_SECRET`,
+workload assertion secret (any random string of 16 or more characters), and the application secrets (`BETTER_AUTH_SECRET`,
 `SETTINGS_ENCRYPTION_KEY`, provider API keys). The stack reads their ARNs.
 
 ### The always-on SSE service
@@ -124,7 +130,7 @@ export WAYFINDER_DATABASE_ENDPOINT=wayfinder-db.abc123.eu-west-2.rds.amazonaws.c
 export WAYFINDER_DATABASE_LISTEN_URL_SECRET_ARN=arn:aws:secretsmanager:...
 export WAYFINDER_DOCUMENTS_BUCKET=wayfinder-documents
 export WAYFINDER_APPLICATION_SECRET_ARN=arn:aws:secretsmanager:...
-export WAYFINDER_SCHEDULER_TICK_SECRET_ARN=arn:aws:secretsmanager:...
+export WAYFINDER_WORKLOAD_ASSERTION_SECRET_ARN=arn:aws:secretsmanager:...
 export WAYFINDER_PUBLIC_BASE_URL=https://wayfinder.example.com
 ```
 
@@ -162,7 +168,7 @@ supply.
 | `MINIO_PATH_STYLE` | `false` | Path style is a MinIO-ism; real S3 signs virtual-hosted style |
 | `MINIO_USE_SSL` | `true` | |
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | The IAM user's keys | Not the execution role |
-| `SCHEDULER_TICK_SECRET` | A shared secret | The same value on the web function and in the EventBridge connection |
+| `WORKLOAD_ASSERTION_SECRET` | A shared secret of 16+ characters | The stack puts the same value on the web and api functions |
 | `BETTER_AUTH_URL` | Your public origin | No trailing slash |
 | `SETTINGS_ENCRYPTION_KEY` | 64 hex chars | `openssl rand -hex 32` |
 
@@ -284,7 +290,7 @@ exception and must bypass it.
 | `LISTEN` fails, or session events never arrive | `DATABASE_LISTEN_URL` is pointing at the proxy. It must use the direct instance endpoint — RDS Proxy has no session mode |
 | `remaining connection slots are reserved` under load | Functions are bypassing RDS Proxy, or the pool size per instance is too high for your concurrency ceiling |
 | Web app answers but every query fails | Migrations were never run for this version. Invoke the migrate function (§3) |
-| Scheduled sessions never fire | The EventBridge connection's `x-scheduler-secret` does not match `SCHEDULER_TICK_SECRET` on the web function |
+| Scheduled sessions never fire | The `SchedulerTickFunction` is failing — check its CloudWatch logs and that its EventBridge rule is enabled |
 | Embedding calls fail with "not available in this deployment" | The stored provider is `local`, which this artefact cannot load. Switch to a hosted provider in Admin → Settings, then re-index |
 | The local embeddings option is greyed out | Correct and expected. See §7 |
 | First request after idle is slow | Cold start. Provisioned concurrency on the web function trades cost for latency |

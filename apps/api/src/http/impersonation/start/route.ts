@@ -1,8 +1,8 @@
 import { createImpersonationTicket } from "@wayfinder/domain";
 import { signImpersonationTicket } from "@wayfinder/adapters";
-import { getContainer } from "@/lib/container";
-import { setImpersonationCookie } from "@/lib/impersonation-actions";
-import { withPrincipal } from "@/lib/with-principal";
+import { getContainer } from "~api/lib/container";
+import { setImpersonationCookie } from "~api/lib/impersonation-actions";
+import { withPrincipal } from "~api/lib/with-principal";
 
 interface StartBody {
   readonly userId?: unknown;

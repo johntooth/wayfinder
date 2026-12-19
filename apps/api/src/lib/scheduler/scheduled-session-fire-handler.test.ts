@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionSchedule } from "@wayfinder/domain";
 
 const kickUnattendedRun = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/automation/unattended-runs", () => ({ continueRunAtNode: vi.fn(), kickUnattendedRun }));
+vi.mock("~api/lib/automation/unattended-runs", () => ({ continueRunAtNode: vi.fn(), kickUnattendedRun }));
 vi.mock("@wayfinder/adapters", () => ({ recordTokenUsage: vi.fn(), resolveModel: vi.fn() }));
 
 import { ScheduledSessionFireHandler } from "./scheduled-session-fire-handler";

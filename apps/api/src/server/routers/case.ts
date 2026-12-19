@@ -1,8 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { isAnotherOrganisation, type DecisionLineage } from "@wayfinder/domain";
-import type { Container } from "@/lib/container";
-import { buildLineageView, type HandoffPayload } from "@/lib/decision-lineage-view";
+import type { Container } from "~api/lib/container";
+import { buildLineageView, type HandoffPayload } from "~api/lib/decision-lineage-view";
 import { authenticatedProcedure, canOversee, router } from "../trpc";
 import { canOpenSession } from "../session-openable";
 import { toTrpcError } from "../trpc-errors";

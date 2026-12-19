@@ -9,7 +9,7 @@
     "declaration": false,
     "declarationMap": false,
     "paths": {
-      "@/*": [
+      "~api/*": [
         "./src/*"
       ]
     },

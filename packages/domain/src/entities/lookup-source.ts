@@ -277,3 +277,7 @@ export const findRecordCollections = (body: unknown): RecordCollection[] => {
   walk(body, "", 0);
   return collections;
 };
+
+// How an API-backed lookup source pages through its records. The settings form
+// offers the same three choices the adapter implements.
+export type ApiPagingStyle = "offset" | "page" | "cursor";

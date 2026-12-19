@@ -22,9 +22,9 @@ vi.mock("@wayfinder/application", async (importOriginal) => ({
     execute = async () => ok(undefined);
   },
 }));
-vi.mock("@/lib/scheduler/scheduled-session-fire-handler", () => ({ ScheduledSessionFireHandler: class {} }));
-vi.mock("@/lib/automation/unattended-runs", () => ({ kickUnattendedRun: vi.fn() }));
-vi.mock("@/lib/automation/event-watches", () => ({
+vi.mock("~api/lib/scheduler/scheduled-session-fire-handler", () => ({ ScheduledSessionFireHandler: class {} }));
+vi.mock("~api/lib/automation/unattended-runs", () => ({ kickUnattendedRun: vi.fn() }));
+vi.mock("~api/lib/automation/event-watches", () => ({
   buildPollDueWatches: () => ({ execute: async () => ok(undefined) }),
 }));
 

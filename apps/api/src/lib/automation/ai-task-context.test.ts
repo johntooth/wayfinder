@@ -12,8 +12,8 @@ const { runMcpToolPrepass, recordAudit } = vi.hoisted(() => {
     }),
   };
 });
-vi.mock("@/http/chat/[sessionId]/stream/mcp-turn-helpers", () => ({ runMcpToolPrepass }));
-vi.mock("@/lib/chat/prompt-context", () => ({ resolveIsAdmin: async () => false }));
+vi.mock("~api/http/chat/[sessionId]/stream/mcp-turn-helpers", () => ({ runMcpToolPrepass }));
+vi.mock("~api/lib/chat/prompt-context", () => ({ resolveIsAdmin: async () => false }));
 
 import { buildAiTaskContext } from "./ai-task-context";
 

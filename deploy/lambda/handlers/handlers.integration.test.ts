@@ -16,8 +16,8 @@ process.env.SETTINGS_ENCRYPTION_KEY ??= "0".repeat(64);
 // Retention is opt-in; the tick handler has nothing to drive without it.
 process.env.RETENTION_ENABLED = "true";
 process.env.EXTRACTION_WORKER_ENABLED = "true";
-// No scheduler worker is wanted here: the scheduled tick is driven by
-// EventBridge against the web app's endpoint, not by a function.
+// The scheduler is driven by its own EventBridge-invoked function, not by an
+// in-process interval.
 process.env.SCHEDULER_ENABLED = "false";
 
 const sql = postgres(databaseUrl, { max: 2 });

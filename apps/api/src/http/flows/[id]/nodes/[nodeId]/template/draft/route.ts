@@ -1,6 +1,6 @@
 import { rowsFromDraft } from "@wayfinder/shared";
-import { readUploadedExamples, type UploadedExample } from "@/lib/template-draft-upload";
-import { authoriseTemplateNode, generatorFor } from "@/lib/template-route-helpers";
+import { readUploadedExamples, type UploadedExample } from "~api/lib/template-draft-upload";
+import { authoriseTemplateNode, generatorFor } from "~api/lib/template-route-helpers";
 
 const UNREADABLE_EXAMPLE = "This file could not be read as a Word document.";
 

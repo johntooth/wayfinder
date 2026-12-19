@@ -9,11 +9,11 @@ import {
   type SessionMessage,
 } from "@wayfinder/domain";
 import { branchChoiceSchema } from "@wayfinder/shared";
-import type { getContainer } from "@/lib/container";
+import type { getContainer } from "~api/lib/container";
 import {
   applyAdvanceSideEffects,
   buildGatheredContext,
-} from "@/http/chat/[sessionId]/stream/turn-helpers";
+} from "~api/http/chat/[sessionId]/stream/turn-helpers";
 import { toBranchChoiceMessages } from "./branch-choice-messages";
 import { runInBackground } from "./run-in-background";
 

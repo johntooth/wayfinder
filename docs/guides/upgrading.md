@@ -275,6 +275,35 @@ This is why step 1 is a backup, every time.
 
 ---
 
+## Upgrading to 0.65.0: the web app no longer holds the backend
+
+From 0.65.0 the `web` process is UI-only (ADR-079). It serves pages and forwards
+`/api/*` to the `api` process, signing each request with a 60-second assertion
+that `api` verifies before it does anything else (ADR-081). `api` now owns
+authentication, the database, object storage and the AI providers.
+
+Before you roll the services onto the new image:
+
+| Change | Action |
+|---|---|
+| `SCHEDULER_TICK_SECRET` is gone | Create `WORKLOAD_ASSERTION_SECRET` (`openssl rand -hex 32`) and set the **same value** on `web` and `api`. The API refuses to start without it |
+| `WEB_BASE_URL` is gone | Remove it. The scheduler runs inside `api`, so nothing calls the web app any more; links in emails use `BETTER_AUTH_URL` |
+| New `API_INTERNAL_URL` on `web` | Set it to the address `web` reaches `api` on, e.g. `http://api:3001`. It defaults to `http://localhost:3001` |
+| `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `SETTINGS_ENCRYPTION_KEY`, `DATABASE_URL` and the storage and AI settings | Only `api` (and `migrate`) read them now. `web` can drop them |
+| Network | `api` must be reachable from `web`. Keep it off the public internet; the n8n webhook route (`/v1/webhooks`) is the only one an outside caller needs |
+| Clocks | Keep `web` and `api` on NTP. An assertion is valid for 60 seconds |
+| `/health` | Now answers `{"ok":true}` and nothing else. The system health report moved to `/health/details` and requires a signed request |
+
+To rotate the secret without downtime, set the new value on both services, move
+the old one to `WORKLOAD_ASSERTION_SECRET_PREVIOUS` on `api`, and unset it once
+`web` has restarted.
+
+A web-only image is published as `:<version>-web` for deployments that run the
+two tiers separately. It carries no LibreOffice, Java runtime or signature
+engine; run the full image for `api`.
+
+---
+
 ## Moving from alpha-2 (0.28.x) to the alpha-3 line (0.41.0 or later)
 
 **Who needs this:** any deployment running a `0.28.x` image moving to `0.41.0` or
@@ -326,6 +355,6 @@ of the schema on an alpha-2 database.
 | `Caused by: connect ECONNREFUSED` | The migrate step cannot reach the database — check `DATABASE_URL` and network rules before looking at anything else |
 | `type "vector" does not exist` | The Postgres instance has no pgvector. On RDS and Flexible Server it must be allow-listed before migrations can create it |
 | Web app starts but every query fails | Migrations were never run for this version. Run the `migrate` command |
-| `Scheduler enabled but not started` in the api log | `SCHEDULER_TICK_SECRET` is unset, or differs between `web` and `api` |
+| Every page fails with a 401 from the API, or the api log shows `gate.denied` | `WORKLOAD_ASSERTION_SECRET` differs between `web` and `api`, or their clocks are more than a minute apart |
 | Documents missing after upgrading to 0.28.27 or later | Object storage moved to SeaweedFS and the MinIO data was not copied across. Nothing is lost — follow [Moving object storage from MinIO to SeaweedFS](#moving-object-storage-from-minio-to-seaweedfs) |
 | `unauthorized` pulling `quay.io/minio/minio` | MinIO's images are no longer served. Upgrade to 0.28.27 or later, which uses SeaweedFS |

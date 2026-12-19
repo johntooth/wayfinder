@@ -15,8 +15,8 @@ import {
   type TrustDenialReason,
   type WebhookSignatureEvidence,
 } from "@wayfinder/domain";
-import { getImpersonationCookieFromRequest, getSessionTokenFromRequest } from "@/lib/session-token";
-import { toWebHeaders } from "@/http/fetch-bridge";
+import { getImpersonationCookieFromRequest, getSessionTokenFromRequest } from "~api/lib/session-token";
+import { toWebHeaders } from "~api/http/fetch-bridge";
 import { classifyRoute } from "./route-policy";
 
 export const WORKLOAD_ASSERTION_HEADER = "x-workload-assertion";

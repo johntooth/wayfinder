@@ -1,5 +1,5 @@
-import type { getContainer } from "@/lib/container";
-import type { ToolActivityListener } from "@/http/chat/[sessionId]/stream/mcp-turn-helpers";
+import type { getContainer } from "~api/lib/container";
+import type { ToolActivityListener } from "~api/http/chat/[sessionId]/stream/mcp-turn-helpers";
 
 type Container = ReturnType<typeof getContainer>;
 

@@ -1,8 +1,8 @@
 import type { ResolvedSession } from "@wayfinder/adapters";
-import { getContainer } from "@/lib/container";
-import { withPrincipal } from "@/lib/with-principal";
-import { resolveCanOversee } from "@/lib/oversight";
-import { accessError, authorizeSessionAccess } from "@/lib/session-access";
+import { getContainer } from "~api/lib/container";
+import { withPrincipal } from "~api/lib/with-principal";
+import { resolveCanOversee } from "~api/lib/oversight";
+import { accessError, authorizeSessionAccess } from "~api/lib/session-access";
 
 // Serves the file filed as proof that an approval happened off system
 // (ADR-055 §7).

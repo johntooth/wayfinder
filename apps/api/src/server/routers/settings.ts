@@ -62,7 +62,7 @@ import {
 import { automationSettingsProcedures } from "./settings-automation";
 import { signatureSettingsProcedures } from "./settings-signature";
 import { presentationSettingsProcedures } from "./settings-presentation";
-import { getReindexStatus, startReindex } from "@/lib/reindex-runner";
+import { getReindexStatus, startReindex } from "~api/lib/reindex-runner";
 
 const providerSchema = z.enum(["anthropic", "openai", "mistral", "bedrock"]);
 

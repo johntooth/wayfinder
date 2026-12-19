@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler } from "express";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 
 export const errorHandler =
   (container: Container): ErrorRequestHandler =>

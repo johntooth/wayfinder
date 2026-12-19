@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { ApprovalNodeConfig, ApproverSource } from "@wayfinder/domain";
-import type { Container } from "@/lib/container";
-import { continueRunAtNode } from "@/lib/automation/unattended-runs";
+import type { Container } from "~api/lib/container";
+import { continueRunAtNode } from "~api/lib/automation/unattended-runs";
 import { authenticatedProcedure, router } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
-import { signingCallbackUrl } from "@/lib/signing-callback";
+import { signingCallbackUrl } from "~api/lib/signing-callback";
 
 // 10 MB of evidence, expressed as the base64 that carries it — a scan or a
 // photographed page fits comfortably, and a payload larger than this is a

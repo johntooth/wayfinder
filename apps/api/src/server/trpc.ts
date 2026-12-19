@@ -3,11 +3,11 @@ import type { PermissionKey } from "@wayfinder/domain";
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
-import { getContainer, type Container } from "@/lib/container";
+import { getContainer, type Container } from "~api/lib/container";
 import {
   getImpersonationCookieFromRequest,
   getSessionTokenFromRequest,
-} from "@/lib/session-token";
+} from "~api/lib/session-token";
 import { causeToMetadata } from "./error-metadata";
 
 export interface TrpcContext {

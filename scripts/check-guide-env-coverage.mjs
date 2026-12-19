@@ -24,10 +24,9 @@ const DEPLOYMENT_GUIDES = [
 ];
 const NOT_DEPLOYMENT_GUIDES = ["setup-admin.md", "setup-end-user.md"];
 
-const SCHEMAS = [
-  { file: "apps/web/src/lib/env.ts", declaration: "const serverEnvSchema = z.object({" },
-  { file: "apps/api/src/env.ts", declaration: "const envSchema = z.object({" },
-];
+// One schema: the web app is UI-only (ADR-079) and reads only the two variables
+// its guides already name (API_INTERNAL_URL, WORKLOAD_ASSERTION_SECRET).
+const SCHEMAS = [{ file: "apps/api/src/lib/env.ts", declaration: "const serverEnvSchema = z.object({" }];
 
 const failures = [];
 

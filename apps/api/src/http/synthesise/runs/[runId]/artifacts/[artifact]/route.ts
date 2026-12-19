@@ -1,7 +1,7 @@
 import { loadExtractionSchemaForVersion } from "@wayfinder/application";
 import type { ExtractionSchema } from "@wayfinder/domain";
-import { getContainer } from "@/lib/container";
-import { authoriseRunAccess } from "@/lib/extraction-artifact-access";
+import { getContainer } from "~api/lib/container";
+import { authoriseRunAccess } from "~api/lib/extraction-artifact-access";
 
 const MIME: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

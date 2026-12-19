@@ -1,5 +1,5 @@
-import { getContainer } from "@/lib/container";
-import { authoriseRunAccess } from "@/lib/extraction-artifact-access";
+import { getContainer } from "~api/lib/container";
+import { authoriseRunAccess } from "~api/lib/extraction-artifact-access";
 
 // Downloads a run's input document so the operator can compare input against
 // output (phase §4). Ownership is checked through the document's run, not through

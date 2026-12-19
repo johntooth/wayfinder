@@ -1,5 +1,5 @@
 import { PollDueWatches } from "@wayfinder/application";
-import type { getContainer } from "@/lib/container";
+import type { getContainer } from "~api/lib/container";
 import { kickUnattendedRun } from "./unattended-runs";
 
 type Container = ReturnType<typeof getContainer>;

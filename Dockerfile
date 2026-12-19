@@ -34,6 +34,13 @@ RUN pnpm build
 # app image itself carries no deployment target (ADR-056 §2, checked in CI).
 RUN rm -rf deploy
 
+# The web tier on its own (ADR-079): the built Next app and its production
+# dependencies only. `pnpm deploy` resolves exactly the packages apps/web
+# declares, so the database driver, object storage, AI SDKs and the
+# application/adapters code are not in the image the internet-facing tier runs.
+RUN pnpm --filter @wayfinder/web --prod deploy /web-bundle \
+ && rm -rf /web-bundle/.next/cache /web-bundle/src /web-bundle/e2e
+
 # Air-gapped installs need the embedding model resident in the image rather than
 # fetched on first use, which would be slow at best and impossible behind
 # restricted egress. Off by default because it is a large addition.
@@ -118,6 +125,31 @@ USER node
 
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
 CMD ["web"]
+
+
+# The web-only image, published as `:<version>-web` (`docker build --target
+# runtime-web`). It serves the UI and forwards /api/* to the API over the private
+# network (API_INTERNAL_URL), signing each request with WORKLOAD_ASSERTION_SECRET.
+# It carries no LibreOffice, Java runtime, signature engine, embeddings runtime,
+# database driver or backend code, and needs none of their configuration.
+FROM base AS runtime-web
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+LABEL org.opencontainers.image.source="https://github.com/rbrasier/wayfinder"
+LABEL org.opencontainers.image.description="Wayfinder web tier — the UI and request proxy, without the backend"
+LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
+
+ARG SECURITY_REFRESH
+RUN apt-get update --error-on=any \
+  && apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
+COPY --from=build --chown=node:node /web-bundle /app/apps/web
+WORKDIR /app/apps/web
+EXPOSE 3000
+USER node
+ENTRYPOINT ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]
 
 
 # The default image: everything above plus the PDF converter (LibreOffice) and

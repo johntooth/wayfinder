@@ -1,4 +1,4 @@
-import type { AnalyseDocumentView, AnalyseResult, ContributionView } from "@wayfinder/application";
+import type { AnalyseDocumentView, AnalyseResult, ContributionView } from "@wayfinder/domain";
 import type { FieldSourceRef, FindingBasis, FindingCoverage, FindingKind } from "@wayfinder/domain";
 
 type FindingOf = AnalyseResult["findings"][number];

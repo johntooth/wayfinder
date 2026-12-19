@@ -7,7 +7,7 @@ import {
 } from "@wayfinder/domain";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { authenticatedProcedure, router, userAdminProcedure } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { router, technicalAdminProcedure } from "../trpc";
 import { isAdminSurfaceEnabled } from "../admin-surface-flags";
 import { toTrpcError } from "../trpc-errors";
-import { buildPollDueWatches } from "@/lib/automation/event-watches";
+import { buildPollDueWatches } from "~api/lib/automation/event-watches";
 
 const RUN_HISTORY_LIMIT = 50;
 

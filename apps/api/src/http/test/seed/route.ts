@@ -1,5 +1,5 @@
-import { getContainer } from "@/lib/container";
-import { seedE2EFixtures } from "@/lib/e2e-fixtures";
+import { getContainer } from "~api/lib/container";
+import { seedE2EFixtures } from "~api/lib/e2e-fixtures";
 
 // This endpoint only exists when TEST_AUTH_BYPASS=true. It seeds deterministic
 // fixtures (a published flow with a session, conversation history, a generated

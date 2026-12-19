@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { fetchRequestHandler } = vi.hoisted(() => ({ fetchRequestHandler: vi.fn() }));
 
 vi.mock("@trpc/server/adapters/fetch", () => ({ fetchRequestHandler }));
-vi.mock("@/server/router", () => ({ appRouter: {} }));
-vi.mock("@/server/trpc", () => ({
+vi.mock("~api/server/router", () => ({ appRouter: {} }));
+vi.mock("~api/server/trpc", () => ({
   createTrpcContext: vi.fn().mockResolvedValue({ userId: null, impersonatorId: null }),
 }));
 
-import { TRPC_BODY_LIMIT_BYTES } from "@/lib/request-body-limit";
+import { TRPC_BODY_LIMIT_BYTES } from "~api/lib/request-body-limit";
 import { GET, POST } from "./route";
 
 const trpcUrl = "http://localhost:3000/api/trpc/flows.create?batch=1";

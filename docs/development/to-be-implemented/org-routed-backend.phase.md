@@ -1,7 +1,8 @@
 # Phase — Split Deployment, Part 2: Org-Routed Backend, One Database per Org
 
-- **Status**: Reviewed (`/doc-review` passed 2026-12-19); depends on
-  `split-backend-extraction.phase.md` being implemented
+- **Status**: Reviewed (`/doc-review` passed 2026-12-19); Part 1
+  (`implemented/alpha-4/v0.65.0/split-backend-extraction.phase.md`) is
+  implemented
 - **Target version**: **MINOR**, 0.65.0 → 0.66.0 (new control-plane schema, new
   feature)
 - **PRD**: `docs/development/prd/split-deployment-and-shared-org-backend.prd.md`
@@ -10,7 +11,8 @@
 - **Depends on**: ADR-079 implemented (0.65.0); a connection pooler for
   multi-org mode (`scaling-new-infrastructure.phase.md`, pooler item)
 
-The approved change summary is in `split-backend-extraction.phase.md`.
+The approved change summary is in
+`implemented/alpha-4/v0.65.0/split-backend-extraction.phase.md`.
 
 ---
 

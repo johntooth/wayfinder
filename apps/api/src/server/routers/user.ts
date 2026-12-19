@@ -12,12 +12,25 @@ import {
   adminProcedure,
   anyPermissionProcedure,
   authenticatedProcedure,
+  publicProcedure,
   router,
   userAdminProcedure,
 } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
 
 export const userRouter = router({
+  // What the web tier's server-rendered layouts need to decide where to send a
+  // visitor. It answers for an anonymous caller instead of failing, because the web
+  // tier no longer resolves sessions itself (ADR-079 §2): "not signed in" is an
+  // answer, not an error.
+  viewer: publicProcedure.query(({ ctx }) => ({
+    authenticated: ctx.userId !== null,
+    userId: ctx.userId,
+    isAdmin: ctx.isAdmin,
+    impersonatorId: ctx.impersonatorId,
+    permissions: [...ctx.permissions],
+  })),
+
   me: authenticatedProcedure.query(async ({ ctx }) => {
     const result = await ctx.container.repos.users.findById(ctx.userId);
     const user = result.error ? null : result.data;

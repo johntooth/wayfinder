@@ -38,8 +38,8 @@ whole list — set these on both the `web` and `api` services and nothing else:
 | `BETTER_AUTH_SECRET` | Generate: `openssl rand -hex 32` |
 | `SETTINGS_ENCRYPTION_KEY` | Generate: `openssl rand -hex 32`. Required at startup — encrypts the integration credentials the setup wizard stores, so back it up; losing it makes those rows unreadable |
 | `BETTER_AUTH_URL` | Your Railway-assigned URL, e.g. `https://wayfinder-web.up.railway.app` |
-| `WEB_BASE_URL` | The same URL — `api` uses it for the scheduler tick endpoint and for links in notification emails |
-| `SCHEDULER_TICK_SECRET` | Generate: `openssl rand -hex 32`. The same value on both services; without it scheduled sessions never fire |
+| `API_INTERNAL_URL` | On `web`: the api service's private-network address, e.g. `http://api.railway.internal:3001` |
+| `WORKLOAD_ASSERTION_SECRET` | Generate: `openssl rand -hex 32`. The same value on both services; the API will not start without it, and a mismatch makes every request from `web` fail with a 401 |
 | `ADMIN_SEED_EMAIL` | Optional — pre-fills and binds the admin email on `/setup` |
 
 **Object storage and the AI provider are not set here.** The administrator

@@ -14,7 +14,7 @@ import {
   type SessionMessage,
   type UnresolvedReference,
 } from "@wayfinder/domain";
-import { accumulateInsights } from "../../services/accumulate-insights";
+import { accumulateInsights } from "@wayfinder/domain";
 import { resolveFieldValues } from "../../services/resolve-field-values";
 import type { SessionReferenceReporter } from "../../services/session-reference-reporter";
 import { blankRequiredInputs } from "./required-inputs";

@@ -1,5 +1,5 @@
 import type { PermissionKey } from "@wayfinder/domain";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { appRouter } from "./router";
 import { createCallerFactory, type TrpcContext } from "./trpc";
 

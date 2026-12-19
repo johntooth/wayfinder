@@ -3,9 +3,9 @@ import {
   CONTEXT_DOCS_MAX_FILE_SIZE_BYTES,
 } from "@wayfinder/shared";
 import type { ResolvedSession } from "@wayfinder/adapters";
-import { getContainer } from "@/lib/container";
-import { withPrincipal } from "@/lib/with-principal";
-import { resolveCanOversee } from "@/lib/oversight";
+import { getContainer } from "~api/lib/container";
+import { withPrincipal } from "~api/lib/with-principal";
+import { resolveCanOversee } from "~api/lib/oversight";
 
 const ALLOWED_MIME_TYPES: ReadonlySet<string> = new Set(CONTEXT_DOCS_ALLOWED_MIME_TYPES);
 

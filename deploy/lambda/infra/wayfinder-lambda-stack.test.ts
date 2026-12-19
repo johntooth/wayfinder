@@ -28,7 +28,7 @@ const synth = () => {
     databaseListenUrlSecretArn: arn("listen"),
     documentsBucketName: "wayfinder-documents",
     applicationSecretArn: arn("app"),
-    schedulerTickSecretArn: arn("tick"),
+    workloadAssertionSecretArn: arn("assertion"),
     publicBaseUrl: "https://wayfinder.example.com",
     openNextOutputDirectory: fixtures,
   });
@@ -107,16 +107,26 @@ describe("WayfinderLambdaStack", () => {
     });
   });
 
-  it("drives the scheduler through the existing tick endpoint, with no Lambda of its own", () => {
+  it("ticks the scheduler every minute through its own function", () => {
+    const rules = Object.values(template.findResources("AWS::Events::Rule"));
+    const schedulerRule = rules.find((rule) =>
+      JSON.stringify(rule.Properties?.Targets).includes("SchedulerTickFunction"),
+    );
 
-    template.hasResourceProperties("AWS::Events::ApiDestination", {
-      HttpMethod: "POST",
-      InvocationEndpoint: "https://wayfinder.example.com/api/internal/scheduler/tick",
-    });
-    template.hasResourceProperties("AWS::Events::Connection", {
-      AuthorizationType: "API_KEY",
-      AuthParameters: { ApiKeyAuthParameters: { ApiKeyName: "x-scheduler-secret" } },
-    });
+    expect(schedulerRule?.Properties?.ScheduleExpression).toBe("rate(1 minute)");
+  });
+
+  it("no longer posts to a web endpoint for the scheduler tick", () => {
+    template.resourceCountIs("AWS::Events::ApiDestination", 0);
+    template.resourceCountIs("AWS::Events::Connection", 0);
+  });
+
+  it("points the web function at the API and gives both the assertion secret", () => {
+    const functions = Object.values(template.findResources("AWS::Lambda::Function"));
+    const web = functions.find((fn) => fn.Properties?.Environment?.Variables?.DATABASE_LISTEN_URL_SECRET_ARN !== undefined);
+
+    expect(web?.Properties?.Environment?.Variables?.API_INTERNAL_URL).toBeDefined();
+    expect(web?.Properties?.Environment?.Variables?.WORKLOAD_ASSERTION_SECRET).toBeDefined();
   });
 
   it("gives the migrate function a direct connection, since DDL cannot go through a transaction-mode proxy", () => {

@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import type { ExperimentalFeatureFlag } from "@wayfinder/application";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { authenticatedProcedure } from "./trpc";
 
 interface FeatureCaller {

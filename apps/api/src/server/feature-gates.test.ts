@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { isFeatureEnabledForCaller, requireFeatureForCaller } from "./feature-gates";
 
 const containerWith = (result: { data: boolean } | { error: { code: "INTERNAL"; message: string } }) => {

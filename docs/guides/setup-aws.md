@@ -35,10 +35,12 @@ Four things, whatever the platform:
 | Logs | CloudWatch Logs (`awslogs` driver) |
 | AI provider | Amazon Bedrock, or the Anthropic / OpenAI / Mistral public APIs |
 
-`web` never calls `api`. The traffic goes the other way: `api`'s scheduler
-heartbeat POSTs the web app's internal tick endpoint at `WEB_BASE_URL`. So `api`
-needs egress to `web`, not ingress from the internet — unless you use the n8n
-callback webhook (`/v1/webhooks`), which is the one route an outside caller hits.
+`web` forwards every `/api/*` request to `api` at `API_INTERNAL_URL`, signing
+each one with a 60-second workload assertion (ADR-081). So `api` needs ingress
+from `web` on a private address, not from the internet — unless you use the n8n
+callback webhook (`/v1/webhooks`), which is the one route an outside caller hits
+and carries its own signature. Keep both tasks' clocks synchronised (NTP, which
+Amazon Time Sync provides by default): assertions expire after 60 seconds.
 
 ---
 
@@ -156,7 +158,7 @@ task definition:
 |---|---|
 | `BETTER_AUTH_SECRET` | `openssl rand -hex 32` |
 | `SETTINGS_ENCRYPTION_KEY` | `openssl rand -hex 32` |
-| `SCHEDULER_TICK_SECRET` | `openssl rand -hex 32` |
+| `WORKLOAD_ASSERTION_SECRET` | `openssl rand -hex 32` |
 | Database password | RDS-managed, or your own |
 | `MINIO_SECRET_KEY` | The IAM user's secret access key |
 
@@ -164,9 +166,11 @@ task definition:
 the setup wizard stores. Lose it and those rows become unreadable, and every
 integration has to be reconfigured from scratch.
 
-`SCHEDULER_TICK_SECRET` must be the **same value on both services**. Without it
-the API logs `Scheduler enabled but not started` and scheduled sessions never
-fire.
+`WORKLOAD_ASSERTION_SECRET` must be the **same value on both services**. The
+API will not start without it, and with a mismatch every request from `web` is
+refused with a 401. To rotate it without downtime, set the new value on both and
+move the old one to `WORKLOAD_ASSERTION_SECRET_PREVIOUS` on `api` until `web` has
+restarted.
 
 ## 6. Environment variable mapping
 
@@ -178,12 +182,12 @@ smallest working set for a deployment, with each value explained. On AWS:
 | `NODE_ENV` | `production` | both |
 | `DATABASE_URL` | RDS endpoint, `?sslmode=require` | both |
 | `DATABASE_POOL_MAX` | `10`, sized against `max_connections` | both |
-| `BETTER_AUTH_SECRET` | From Secrets Manager | web |
+| `BETTER_AUTH_SECRET` | From Secrets Manager | api |
 | `SETTINGS_ENCRYPTION_KEY` | From Secrets Manager | both |
-| `BETTER_AUTH_URL` | Your public origin, e.g. `https://wayfinder.example.com` — no trailing slash | web |
-| `WEB_BASE_URL` | The same origin (or the internal address the API reaches web on) | api |
-| `SCHEDULER_TICK_SECRET` | From Secrets Manager, same value on both | both |
-| `ADMIN_SEED_EMAIL` | Optional — pre-fills and binds the admin email on `/setup` | web |
+| `BETTER_AUTH_URL` | Your public origin, e.g. `https://wayfinder.example.com` — no trailing slash | api |
+| `API_INTERNAL_URL` | The api service's private address, e.g. `http://api.wayfinder.internal:3001` | web |
+| `WORKLOAD_ASSERTION_SECRET` | From Secrets Manager, same value on both | both |
+| `ADMIN_SEED_EMAIL` | Optional — pre-fills and binds the admin email on `/setup` | api |
 | `WEB_PORT` / `API_PORT` | `3000` / `3001` (defaults) | web / api |
 
 Object storage and the AI provider are **normally configured in the setup
@@ -234,8 +238,8 @@ CloudWatch:
 | Suggested size | 1 vCPU / 2 GB | 0.5 vCPU / 1 GB |
 | Desired count | ≥ 1 | ≥ 1 |
 
-Give both tasks a security group that can reach RDS on 5432, and `api` egress to
-the ALB so its heartbeat can reach `WEB_BASE_URL`.
+Give `api` a security group that can reach RDS on 5432, and let `web` reach `api`
+on 3001. `web` holds no database credentials and needs no route to RDS.
 
 **Run migrations as their own task, before rolling the services.** The image
 sets `RUN_MIGRATIONS_ON_START=false`, so the web task never migrates on boot —
@@ -335,8 +339,8 @@ first sign-in removes that account's password — see
 | Sign-in redirects to `localhost:3000` | `BETTER_AUTH_URL` is unset or still the default — it must be the public origin, with no trailing slash |
 | No "Sign in with SSO" button | The `web` log says why at startup (`OIDC sign-in is off: …`): all three `OIDC_*` values are needed, and the issuer must be https |
 | SSO sign-in says the provider has not verified the address | The user's `email_verified` is false in Cognito; verify it there, then sign in again |
-| `Scheduler enabled but not started` in the api log | `SCHEDULER_TICK_SECRET` is unset; set the same value on both services |
-| Scheduled sessions still never fire | The api cannot reach `WEB_BASE_URL` — check egress from the api security group to the ALB |
+| Every page fails with a 401 from the API, or the api log shows `gate.denied` | `WORKLOAD_ASSERTION_SECRET` differs between the services, or their clocks are more than a minute apart |
+| Pages load but data never does | `web` cannot reach `API_INTERNAL_URL` — check the security group between the services |
 | Storage test fails with a signing or region error | On real S3 set `MINIO_PATH_STYLE=false` and `MINIO_REGION` to the bucket's region |
 | Web app starts but every query fails | Migrations were never run for this version — run the `migrate` command (see [`upgrading.md`](upgrading.md)) |
 | `Timed out … waiting for another process to finish migrating` | Another migration is running, or one died holding the lock — check for idle database connections |

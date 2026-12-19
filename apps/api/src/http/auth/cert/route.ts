@@ -1,7 +1,7 @@
 import { isPkiUsable } from "@wayfinder/domain";
 import { CERT_SIGN_IN_ERROR_PARAM, type CertSignInError } from "@wayfinder/shared";
-import { getContainer } from "@/lib/container";
-import { redirectResponse, setResponseCookie } from "@/lib/http-cookies";
+import { getContainer } from "~api/lib/container";
+import { redirectResponse, setResponseCookie } from "~api/lib/http-cookies";
 
 const SAFE_REDIRECT_RE = /^\/(?!\/)/;
 

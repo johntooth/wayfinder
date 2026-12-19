@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { SingleOrgResolver } from "@wayfinder/adapters";
 import { buildApp } from "../app";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 
-vi.mock("@/lib/container", () => ({ getContainer: () => ({}) }));
+vi.mock("~api/lib/container", () => ({ getContainer: () => ({}) }));
 
 interface Layer {
   readonly name: string;

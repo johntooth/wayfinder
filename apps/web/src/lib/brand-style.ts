@@ -5,7 +5,7 @@ import { DEFAULT_BRAND_PALETTE, resolveBrandPalette, type BrandingConfig } from 
 // a parsed hex colour, never interpolated from stored text, so this block cannot
 // carry injected CSS. Null for an unbranded install: globals.css already holds
 // the default ramp.
-export const buildBrandStyleSheet = (config: BrandingConfig): string | null => {
+export const buildBrandStyleSheet = (config: Pick<BrandingConfig, "primaryColour">): string | null => {
   const palette = resolveBrandPalette(config);
   if (palette === DEFAULT_BRAND_PALETTE) return null;
   const declarations = [

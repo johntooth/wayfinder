@@ -1,6 +1,6 @@
 # ADR-079 — `apps/web` Is UI-Only; the Backend Lives in `apps/api`
 
-- **Status**: Proposed (scoped by `split-deployment-and-shared-org-backend.prd.md`)
+- **Status**: Accepted — implemented in 0.65.0 (Part 1)
 - **Date**: 2026-12-19
 - **Builds on**: ADR-001 (hexagonal), ADR-003 (monorepo), ADR-012 (tRPC SSR
   prefetching), ADR-046 (container image distribution), ADR-056 (Lambda topology)

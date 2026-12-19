@@ -1,6 +1,6 @@
 # ADR-081 — A Zero-Trust Request Gate at the API Boundary
 
-- **Status**: Proposed (scoped by `split-deployment-and-shared-org-backend.prd.md`)
+- **Status**: Accepted — gate implemented in 0.65.0; org resolution is single-org until Part 2 (ADR-080)
 - **Date**: 2026-12-19
 - **Builds on**: ADR-079 (backend in `apps/api`), ADR-080 (org-routed backend),
   ADR-033 (audit log), ADR-060 (request-scoped audit actor)
@@ -45,6 +45,14 @@ returning a `TrustDecision`, unit-tested without HTTP.
    auth callbacks, the branding logo, and a flow's inbound trigger (its own
    bearer token, ADR-064 §3). They still require checks 1 and 2; they arrive
    through the web proxy like any other `/api/*` call.
+
+   `/api/trpc/*` is on that allowlist too, because the login, setup and
+   registration pages call public tRPC procedures before a session exists. The
+   gate does not decide for tRPC: each procedure is built on `publicProcedure`
+   or `authenticatedProcedure` and refuses a missing session itself, so the
+   user check for tRPC lives in `server/trpc.ts`, not in the gate. (Amended in
+   0.65.0, when the first running web-to-API request showed the allowlist as
+   first written would have denied the login page.)
 
 Two kinds of caller cannot mint an assertion, and each has one named rule:
 

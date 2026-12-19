@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { flowsInAnotherOrganisation, organisationsOfFlows } from "./flow-organisations";
 
 const containerOf = (owners: Record<string, string | null>, flows: Record<string, string>) =>

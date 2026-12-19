@@ -1,9 +1,9 @@
 import type { ResolvedSession } from "@wayfinder/adapters";
-import { getContainer } from "@/lib/container";
-import { withPrincipal } from "@/lib/with-principal";
-import { resolveCanOversee } from "@/lib/oversight";
-import { statusForDomainError } from "@/lib/http-errors";
-import { featureGateResponse } from "@/lib/feature-gate-response";
+import { getContainer } from "~api/lib/container";
+import { withPrincipal } from "~api/lib/with-principal";
+import { resolveCanOversee } from "~api/lib/oversight";
+import { statusForDomainError } from "~api/lib/http-errors";
+import { featureGateResponse } from "~api/lib/feature-gate-response";
 
 // Downloads a flow as a portable archive. A binary body, so it is a route
 // handler rather than a tRPC procedure (PRD §7). Authorisation is the

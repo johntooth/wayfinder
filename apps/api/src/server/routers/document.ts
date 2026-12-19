@@ -14,9 +14,9 @@ import type {
   StepOutputField,
   TemplateField,
 } from "@wayfinder/domain";
-import { accessError, authorizeSessionAccess } from "@/lib/session-access";
+import { accessError, authorizeSessionAccess } from "~api/lib/session-access";
 import { buildStepResult } from "@wayfinder/shared";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { authenticatedProcedure, canOversee, router } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
 

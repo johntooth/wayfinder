@@ -11,10 +11,10 @@ import { streamTurnRequestSchema } from "@wayfinder/shared";
 import { withKeepAlive } from "./keep-alive";
 import { turnRefusalForNode } from "./turn-guards";
 import type { ResolvedSession } from "@wayfinder/adapters";
-import { getContainer } from "@/lib/container";
-import { withPrincipal } from "@/lib/with-principal";
-import { tooManyRequestsResponse } from "@/lib/rate-limit";
-import { JSON_BODY_LIMIT_BYTES, payloadTooLargeResponse, readJsonWithinLimit } from "@/lib/request-body-limit";
+import { getContainer } from "~api/lib/container";
+import { withPrincipal } from "~api/lib/with-principal";
+import { tooManyRequestsResponse } from "~api/lib/rate-limit";
+import { JSON_BODY_LIMIT_BYTES, payloadTooLargeResponse, readJsonWithinLimit } from "~api/lib/request-body-limit";
 import { executeTurn, type PreparedTurn } from "./execute-turn";
 import { toModelMessages } from "./model-messages";
 import { UiMessageStreamTurnWriter } from "./turn-stream-writer";
@@ -26,7 +26,7 @@ import {
   turnEvidenceRecords,
 } from "./turn-helpers";
 import { conversationalStepBrief, runMcpToolPrepass, type ToolActivityListener } from "./mcp-turn-helpers";
-import { resolveCanOversee } from "@/lib/oversight";
+import { resolveCanOversee } from "~api/lib/oversight";
 import { lessonsForStep } from "./flow-memory-lessons";
 
 // The most recent turns the model is given as context, mirrored from the

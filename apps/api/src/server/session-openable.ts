@@ -1,4 +1,4 @@
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { viewerIsSessionApprover } from "./routers/session";
 
 // Whether the viewer may open a session under the ordinary access rules: owner,

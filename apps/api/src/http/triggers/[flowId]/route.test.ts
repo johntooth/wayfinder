@@ -10,10 +10,10 @@ const { container } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/container", () => ({ getContainer: () => container }));
-vi.mock("@/lib/automation/unattended-runs", () => ({ kickUnattendedRun: vi.fn() }));
+vi.mock("~api/lib/container", () => ({ getContainer: () => container }));
+vi.mock("~api/lib/automation/unattended-runs", () => ({ kickUnattendedRun: vi.fn() }));
 
-import { JSON_BODY_LIMIT_BYTES } from "@/lib/request-body-limit";
+import { JSON_BODY_LIMIT_BYTES } from "~api/lib/request-body-limit";
 import { POST } from "./route";
 
 const flowId = "4b7a1f2e-9c3d-4e5f-8a6b-1c2d3e4f5a6b";

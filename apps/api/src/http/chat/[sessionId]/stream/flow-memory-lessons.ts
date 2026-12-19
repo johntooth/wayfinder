@@ -1,5 +1,5 @@
 import { selectInjectableLessons, type FlowLesson, type ResolvedLesson } from "@wayfinder/domain";
-import type { getContainer } from "@/lib/container";
+import type { getContainer } from "~api/lib/container";
 
 // The accepted lessons to add to this step's prompt (ADR-057 §5). Flow memory is
 // experimental in alpha-3, so nothing is injected until flow_memory is switched

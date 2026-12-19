@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AiTurnPayload, SessionMessage } from "@wayfinder/domain";
+import type { AiTurnPayload, SessionMessage } from "./session-message";
 import { accumulateInsights } from "./accumulate-insights";
 
 const makeAssistant = (
@@ -13,6 +13,7 @@ const makeAssistant = (
   content: "",
   confidence: 80,
   stepNodeId: "node-1",
+  senderUserId: null,
   document: null,
   documentStatus: null,
   aiPayload: {
@@ -31,6 +32,7 @@ const makeUser = (id: string, createdAt: Date): SessionMessage => ({
   content: "hello",
   confidence: null,
   stepNodeId: null,
+  senderUserId: null,
   document: null,
   documentStatus: null,
   aiPayload: null,

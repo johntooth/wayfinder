@@ -39,7 +39,7 @@ const { container, state } = vi.hoisted(() => {
   return { container, state };
 });
 
-vi.mock("@/lib/container", () => ({ getContainer: () => container }));
+vi.mock("~api/lib/container", () => ({ getContainer: () => container }));
 
 import { DELETE, GET, POST } from "./route";
 

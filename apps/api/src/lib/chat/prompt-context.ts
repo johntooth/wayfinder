@@ -1,5 +1,5 @@
 import type { PromptUserProfile } from "@wayfinder/domain";
-import type { getContainer } from "@/lib/container";
+import type { getContainer } from "~api/lib/container";
 
 type Container = ReturnType<typeof getContainer>;
 

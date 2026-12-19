@@ -1,11 +1,11 @@
 import { DocxGenerator, XlsxGenerator } from "@wayfinder/adapters";
 import type { DomainErrorDetail, IDocumentGenerator, TemplateField } from "@wayfinder/domain";
-import { getContainer, type Container } from "@/lib/container";
+import { getContainer, type Container } from "~api/lib/container";
 import {
   getImpersonationCookieFromRequest,
   getSessionTokenFromRequest,
-} from "@/lib/session-token";
-import { resolveCanOversee } from "@/lib/oversight";
+} from "~api/lib/session-token";
+import { resolveCanOversee } from "~api/lib/oversight";
 
 export const MAX_TEMPLATE_FILE_SIZE = 10 * 1024 * 1024;
 

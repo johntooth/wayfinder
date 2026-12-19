@@ -1,4 +1,4 @@
-import type { SessionMessage } from "@wayfinder/domain";
+import type { SessionMessage } from "./session-message";
 
 export interface Insight {
   key: string;

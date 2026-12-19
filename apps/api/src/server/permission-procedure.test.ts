@@ -1,7 +1,7 @@
 import type { PermissionKey } from "@wayfinder/domain";
 import { TRPCError } from "@trpc/server";
 import { describe, expect, it } from "vitest";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import {
   adminCallerOf,
   anyPermissionProcedure,

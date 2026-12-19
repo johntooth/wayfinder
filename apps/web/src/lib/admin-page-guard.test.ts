@@ -9,7 +9,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("@/server/server-context", () => ({ createServerTrpcContext: async () => mocks.viewer }));
+vi.mock("@/trpc/server", () => ({
+  createApiClient: () => ({
+    user: { viewer: { query: async () => ({ isAdmin: mocks.viewer.isAdmin, permissions: [...mocks.viewer.permissions] }) } },
+  }),
+}));
 
 const { requireAdminPath } = await import("./admin-page-guard");
 

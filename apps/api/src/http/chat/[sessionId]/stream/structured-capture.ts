@@ -7,7 +7,7 @@ import type {
 } from "@wayfinder/domain";
 import { resolveChangeRequests } from "@wayfinder/application";
 import type { DocumentData } from "@wayfinder/shared";
-import type { getContainer } from "@/lib/container";
+import type { getContainer } from "~api/lib/container";
 
 type Container = ReturnType<typeof getContainer>;
 

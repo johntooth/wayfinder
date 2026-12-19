@@ -1,5 +1,5 @@
 import { isUnattendedOrigin, type FlowNodeType, type StepOutputField } from "@wayfinder/domain";
-import type { getContainer } from "@/lib/container";
+import type { getContainer } from "~api/lib/container";
 import { kickUnattendedRun, prepareConversationalStep } from "./unattended-runs";
 
 type Container = ReturnType<typeof getContainer>;

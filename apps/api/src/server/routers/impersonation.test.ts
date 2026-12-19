@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createImpersonationTicket, IMPERSONATION_TTL_MS } from "@wayfinder/domain";
 import { signImpersonationTicket } from "@wayfinder/adapters";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { createCallerFactory, router, type TrpcContext } from "../trpc";
 import { impersonationRouter } from "./impersonation";
 

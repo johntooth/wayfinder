@@ -1,5 +1,5 @@
 import { randomBytes } from "crypto";
-import { getContainer } from "@/lib/container";
+import { getContainer } from "~api/lib/container";
 import { schema } from "@wayfinder/adapters";
 
 // This endpoint only exists when TEST_AUTH_BYPASS=true.

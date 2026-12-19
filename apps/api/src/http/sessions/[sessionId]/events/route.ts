@@ -1,8 +1,8 @@
 import type { SessionEvent } from "@wayfinder/domain";
 import type { ResolvedSession } from "@wayfinder/adapters";
-import { getContainer, type Container } from "@/lib/container";
-import { withPrincipal } from "@/lib/with-principal";
-import { resolveCanOversee } from "@/lib/oversight";
+import { getContainer, type Container } from "~api/lib/container";
+import { withPrincipal } from "~api/lib/with-principal";
+import { resolveCanOversee } from "~api/lib/oversight";
 
 // A long-lived Node connection, never cached or statically rendered.
 export const runtime = "nodejs";

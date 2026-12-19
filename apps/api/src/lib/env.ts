@@ -203,7 +203,6 @@ const serverEnvSchema = z.object({
   // batch via FOR UPDATE SKIP LOCKED (ADR-019), so N workers drain a backlog N×
   // faster with no schema change. Keep at 1 unless a backlog is observed.
   SCHEDULER_WORKER_COUNT: z.coerce.number().int().positive().default(1),
-  WEB_BASE_URL: z.string().url().default("http://localhost:3000"),
   // Retention sweep (scaling wall #9). Deletes rows older than the per-table
   // window from the unbounded-growth tables so their hot-path indexes stay lean.
   // Runs in this long-lived API server on a slow cadence. Disabled by default:

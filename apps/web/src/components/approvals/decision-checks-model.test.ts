@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DecisionChecks } from "@wayfinder/application";
+import type { DecisionChecks } from "@/trpc/router-types";
 import { assignmentNotice, decisionChecksNotice } from "./decision-checks-model";
 
 const checks = (overrides: Partial<DecisionChecks> = {}): DecisionChecks => ({

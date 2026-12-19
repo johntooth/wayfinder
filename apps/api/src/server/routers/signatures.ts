@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { accessError, authorizeSessionAccess } from "@/lib/session-access";
+import { accessError, authorizeSessionAccess } from "~api/lib/session-access";
 import { authenticatedProcedure, canOversee, router, type TrpcContext } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
 

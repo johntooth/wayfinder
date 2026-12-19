@@ -1,6 +1,6 @@
 import { DEFAULT_SESSION_POLICY, type AuthConfig, type PermissionKey } from "@wayfinder/domain";
 import { describe, expect, it } from "vitest";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { createCallerFactory, router, type TrpcContext } from "../trpc";
 import { authSettingsProcedures } from "./settings-auth";
 

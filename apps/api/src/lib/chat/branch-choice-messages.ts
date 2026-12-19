@@ -2,7 +2,7 @@ import type { MessageRole } from "@wayfinder/domain";
 import {
   toModelMessages,
   type ModelMessage,
-} from "@/http/chat/[sessionId]/stream/model-messages";
+} from "~api/http/chat/[sessionId]/stream/model-messages";
 
 // The turn that asks for the routing decision. Also the reason this helper
 // exists: the branch choice is made *after* the assistant has spoken, so the

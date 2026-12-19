@@ -19,7 +19,7 @@ import {
 } from "@wayfinder/domain";
 import { buildTurnRetrievalQueries, inlineExternalOptions, resolveChangeRequests } from "@wayfinder/application";
 import { turnResponseSchema, type DocumentData } from "@wayfinder/shared";
-import type { getContainer } from "@/lib/container";
+import type { getContainer } from "~api/lib/container";
 import { autoDispatchMessage } from "./auto-dispatch-message";
 import { OUTSTANDING_CONTEXT_KEY } from "./gate-holds";
 import type { ModelMessage } from "./model-messages";
@@ -742,7 +742,7 @@ export async function applyAdvanceSideEffects(input: ApplyAdvanceSideEffectsInpu
     newNode.type === "analyse" ||
     newNode.type === "handoff"
   ) {
-    const { buildAdvanceUnattendedRun } = await import("@/lib/automation/unattended-runs");
+    const { buildAdvanceUnattendedRun } = await import("~api/lib/automation/unattended-runs");
     await buildAdvanceUnattendedRun(container).execute({ sessionId: session.id, alreadyHoldsLease: true });
     return;
   }

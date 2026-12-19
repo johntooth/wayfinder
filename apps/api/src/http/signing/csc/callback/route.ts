@@ -1,7 +1,7 @@
 import type { ResolvedSession } from "@wayfinder/adapters";
-import { getContainer } from "@/lib/container";
-import { withPrincipal } from "@/lib/with-principal";
-import { signingCallbackUrl } from "@/lib/signing-callback";
+import { getContainer } from "~api/lib/container";
+import { withPrincipal } from "~api/lib/with-principal";
+import { signingCallbackUrl } from "~api/lib/signing-callback";
 
 // The signing provider's redirect back, for both OAuth legs (ADR-067 §4). The
 // use case decides what happens next; this route only turns its outcome into

@@ -14,7 +14,7 @@ const USERS = [
 const auditRows: Array<Record<string, unknown>> = [];
 const viewAsUserFlag = { enabled: true };
 
-vi.mock("@/lib/container", () => ({
+vi.mock("~api/lib/container", () => ({
   getContainer: () => ({
     env: { BETTER_AUTH_SECRET: SECRET },
     services: {
@@ -39,7 +39,7 @@ vi.mock("@/lib/container", () => ({
 // withPrincipal owns resolution and the audit scope; these tests drive the
 // routes' own behaviour, so the principal is supplied directly.
 const principal = { current: { userId: ADMIN, isAdmin: true, impersonatorId: null as string | null } };
-vi.mock("@/lib/with-principal", () => ({
+vi.mock("~api/lib/with-principal", () => ({
   withPrincipal: async (_req: Request, handler: (p: unknown) => Promise<unknown>) =>
     handler(principal.current),
 }));

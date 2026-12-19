@@ -8,6 +8,8 @@ describe("classifyRoute", () => {
     ["GET", "/api/auth/cert"],
     ["GET", "/api/branding/logo"],
     ["POST", "/api/triggers/3f2a1b9c-0000-4000-8000-000000000001"],
+    ["GET", "/api/trpc/settings.getBranding"],
+    ["POST", "/api/trpc/user.me"],
   ])("lets %s %s through without a session", (method, path) => {
     expect(classifyRoute(method, path)).toBe("public");
   });
@@ -15,7 +17,6 @@ describe("classifyRoute", () => {
   it.each([
     ["POST", "/api/branding/logo"],
     ["DELETE", "/api/branding/logo"],
-    ["GET", "/api/trpc/user.me"],
     ["POST", "/api/chat/abc/stream"],
     ["GET", "/api/sessions/abc/events"],
     ["GET", "/health/details"],
@@ -42,5 +43,6 @@ describe("classifyRoute", () => {
   it("does not let a path trick reach the public allowlist", () => {
     expect(classifyRoute("GET", "/api/branding/logo/../../trpc/user.me")).toBe("session");
     expect(classifyRoute("GET", "/api/authx/anything")).toBe("session");
+    expect(classifyRoute("GET", "/api/trpcx/anything")).toBe("session");
   });
 });

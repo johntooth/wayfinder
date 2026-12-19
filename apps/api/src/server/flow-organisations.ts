@@ -1,5 +1,5 @@
 import { isAnotherOrganisation, type Flow } from "@wayfinder/domain";
-import type { Container } from "@/lib/container";
+import type { Container } from "~api/lib/container";
 import { toTrpcError } from "./trpc-errors";
 
 // A flow belongs to its owner's organisation (ADR-038); null is unaffiliated.
