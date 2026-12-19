@@ -1,18 +1,24 @@
 import "dotenv/config";
-import { DEFAULT_TELEMETRY_SHUTDOWN_MS, shutdownWithin, startTelemetry } from "@wayfinder/adapters";
-import { buildApp } from "./app.js";
-import { buildContainer } from "./container.js";
-import { loadEnv } from "./env.js";
-import { startWorkers, stopWorkers } from "./workers.js";
+import { DEFAULT_TELEMETRY_SHUTDOWN_MS, SingleOrgResolver, SystemClock, shutdownWithin, startTelemetry } from "@wayfinder/adapters";
+import { buildApp } from "./app";
+import { serverEnv } from "@/lib/env";
+import { getContainer } from "@/lib/container";
+import { startWorkers, stopWorkers } from "./workers";
 
-const env = loadEnv();
+const env = serverEnv();
 
 // Configured from the standard OTEL_* environment; does nothing unless an OTLP
 // endpoint (or OTEL_TRACES_EXPORTER=console) is set.
 const telemetry = startTelemetry({ serviceName: "wayfinder-api", instrumentExpress: true, traceIncomingHttp: true });
 
-const container = buildContainer(env);
-const app = buildApp(container);
+const container = getContainer();
+
+// Single-org mode: no org registry is configured, so every host is the one org
+// served from DATABASE_URL, exactly as before the split (ADR-080).
+const app = buildApp(container, {
+  orgResolver: new SingleOrgResolver({ orgId: "default", slug: "default", status: "active" }),
+  clock: new SystemClock(),
+});
 
 const server = app.listen(env.API_PORT, () => {
   // eslint-disable-next-line no-console

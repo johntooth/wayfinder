@@ -6,7 +6,7 @@ import { SetupWizardMount } from "@/components/onboarding/setup-wizard-mount";
 import { SidebarProvider } from "@/components/sidebar-context";
 import { createServerHelpers } from "@/trpc/server";
 import { resolveServerPrincipal } from "@/lib/server-principal";
-import { canOpenAdminArea, hasAnyAdminArea } from "@/lib/admin-areas";
+import { canOpenAdminArea, hasAnyAdminArea } from "@wayfinder/shared";
 import { createServerTrpcContext } from "@/server/server-context";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {

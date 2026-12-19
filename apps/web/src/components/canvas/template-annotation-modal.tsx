@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { AnnotationRow } from "@/lib/template-annotation";
+import type { AnnotationRow } from "@wayfinder/shared";
 import { AnnotationReference } from "./annotation-reference";
 import { toTemplateError, type TemplateError } from "./template-error-model";
 import { AnnotationTypingDemo } from "./annotation-typing-demo";

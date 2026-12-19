@@ -39,7 +39,7 @@ import { AppHeader } from "@/components/layout/app-header";
 import { TypingIndicator } from "@/components/chat/typing-indicator";
 import { buildStepRail, topoSortNodes } from "@/lib/flow-utils";
 import { trpc } from "@/trpc/client";
-import { toFeedMessage, toUiMessages, toWireMessages, type ChatUiMessage } from "@/lib/chat/ui-messages";
+import { toFeedMessage, toUiMessages, toWireMessages, type ChatUiMessage } from "@wayfinder/shared";
 import { automationStepState } from "@/components/chat/automation-step-state";
 import { consultingLabel } from "@/components/chat/turn-activity";
 import { ManualEstimateModal } from "@/components/chat/manual-estimate-modal";

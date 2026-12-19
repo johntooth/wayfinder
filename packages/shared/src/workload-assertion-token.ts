@@ -11,7 +11,10 @@ export interface WorkloadAssertionClaims {
   readonly expiresAt: number;
 }
 
-const encoder = new TextEncoder();
+const textEncoder = new TextEncoder();
+// Copied so the result is typed over a plain ArrayBuffer, which Web Crypto accepts
+// under both the DOM and the Node typings.
+const encoder = { encode: (text: string): Uint8Array<ArrayBuffer> => new Uint8Array(textEncoder.encode(text)) };
 const decoder = new TextDecoder();
 
 const toBase64Url = (bytes: Uint8Array): string =>
@@ -20,7 +23,7 @@ const toBase64Url = (bytes: Uint8Array): string =>
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 
-const fromBase64Url = (text: string): Uint8Array | undefined => {
+const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> | undefined => {
   if (!/^[A-Za-z0-9_-]*$/.test(text)) return undefined;
   const padded = text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "=");
   return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
@@ -54,7 +57,7 @@ export const signWorkloadAssertionToken = async (
 const matchesSecret = async (
   secret: string,
   payload: string,
-  signature: Uint8Array,
+  signature: Uint8Array<ArrayBuffer>,
 ): Promise<boolean> => {
   const key = await importKey(secret, "verify");
   return crypto.subtle.verify("HMAC", key, signature, encoder.encode(payload));
