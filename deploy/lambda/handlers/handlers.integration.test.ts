@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { PassThrough, type Writable } from "node:stream";
+import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import postgres from "postgres";
 
 // These tests run the handlers against a real Postgres. That is the point: the
@@ -102,42 +104,48 @@ describe("tick handlers", () => {
 });
 
 describe("api handler", () => {
-  it("answers a Function URL request through the Express app", async () => {
-    const { handler } = await import("./api.js");
+  // `awslambda` exists only inside the Lambda runtime. The stand-in records the
+  // response prelude and passes the stream through, which is all the runtime's
+  // own `HttpResponseStream.from` does before it frames the bytes.
+  const installLambdaStreamingRuntime = () => {
+    const prelude: { metadata?: Record<string, unknown> } = {};
+    (globalThis as { awslambda?: unknown }).awslambda = {
+      streamifyResponse: (handler: unknown) => handler,
+      HttpResponseStream: {
+        from: (stream: Writable, metadata: Record<string, unknown>) => {
+          prelude.metadata = metadata;
+          return stream;
+        },
+      },
+    };
+    return prelude;
+  };
 
-    const response = (await handler(
+  it("serves a Function URL request through the Express app on its loopback port", async () => {
+    const prelude = installLambdaStreamingRuntime();
+    const { handler } = await import("./api.js");
+    const responseStream = new PassThrough();
+    const chunks: Buffer[] = [];
+    responseStream.on("data", (chunk: Buffer) => chunks.push(chunk));
+
+    await handler(
       {
         version: "2.0",
+        routeKey: "$default",
         rawPath: "/health",
         rawQueryString: "",
         headers: { host: "wayfinder.example.com" },
-        requestContext: {
-          accountId: "123456789012",
-          apiId: "api",
-          domainName: "wayfinder.example.com",
-          http: {
-            method: "GET",
-            path: "/health",
-            protocol: "HTTP/1.1",
-            sourceIp: "127.0.0.1",
-            userAgent: "integration-test",
-          },
-          requestId: "request-id",
-          routeKey: "$default",
-          stage: "$default",
-          time: "01/Jan/2026:00:00:00 +0000",
-          timeEpoch: 1767225600000,
-        },
+        requestContext: { http: { method: "GET" } },
         isBase64Encoded: false,
-      },
+      } as unknown as APIGatewayProxyEventV2,
+      responseStream as never,
       {} as never,
-      (() => undefined) as never,
-    )) as { statusCode: number; body: string };
+    );
 
-    // The route reports on real infrastructure, so a degraded 500 is a valid
-    // answer here; what matters is that the container built, the Express app
-    // mounted, and the Lambda envelope round-tripped.
-    expect([200, 500]).toContain(response.statusCode);
-    expect(JSON.parse(response.body)).toBeTypeOf("object");
+    // The one route outside the trust gate answers without a database read, so
+    // this proves the container built, the app is listening and the bytes came
+    // back through the stream bridge.
+    expect(prelude.metadata?.statusCode).toBe(200);
+    expect(JSON.parse(Buffer.concat(chunks).toString("utf8"))).toEqual({ ok: true });
   });
 });

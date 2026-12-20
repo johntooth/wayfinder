@@ -4,6 +4,7 @@ import { buildApp } from "./app";
 import { serverEnv } from "~api/lib/env";
 import { getContainer } from "~api/lib/container";
 import { emitSetupLink } from "~api/lib/setup-link";
+import { installFatalErrorHandlers } from "~api/lib/fatal-error-handlers";
 import { startWorkers, stopWorkers } from "./workers";
 
 const env = serverEnv();
@@ -14,25 +15,8 @@ const telemetry = startTelemetry({ serviceName: "wayfinder-api", instrumentExpre
 
 const container = getContainer();
 
-// Last-resort persistence: a crash or an unhandled rejection is written to the
-// error log before the process goes, so it is visible in the admin Errors page.
 if (env.NODE_ENV === "production") {
-  const persist = (cause: unknown, source: string) => {
-    try {
-      const error = cause instanceof Error ? cause : new Error(String(cause));
-      void container.services.errorLogger.log({
-        level: "fatal",
-        message: error.message,
-        stack: error.stack ?? null,
-        page: `process:${source}`,
-        metadata: { source },
-      });
-    } catch {
-      // Logging must never re-throw inside an uncaughtException handler.
-    }
-  };
-  process.on("uncaughtException", (error) => persist(error, "uncaughtException"));
-  process.on("unhandledRejection", (reason) => persist(reason, "unhandledRejection"));
+  installFatalErrorHandlers({ process, errorLogger: container.services.errorLogger });
 }
 
 // Single-org mode: no org registry is configured, so every host is the one org

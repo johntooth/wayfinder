@@ -40,6 +40,23 @@ describe("WayfinderLambdaStack", () => {
     template.hasResourceProperties("AWS::Lambda::Url", { InvokeMode: "RESPONSE_STREAM" });
   });
 
+  // The web function forwards every /api/* request to the API function, so a
+  // chat turn and the session event stream stream only if both URLs do.
+  it("streams the API function's responses as well, since it now serves the chat turn", () => {
+    const urls = Object.values(template.findResources("AWS::Lambda::Url"));
+
+    expect(urls).toHaveLength(2);
+    expect(urls.map((url) => url.Properties?.InvokeMode)).toEqual(["RESPONSE_STREAM", "RESPONSE_STREAM"]);
+  });
+
+  it("gives the API function room for a full turn", () => {
+    const functions = template.findResources("AWS::Lambda::Function");
+    const apiFunctionId = Object.keys(functions).find((logicalId) => logicalId.startsWith("ApiFunction"));
+
+    expect(apiFunctionId, "no API function in the template").toBeDefined();
+    expect(functions[apiFunctionId as string]?.Properties?.Timeout).toBe(300);
+  });
+
   it("gives the web function room for a full turn", () => {
     template.hasResourceProperties("AWS::Lambda::Function", {
       Timeout: 300,

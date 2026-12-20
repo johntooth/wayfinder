@@ -97,11 +97,6 @@ services:
       WORKLOAD_ASSERTION_SECRET: ${WORKLOAD_ASSERTION_SECRET:?generate with openssl rand -hex 32}
     ports:
       - "${WEB_PORT:-3000}:3000"
-    # Trust anchors for the built-in signature engine (ADR-069 §5): the CA
-    # certificates your signers' digital IDs chain to, PEM or DER. Deployment
-    # configuration, never an admin setting.
-    volumes:
-      - ./trust:/app/trust:ro
 
   api:
     image: ghcr.io/rbrasier/wayfinder:${WAYFINDER_VERSION:-latest}
@@ -119,6 +114,12 @@ services:
       # are all built from this, so the localhost default breaks a real host.
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?set to the public origin, no trailing slash}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?generate with openssl rand -hex 32}
+    # Trust anchors for the built-in signature engine (ADR-069 §5): the CA
+    # certificates your signers' digital IDs chain to, PEM or DER. Mounted here
+    # because signing runs in the api since the split (ADR-079). Deployment
+    # configuration, never an admin setting.
+    volumes:
+      - ./trust:/app/trust:ro
 
   # Optional external PDF converter (ADR-067 §3). The default Wayfinder image
   # converts documents itself (ADR-069), so this is only for installs that run

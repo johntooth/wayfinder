@@ -47,7 +47,7 @@ None. The control-plane tables and `migrate --all-orgs` belong to Part 2 (0.66.0
 - **`shared` gained a `@wayfinder/domain` dependency, an `ai` dependency and the `web-contract` files**; web imports of application types now come from `domain` or are read off the router (`trpc/router-types.ts`).
 - **API alias renamed `@/` → `~api/`** so the web typecheck can resolve API sources for the `AppRouter` type.
 - **`runtime-web` still contains `drizzle-orm` and `postgres` packages**: `better-auth` lists them as optional peers and pnpm installs them. They are not imported by the web code and are absent from the built output (checked), but they are in the image's `node_modules`.
-- **Lambda**: the API function URL is buffered, so streaming routes served by it (chat turns, session events) are delivered whole on that topology. The doc keeps them on the always-on service. The web function still receives the database environment it no longer uses.
+- **Lambda**: the web function still receives the database environment it no longer uses. (The buffered API function URL noted at first is fixed; see `split-deployment-qa-fixes.bugfix.md`.)
 
 ## Not verified
 

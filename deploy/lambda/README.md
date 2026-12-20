@@ -31,7 +31,8 @@ Two consequences follow, and both are obligations rather than conveniences:
 ```
 handlers/
   container.ts          one api container per execution environment
-  api.ts                buildApp(container) behind serverless-express
+  api.ts                buildApp(container) on a loopback port, streamed out
+  stream-bridge.ts      replays a Function URL event against it, chunk by chunk
   tick.ts               shared tick logic — registers the job, then ticks
   tick-extraction.ts    ExtractionWorker.tick()
   tick-retention.ts     RetentionWorker.tick()
@@ -86,15 +87,18 @@ database.
 
 - The handlers compile against the current `container.ts` — the drift check.
 - The stack synthesises, and its shape is asserted: response streaming on the
-  web Function URL, the RDS Proxy, hosted embeddings pinned on every function,
-  `MINIO_PATH_STYLE=false`, the schedule expressions, the scheduler's API
-  destination, and the CloudFront behaviours.
+  web and API Function URLs, the RDS Proxy, hosted embeddings pinned on every
+  function, `MINIO_PATH_STYLE=false`, the schedule expressions, the scheduler
+  tick function, and the CloudFront behaviours.
+- The API stream bridge rebuilds a Function URL request (path, query, cookies,
+  base64 bodies) and writes each response chunk as it arrives.
 - **Every handler bundles.** Synth runs esbuild over all four, so a dependency
   that cannot be bundled fails the build rather than the deployment.
 - The handlers run against a real Postgres: the migrate handler applies the full
   schema and is idempotent, both tick handlers register their job and record a
-  run in `job_registry`, and the api handler answers a Function URL request
-  through Express.
+  run in `job_registry`, and the api handler serves a Function URL request
+  through its loopback server, with the Lambda runtime's streaming decorator
+  stood in for.
 
 **Not proven here — a real deployment is the only way:**
 
@@ -102,6 +106,8 @@ database.
   only an invocation proves it resolves.
 - Cold-start latency, and whether response streaming survives CloudFront
   end-to-end.
+- The real `awslambda.streamifyResponse`: it exists only inside the Lambda
+  runtime, so only an invocation proves its framing of the stream.
 - RDS Proxy behaviour under concurrency, and the connection budget.
 - That the always-on SSE service is routed correctly.
 

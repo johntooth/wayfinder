@@ -191,13 +191,17 @@ export class WayfinderLambdaStack extends Stack {
       ...defaults,
       entry: join(handlersDirectory, "api.ts"),
       memorySize: 1024,
-      timeout: Duration.seconds(60),
+      // It now runs the chat turn the web function forwards, so it needs the
+      // same ~300 s budget (ADR-079).
+      timeout: Duration.seconds(300),
     });
     grantSecrets(apiFunction);
 
     const apiFunctionUrl = apiFunction.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
-      invokeMode: lambda.InvokeMode.BUFFERED,
+      // The web function proxies the chat turn and the session event stream to
+      // this URL, so a buffered one would hold both until they end.
+      invokeMode: lambda.InvokeMode.RESPONSE_STREAM,
     });
 
     // The web function is UI-only (ADR-079): it forwards /api/* here, signing each

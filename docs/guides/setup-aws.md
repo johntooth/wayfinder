@@ -63,7 +63,7 @@ start only if an admin turns on a method that needs them.
 `ghcr.io/rbrasier/wayfinder:0.41.10-slim` is
 the same image without them, about 600 MB smaller, for installs that never
 sign with drawings or certificates or that run those engines separately. With
-certificate signing in use, give the web container roughly 500 MB more memory
+certificate signing in use, give the api container roughly 500 MB more memory
 and mount your signers' CA certificates at `/app/trust`. See
 [document-signatures.md](document-signatures.md).
 

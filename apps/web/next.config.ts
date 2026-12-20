@@ -22,6 +22,15 @@ const config: NextConfig = {
   // Workspace packages are consumed as TypeScript source. Only the two a UI-only
   // app may import are transpiled: it has no backend graph to bundle (ADR-079 §2).
   transpilePackages: ["@wayfinder/domain", "@wayfinder/shared"],
+  // Middleware forwards every /api/* request to the API (ADR-079 §3), and Next
+  // applies its proxy defaults to all of them: a body cut off after 10 MB and a
+  // socket dropped after 30 s without a byte. The API owns each route's real
+  // limit, so the proxy only has to stay above the largest (a 50 MB flow archive)
+  // and wait out a whole chat turn (300 s, the Lambda web function's timeout).
+  experimental: {
+    middlewareClientMaxBodySize: 100 * 1024 * 1024,
+    proxyTimeout: 300_000,
+  },
 };
 
 export default config;

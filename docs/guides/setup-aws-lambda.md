@@ -37,7 +37,7 @@ The same four things as every other platform, plus one Lambda-specific note:
 | Wayfinder piece | AWS service |
 |---|---|
 | `web` (Next.js) | Lambda behind a Function URL in `RESPONSE_STREAM` mode, fronted by CloudFront |
-| `api` (Express) | Lambda behind a buffered Function URL. `web` forwards `/api/*` to it with a signed workload assertion (ADR-081) |
+| `api` (Express) | Lambda behind a Function URL in `RESPONSE_STREAM` mode. `web` forwards `/api/*` to it with a signed workload assertion (ADR-081) |
 | Scheduler tick | Lambda on an EventBridge rule (1 minute) |
 | Extraction tick | Lambda on an EventBridge rule (1 minute) |
 | Retention sweep | Lambda on an EventBridge rule (daily) |
@@ -60,9 +60,10 @@ refuses any request without a valid workload assertion, so its public Function
 URL exposes nothing to an unsigned caller. The scheduler no longer has a web
 endpoint; it is a tick function like the extraction and retention workers.
 
-A buffered Function URL cannot stream. Streaming routes served by the `api`
-function (chat turns, session events) are delivered whole rather than
-incrementally on this topology; run those through the always-on service below.
+Both Function URLs stream, because a chat turn passes through both: the web
+function forwards it and the `api` function runs it, each with a 300-second
+timeout. The session event stream is the exception, since it stays open for as
+long as a chat is on screen; route it to the always-on service below.
 
 ---
 
@@ -102,10 +103,19 @@ workload assertion secret (any random string of 16 or more characters), and the 
 
 ### The always-on SSE service
 
-Deploy the published container image as a small Fargate or App Runner service
-running the `web` command, with no public ingress of its own. CloudFront routes
-`/api/sessions/*/events` to it. One task is enough — this service carries only
-open event streams.
+Deploy the published container image as a small Fargate service with no public
+ingress of its own. CloudFront routes `/api/sessions/*/events` to it. One task is
+enough — this service carries only open event streams.
+
+The web tier serves no data of its own (ADR-079), so the task runs two containers
+from the same image:
+
+- `web`, with `API_INTERNAL_URL=http://localhost:3001` and the
+  `WORKLOAD_ASSERTION_SECRET`. It signs each forwarded request.
+- `api`, with the same environment as the `api` function and its workers off,
+  because the tick functions already run them. Set `SCHEDULER_ENABLED`,
+  `EXTRACTION_WORKER_ENABLED` and `MCP_CALL_WORKER_ENABLED` to `false`, and leave
+  `RETENTION_ENABLED` and `FLOW_MEMORY_ENABLED` unset (both are off by default).
 
 ---
 
@@ -187,14 +197,14 @@ exactly as in [`setup-aws.md` §9–10](setup-aws.md).
 Then verify the pieces that are specific to this topology:
 
 1. **A chat turn streams.** Tokens should appear progressively, not in one
-   block. If the response arrives all at once, the Function URL is not in
-   `RESPONSE_STREAM` mode.
+   block. If the response arrives all at once, one of the two Function URLs
+   (web or `api`) is not in `RESPONSE_STREAM` mode.
 2. **The session event stream stays open.** Open a chat and leave it. If it
    drops after a few minutes, CloudFront is routing `/api/sessions/*/events` to
    the web Lambda instead of the always-on service.
 3. **A scheduled session fires.** Create one a few minutes out and confirm it
-   advances — that proves the EventBridge connection is reaching the tick
-   endpoint with the right secret.
+   advances. That proves the `SchedulerTickFunction` is running on its
+   EventBridge rule.
 4. **An extraction batch completes.** Upload a small batch and watch the `x of y`
    counter move.
 5. **Admin → Settings → RAG Embeddings** shows the local provider **disabled**.
@@ -285,7 +295,7 @@ exception and must bypass it.
 
 | Symptom | Fix |
 |---|---|
-| Chat responses arrive in one block, not progressively | The Function URL is in `BUFFERED` mode; it must be `RESPONSE_STREAM` |
+| Chat responses arrive in one block, not progressively | A Function URL is in `BUFFERED` mode. Both the web and the `api` URLs must be `RESPONSE_STREAM` |
 | Chat streams cut off after about 15 minutes | The SSE route is being served by Lambda. Route `/api/sessions/*/events` to the always-on service |
 | `LISTEN` fails, or session events never arrive | `DATABASE_LISTEN_URL` is pointing at the proxy. It must use the direct instance endpoint — RDS Proxy has no session mode |
 | `remaining connection slots are reserved` under load | Functions are bypassing RDS Proxy, or the pool size per instance is too high for your concurrency ceiling |
