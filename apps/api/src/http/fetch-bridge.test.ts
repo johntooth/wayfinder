@@ -161,6 +161,38 @@ describe("bridgeRouteHandler", () => {
     expect(aborted).toBe(true);
   });
 
+  // A destroyed response never emits "drain", so a write loop that waits only on
+  // it would hold the handler's stream, and everything it buffers, for ever.
+  it("cancels the handler's stream when the client disconnects mid-stream", async () => {
+    let cancelled = false;
+    const baseUrl = serve((app) =>
+      app.get(
+        "/api/events",
+        bridgeRouteHandler(async () => {
+          const chunk = new Uint8Array(64 * 1024);
+          const body = new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              await new Promise((resolve) => setTimeout(resolve, 5));
+              controller.enqueue(chunk);
+            },
+            cancel() {
+              cancelled = true;
+            },
+          });
+          return new Response(body, { headers: { "content-type": "text/event-stream" } });
+        }),
+      ),
+    );
+
+    const controller = new AbortController();
+    const response = await fetch(`${baseUrl}/api/events`, { signal: controller.signal });
+    await response.body!.getReader().read();
+    controller.abort();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(cancelled).toBe(true);
+  });
+
   it("answers 500 without leaking the message when the handler throws", async () => {
     const baseUrl = serve((app) =>
       app.get(

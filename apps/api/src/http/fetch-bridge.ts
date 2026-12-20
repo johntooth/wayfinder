@@ -69,13 +69,30 @@ const writeResponse = async (response: Response, target: ExpressResponse): Promi
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
-      if (!target.write(value)) await new Promise<void>((resolve) => target.once("drain", resolve));
+      if (done || target.destroyed) break;
+      if (!target.write(value)) await drainedOrClosed(target);
     }
   } finally {
-    reader.releaseLock();
+    // Cancelled rather than released: when the client has gone, this is what tells
+    // the handler's stream to stop producing.
+    await reader.cancel().catch(() => undefined);
     target.end();
   }
+};
+
+// A destroyed response never emits "drain", so waiting on it alone would hold the
+// handler's stream for ever after the client goes away.
+const drainedOrClosed = (target: ExpressResponse): Promise<void> => {
+  if (target.destroyed) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const settle = () => {
+      target.off("drain", settle);
+      target.off("close", settle);
+      resolve();
+    };
+    target.once("drain", settle);
+    target.once("close", settle);
+  });
 };
 
 export const bridgeRouteHandler =

@@ -5,6 +5,7 @@ import { serverEnv } from "~api/lib/env";
 import { getContainer } from "~api/lib/container";
 import { emitSetupLink } from "~api/lib/setup-link";
 import { installFatalErrorHandlers } from "~api/lib/fatal-error-handlers";
+import { closeServerWithin } from "~api/lib/close-server";
 import { startWorkers, stopWorkers } from "./workers";
 
 const env = serverEnv();
@@ -47,7 +48,7 @@ const shutdown = (signal: string) => {
   console.log(`[api] received ${signal}, shutting down`);
   stopWorkers(container);
   // Spans are batched, so flush them before exiting or the last few seconds are lost.
-  server.close(async () => {
+  void closeServerWithin(server).then(async () => {
     if (telemetry) await shutdownWithin(telemetry, DEFAULT_TELEMETRY_SHUTDOWN_MS);
     process.exit(0);
   });
