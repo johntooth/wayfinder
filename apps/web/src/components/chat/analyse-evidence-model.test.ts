@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AnalyseDocumentView, AnalyseVerdictView } from "@wayfinder/application";
+import type { AnalyseDocumentView, AnalyseVerdictView } from "@wayfinder/domain";
 import {
   checkLabel,
   correctionNote,

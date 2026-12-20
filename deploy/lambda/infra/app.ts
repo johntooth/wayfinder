@@ -22,6 +22,6 @@ new WayfinderLambdaStack(app, process.env.WAYFINDER_STACK_NAME ?? "Wayfinder", {
   databaseListenUrlSecretArn: required("WAYFINDER_DATABASE_LISTEN_URL_SECRET_ARN"),
   documentsBucketName: required("WAYFINDER_DOCUMENTS_BUCKET"),
   applicationSecretArn: required("WAYFINDER_APPLICATION_SECRET_ARN"),
-  schedulerTickSecretArn: required("WAYFINDER_SCHEDULER_TICK_SECRET_ARN"),
+  workloadAssertionSecretArn: required("WAYFINDER_WORKLOAD_ASSERTION_SECRET_ARN"),
   publicBaseUrl: required("WAYFINDER_PUBLIC_BASE_URL"),
 });

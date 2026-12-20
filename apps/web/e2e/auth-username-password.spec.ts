@@ -28,7 +28,8 @@ test.describe('Auth: Username / Password login', () => {
 
     await expect(page.locator('#email')).toBeVisible();
     await expect(page.locator('#password')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^sign in/i })).toBeVisible();
+    // Exact: with OIDC configured the page also offers "Sign in with …".
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 
     await context.close();
   });

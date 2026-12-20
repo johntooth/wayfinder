@@ -16,7 +16,7 @@ x-app-environment: &app-environment
   NODE_ENV: production
   DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/wayfinder
   SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?generate with openssl rand -hex 32}
-  SCHEDULER_TICK_SECRET: ${SCHEDULER_TICK_SECRET:?generate with openssl rand -hex 32}
+  WORKLOAD_ASSERTION_SECRET: ${WORKLOAD_ASSERTION_SECRET:?generate with openssl rand -hex 32}
   # Migrations are the migrate service's job, never a side effect of app boot.
   RUN_MIGRATIONS_ON_START: "false"
   # Bundled MinIO. These are this file's own credentials rather than anything the
@@ -87,24 +87,16 @@ services:
     command: ["web"]
     restart: unless-stopped
     depends_on:
-      migrate:
-        condition: service_completed_successfully
-      storage:
-        condition: service_healthy
+      - api
+    # The web tier holds no database, storage or auth credentials (ADR-079): it
+    # serves the UI and forwards /api/* to the API, signing each request.
     environment:
-      <<: *app-environment
+      NODE_ENV: production
       WEB_PORT: "3000"
-      # Sign-in callbacks, the first-run /setup link and notification email links
-      # are all built from this, so the localhost default breaks a real host.
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?set to the public origin, no trailing slash}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?generate with openssl rand -hex 32}
+      API_INTERNAL_URL: http://api:3001
+      WORKLOAD_ASSERTION_SECRET: ${WORKLOAD_ASSERTION_SECRET:?generate with openssl rand -hex 32}
     ports:
       - "${WEB_PORT:-3000}:3000"
-    # Trust anchors for the built-in signature engine (ADR-069 §5): the CA
-    # certificates your signers' digital IDs chain to, PEM or DER. Deployment
-    # configuration, never an admin setting.
-    volumes:
-      - ./trust:/app/trust:ro
 
   api:
     image: ghcr.io/rbrasier/wayfinder:${WAYFINDER_VERSION:-latest}
@@ -118,8 +110,16 @@ services:
     environment:
       <<: *app-environment
       API_PORT: "3001"
-      # The scheduler heartbeat POSTs the web app's internal tick endpoint.
-      WEB_BASE_URL: http://web:3000
+      # Sign-in callbacks, the first-run /setup link and notification email links
+      # are all built from this, so the localhost default breaks a real host.
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?set to the public origin, no trailing slash}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?generate with openssl rand -hex 32}
+    # Trust anchors for the built-in signature engine (ADR-069 §5): the CA
+    # certificates your signers' digital IDs chain to, PEM or DER. Mounted here
+    # because signing runs in the api since the split (ADR-079). Deployment
+    # configuration, never an admin setting.
+    volumes:
+      - ./trust:/app/trust:ro
 
   # Optional external PDF converter (ADR-067 §3). The default Wayfinder image
   # converts documents itself (ADR-069), so this is only for installs that run

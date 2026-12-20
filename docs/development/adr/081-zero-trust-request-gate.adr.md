@@ -1,6 +1,6 @@
 # ADR-081 — A Zero-Trust Request Gate at the API Boundary
 
-- **Status**: Proposed (scoped by `split-deployment-and-shared-org-backend.prd.md`)
+- **Status**: Accepted — gate implemented in 0.65.0; org resolution is single-org until Part 2 (ADR-080)
 - **Date**: 2026-12-19
 - **Builds on**: ADR-079 (backend in `apps/api`), ADR-080 (org-routed backend),
   ADR-033 (audit log), ADR-060 (request-scoped audit actor)
@@ -31,8 +31,9 @@ returning a `TrustDecision`, unit-tested without HTTP.
 ### 2. Three checks, all required
 
 1. **Workload.** The caller proves it is a Wayfinder workload with a short-lived
-   assertion (HMAC-SHA256, ≤ 60 s, audience `api`, bound to the request host),
-   verified by `IWorkloadAssertionVerifier`. The web tier's middleware adds it
+   assertion (HMAC-SHA256, ≤ 60 s, audience `api`, bound to the request host,
+   issued no more than 60 s ahead of the API's clock), verified by
+   `IWorkloadAssertionVerifier`. The web tier's middleware adds it
    to every proxied request (ADR-079 §3) and its tRPC HTTP client to every SSR
    call. Workers and Lambda handlers mint their own. An assertion alone grants
    **no data access**.
@@ -45,6 +46,14 @@ returning a `TrustDecision`, unit-tested without HTTP.
    auth callbacks, the branding logo, and a flow's inbound trigger (its own
    bearer token, ADR-064 §3). They still require checks 1 and 2; they arrive
    through the web proxy like any other `/api/*` call.
+
+   `/api/trpc/*` is on that allowlist too, because the login, setup and
+   registration pages call public tRPC procedures before a session exists. The
+   gate does not decide for tRPC: each procedure is built on `publicProcedure`
+   or `authenticatedProcedure` and refuses a missing session itself, so the
+   user check for tRPC lives in `server/trpc.ts`, not in the gate. (Amended in
+   0.65.0, when the first running web-to-API request showed the allowlist as
+   first written would have denied the login page.)
 
 Two kinds of caller cannot mint an assertion, and each has one named rule:
 
@@ -117,5 +126,5 @@ still denied and the failure is logged.
 **Negative**
 
 - Every workload (web, workers, Lambda) must mint assertions. Clock skew beyond
-  the 60 s window denies requests, so hosts need NTP.
+  60 s either way denies requests, so hosts need NTP.
 - One more secret to manage, offset by retiring `SCHEDULER_TICK_SECRET`.

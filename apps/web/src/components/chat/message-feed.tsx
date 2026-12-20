@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import type { FeedMessage } from "@/lib/chat/ui-messages";
+import type { FeedMessage } from "@wayfinder/shared";
 import { parseRunStartedMessage, type FlowNode, type SessionMessage } from "@wayfinder/domain";
 import { ConfidenceBar } from "./confidence-bar";
 import { resolveCrossCheckingState } from "./cross-checking-state";
@@ -13,7 +13,7 @@ import { AiTaskOutputCard } from "./ai-task-output-card";
 import { EmailSentCard } from "./email-sent-card";
 import { StepResultCard } from "./step-result-card";
 import { AnalyseResultCard } from "./analyse-result-card";
-import { isResultStepType, stepOutcomeOf } from "@/lib/step-result";
+import { isResultStepType, stepOutcomeOf } from "@wayfinder/shared";
 import { AiTaskReviewPrompt } from "./ai-task-review-prompt";
 import { AutomationStepPending } from "./automation-step-pending";
 import { automationResultView } from "./automation-step-state";

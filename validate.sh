@@ -151,10 +151,10 @@ else
 fi
 
 # Verify CompositeHealthChecker is wired into the API container
-if grep -q "CompositeHealthChecker" apps/api/src/container.ts 2>/dev/null; then
+if grep -q "CompositeHealthChecker" apps/api/src/lib/container.ts 2>/dev/null; then
   pass "CompositeHealthChecker wired in API container"
 else
-  fail "CompositeHealthChecker not found in apps/api/src/container.ts"
+  fail "CompositeHealthChecker not found in apps/api/src/lib/container.ts"
 fi
 
 # ── 10. external service connectivity (WARN only — never blocks CI) ───────────

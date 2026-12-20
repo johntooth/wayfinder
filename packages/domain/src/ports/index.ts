@@ -104,3 +104,5 @@ export * from "./remote-signing-provider";
 export * from "./signature-engine";
 export * from "./pdf-anchor-locator";
 export * from "./pending-extraction-run-source";
+export * from "./workload-assertion-verifier";
+export * from "./org-resolver";

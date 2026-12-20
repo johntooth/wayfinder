@@ -140,3 +140,8 @@ export * from "./drawn-signature";
 export * from "./digital-signature";
 export * from "./contribution-slot";
 export * from "./contribution-documents";
+export * from "./org-binding";
+export * from "./workload-assertion";
+export * from "./trust-decision";
+export * from "./accumulate-insights";
+export * from "./analyse-result-view";

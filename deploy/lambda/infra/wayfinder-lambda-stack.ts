@@ -51,8 +51,12 @@ export interface WayfinderLambdaStackProps extends StackProps {
   readonly documentsBucketName: string;
   /** Secret holding the application environment: auth keys, provider keys. */
   readonly applicationSecretArn: string;
-  /** Shared secret the scheduler tick endpoint checks (SCHEDULER_TICK_SECRET). */
-  readonly schedulerTickSecretArn: string;
+  /**
+   * Secret the web function signs its requests to the API with, and the API
+   * verifies them against (WORKLOAD_ASSERTION_SECRET, ADR-081). A single plain
+   * string of at least 16 characters.
+   */
+  readonly workloadAssertionSecretArn: string;
   /** Public origin of the deployment, e.g. https://wayfinder.example.com. */
   readonly publicBaseUrl: string;
   /**
@@ -113,6 +117,12 @@ export class WayfinderLambdaStack extends Stack {
       requireTLS: true,
     });
 
+    const workloadAssertionSecret = secretsmanager.Secret.fromSecretCompleteArn(
+      this,
+      "WorkloadAssertionSecret",
+      props.workloadAssertionSecretArn,
+    );
+
     const sharedEnvironment: Record<string, string> = {
       NODE_ENV: "production",
       DATABASE_URL: `postgresql://${databaseProxy.endpoint}:${DATABASE_PORT}/wayfinder?sslmode=require`,
@@ -123,8 +133,8 @@ export class WayfinderLambdaStack extends Stack {
       MINIO_USE_SSL: "true",
       // Hosted embeddings only: onnxruntime-node is not in the artefact.
       EMBEDDINGS_PROVIDER: "openai",
-      WEB_BASE_URL: props.publicBaseUrl,
       BETTER_AUTH_URL: props.publicBaseUrl,
+      WORKLOAD_ASSERTION_SECRET: workloadAssertionSecret.secretValue.unsafeUnwrap(),
     };
 
     const defaults = {
@@ -181,14 +191,23 @@ export class WayfinderLambdaStack extends Stack {
       ...defaults,
       entry: join(handlersDirectory, "api.ts"),
       memorySize: 1024,
-      timeout: Duration.seconds(60),
+      // It now runs the chat turn the web function forwards, so it needs the
+      // same ~300 s budget (ADR-079).
+      timeout: Duration.seconds(300),
     });
     grantSecrets(apiFunction);
 
     const apiFunctionUrl = apiFunction.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
-      invokeMode: lambda.InvokeMode.BUFFERED,
+      // The web function proxies the chat turn and the session event stream to
+      // this URL, so a buffered one would hold both until they end.
+      invokeMode: lambda.InvokeMode.RESPONSE_STREAM,
     });
+
+    // The web function is UI-only (ADR-079): it forwards /api/* here, signing each
+    // call. The API function URL is public so CloudFront can reach it for the
+    // webhook route, but the request gate refuses anything unsigned.
+    webFunction.addEnvironment("API_INTERNAL_URL", apiFunctionUrl.url);
 
     const migrateFunction = new nodejs.NodejsFunction(this, "MigrateFunction", {
       ...defaults,
@@ -246,31 +265,19 @@ export class WayfinderLambdaStack extends Stack {
       targets: [new targets.LambdaFunction(retentionTick)],
     });
 
-    // The scheduler needs no function of its own: the firing logic already lives
-    // behind an HTTP endpoint on the web app, secret-protected, so EventBridge
-    // POSTs it directly rather than through a Lambda that would only forward
-    // the call (phase §4.2).
-    const schedulerTickSecret = secretsmanager.Secret.fromSecretCompleteArn(
-      this,
-      "SchedulerTickSecret",
-      props.schedulerTickSecretArn,
-    );
-    const schedulerConnection = new events.Connection(this, "SchedulerTickConnection", {
-      authorization: events.Authorization.apiKey(
-        "x-scheduler-secret",
-        schedulerTickSecret.secretValue,
-      ),
-      description: "Authenticates the scheduled tick against the web app's internal endpoint",
+    // The scheduler runs inside the API now, so it has no web endpoint for
+    // EventBridge to POST: it gets a tick function like the other workers.
+    const schedulerTick = new nodejs.NodejsFunction(this, "SchedulerTickFunction", {
+      ...defaults,
+      entry: join(handlersDirectory, "tick-scheduler.ts"),
+      memorySize: 1024,
+      timeout: Duration.seconds(60),
     });
-    const schedulerDestination = new events.ApiDestination(this, "SchedulerTickDestination", {
-      connection: schedulerConnection,
-      endpoint: `${props.publicBaseUrl}/api/internal/scheduler/tick`,
-      httpMethod: events.HttpMethod.POST,
-    });
+    grantSecrets(schedulerTick);
 
     new events.Rule(this, "SchedulerTickRule", {
       schedule: events.Schedule.rate(Duration.minutes(1)),
-      targets: [new targets.ApiDestination(schedulerDestination)],
+      targets: [new targets.LambdaFunction(schedulerTick)],
     });
 
     const staticAssetsBucket = new s3.Bucket(this, "StaticAssetsBucket", {

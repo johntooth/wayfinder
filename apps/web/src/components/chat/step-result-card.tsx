@@ -5,7 +5,7 @@ import { Bot, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogCloseButton, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { trpc } from "@/trpc/client";
-import type { StepResultField } from "@/lib/step-result";
+import type { StepResultField } from "@wayfinder/shared";
 
 interface StepResultCardProps {
   messageId: string;

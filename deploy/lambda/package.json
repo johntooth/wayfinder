@@ -14,7 +14,6 @@
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
-    "@codegenie/serverless-express": "^4.17.1",
     "aws-cdk-lib": "^2.278.0",
     "constructs": "^10.8.1"
   },

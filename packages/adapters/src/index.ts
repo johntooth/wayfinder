@@ -35,3 +35,4 @@ export * from "./http/index";
 export * from "./factory";
 export * from "./memory/index";
 export * from "./lookups/index";
+export * from "./trust/index";

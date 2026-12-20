@@ -49,10 +49,6 @@ const startGroup = (
 export const startWorkers = (host: WorkerHost, toggles: WorkerToggles): void => {
   if (toggles.SCHEDULER_ENABLED && host.schedulerWorkers.length > 0) {
     startGroup(host, host.schedulerWorkers, "scheduler heartbeat", "Scheduler heartbeat failed to start.");
-  } else if (toggles.SCHEDULER_ENABLED) {
-    host.logger.warn(
-      "Scheduler enabled but not started: set SCHEDULER_TICK_SECRET (the same value on the web app) so scheduled sessions can fire.",
-    );
   }
 
   if (toggles.RETENTION_ENABLED && host.retentionWorkers.length > 0) {

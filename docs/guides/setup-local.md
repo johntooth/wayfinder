@@ -23,7 +23,7 @@ pnpm install
 
 **The default path needs no `.env` editing.** `./restart.sh` seeds `.env` from
 `.env.example`, auto-generates the three secrets it needs
-(`SETTINGS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, `SCHEDULER_TICK_SECRET`), and
+(`SETTINGS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, `WORKLOAD_ASSERTION_SECRET`), and
 starts the app. On first boot with no admin it prints a
 `http://localhost:3000/setup?token=…` link — open it, create the administrator,
 and configure object storage, the AI provider, and a sign-in method **in the

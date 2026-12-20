@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { coalesceValue, parseNumeric } from "@wayfinder/domain";
 import type { FieldReport, FieldReportSessionRow } from "@wayfinder/domain";
-import type { SessionSummary } from "@wayfinder/application";
+import type { SessionSummary } from "@/trpc/router-types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {

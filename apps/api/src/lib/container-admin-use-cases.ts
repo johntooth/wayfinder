@@ -1,0 +1,125 @@
+import {
+  AddGroupMember,
+  AssignUserRole,
+  CreateBudget,
+  CreateGroup,
+  CreateRole,
+  CreateUser,
+  DeleteAllErrors,
+  DeleteBudget,
+  DeleteGroup,
+  DeleteRole,
+  DeleteUser,
+  FailJob,
+  GetFeatureFlag,
+  GetUsageSummary,
+  IsFeatureEnabled,
+  IsFeatureEnabledForUser,
+  ListBudgets,
+  ListErrors,
+  ListFeatureFlags,
+  ListGroupMembers,
+  ListGroups,
+  ListJobs,
+  ListManageableGroups,
+  ListRoles,
+  ListUsers,
+  ListUsersForRole,
+  LogAuditEvent,
+  LogError,
+  PingJob,
+  RegisterJob,
+  RemoveGroupMember,
+  RemoveUserRole,
+  RenameRole,
+  ResolveGroupAuthorization,
+  SetFeatureFlagRoles,
+  SetGroupMemberRole,
+  SetWelcomeTourCompleted,
+  TrackUsage,
+  UpdateBudget,
+  UpdateErrorStatus,
+  UpdateGroup,
+  UpdateRolePermissions,
+  UpdateUser,
+  UpsertFeatureFlag,
+} from "@wayfinder/application";
+import type {
+  IAuditLogger,
+  IBudgetRepository,
+  IErrorLogRepository,
+  IErrorLogger,
+  IFeatureFlagRepository,
+  IFeatureFlagRoleRepository,
+  IGroupRepository,
+  IJobRepository,
+  IRoleRepository,
+  IUsageRepository,
+  IUserRepository,
+  IUserRoleRepository,
+} from "@wayfinder/domain";
+
+export interface AdminUseCaseDependencies {
+  readonly auditLogger: IAuditLogger;
+  readonly budgets: IBudgetRepository;
+  readonly errorLogger: IErrorLogger;
+  readonly errorLogs: IErrorLogRepository;
+  readonly featureFlagRoles: IFeatureFlagRoleRepository;
+  readonly featureFlags: IFeatureFlagRepository;
+  readonly groups: IGroupRepository;
+  readonly jobRepo: IJobRepository;
+  readonly roles: IRoleRepository;
+  readonly usageRepo: IUsageRepository;
+  readonly userRoles: IUserRoleRepository;
+  readonly users: IUserRepository;
+}
+
+// The single-purpose use cases that are one repository each: user, role, group,
+// feature-flag, error, usage, job and budget administration. Kept apart from
+// container.ts so that file stays a wiring list for the cross-cutting graphs.
+export const buildAdminUseCases = ({ auditLogger, budgets, errorLogger, errorLogs, featureFlagRoles, featureFlags, groups, jobRepo, roles, usageRepo, userRoles, users }: AdminUseCaseDependencies) => ({
+  createUser: new CreateUser(users),
+  updateUser: new UpdateUser(users, userRoles, roles),
+  setWelcomeTourCompleted: new SetWelcomeTourCompleted(users),
+  deleteUser: new DeleteUser(users, userRoles, roles),
+  listUsers: new ListUsers(users),
+  logError: new LogError(errorLogger),
+  listErrors: new ListErrors(errorLogs),
+  updateErrorStatus: new UpdateErrorStatus(errorLogs),
+  deleteAllErrors: new DeleteAllErrors(errorLogs),
+  logAuditEvent: new LogAuditEvent(auditLogger),
+  getFeatureFlag: new GetFeatureFlag(featureFlags),
+  isFeatureEnabled: new IsFeatureEnabled(featureFlags),
+  isFeatureEnabledForUser: new IsFeatureEnabledForUser(featureFlags, featureFlagRoles, userRoles),
+  setFeatureFlagRoles: new SetFeatureFlagRoles(featureFlags, featureFlagRoles),
+  upsertFeatureFlag: new UpsertFeatureFlag(featureFlags),
+  listFeatureFlags: new ListFeatureFlags(featureFlags),
+  listRoles: new ListRoles(roles),
+  createRole: new CreateRole(roles),
+  renameRole: new RenameRole(roles),
+  deleteRole: new DeleteRole(roles),
+  updateRolePermissions: new UpdateRolePermissions(roles),
+  assignUserRole: new AssignUserRole(roles, userRoles),
+  removeUserRole: new RemoveUserRole(roles, userRoles),
+  listUsersForRole: new ListUsersForRole(roles, userRoles),
+  createGroup: new CreateGroup(groups),
+  updateGroup: new UpdateGroup(groups),
+  deleteGroup: new DeleteGroup(groups),
+  listGroups: new ListGroups(groups),
+  listManageableGroups: new ListManageableGroups(groups),
+  listGroupMembers: new ListGroupMembers(groups),
+  addGroupMember: new AddGroupMember(groups),
+  setGroupMemberRole: new SetGroupMemberRole(groups),
+  removeGroupMember: new RemoveGroupMember(groups),
+  resolveGroupAuthorization: new ResolveGroupAuthorization(groups),
+  trackUsage: new TrackUsage(usageRepo),
+  getUsageSummary: new GetUsageSummary(usageRepo),
+  registerJob: new RegisterJob(jobRepo),
+  pingJob: new PingJob(jobRepo),
+  failJob: new FailJob(jobRepo),
+  listJobs: new ListJobs(jobRepo),
+  createBudget: new CreateBudget(budgets),
+  updateBudget: new UpdateBudget(budgets),
+  deleteBudget: new DeleteBudget(budgets),
+  listBudgets: new ListBudgets(budgets),
+});

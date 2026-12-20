@@ -93,9 +93,8 @@ jobs:
       LANGFUSE_HOST: ""
       SETUP_TOKEN: ""
       N8N_WEBHOOK_SECRET: ""
-      # Lets the authenticated scheduler-tick spec reach the durable-claim path
-      # (otherwise the endpoint short-circuits with 503 before claimDue runs).
-      SCHEDULER_TICK_SECRET: e2e-scheduler-tick-secret
+      # Shared by the web app (signs) and the API (verifies) — ADR-081.
+      WORKLOAD_ASSERTION_SECRET: e2e-workload-assertion-secret
       # Migrations run as their own step (`pnpm db:migrate`), so the app must not
       # repeat them on boot — the deployment pattern ADR-047 prescribes, and it
       # keeps seconds off every app start here.
@@ -114,6 +113,7 @@ jobs:
       MOCKS_PORT: "4001"
       USE_REAL_AI: ${{ inputs.use_real_ai == true && 'true' || 'false' }}
       BASE_URL: http://localhost:3000
+      API_INTERNAL_URL: http://localhost:3001
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -197,9 +197,21 @@ jobs:
       - name: Build app
         run: pnpm --filter @wayfinder/web build
 
+      # The API holds the database, auth and workers; the web app only proxies to
+      # it, so both must be up before any spec runs.
+      - name: Build API
+        run: pnpm --filter @wayfinder/api build
+
       # Tee to a file as well as the log: the "Start app" step finishes as soon as
       # the process is backgrounded, so anything the server prints afterwards is
       # otherwise lost — including whatever it was doing when a boot hang starts.
+      - name: Start API
+        run: pnpm --filter @wayfinder/api start > /tmp/api.log 2>&1 &
+
+      - name: Wait for API to be ready
+        run: ./node_modules/.bin/wait-on http://localhost:3001/health --timeout 120000
+        working-directory: apps/web/e2e
+
       - name: Start app
         run: pnpm --filter @wayfinder/web start > /tmp/app.log 2>&1 &
 
@@ -212,7 +224,7 @@ jobs:
       # second, misleading error on top of the real one.
       - name: Dump app log on boot failure
         if: failure()
-        run: tail -n 300 /tmp/app.log || true
+        run: tail -n 300 /tmp/app.log /tmp/api.log || true
 
       # Each shard emits a machine-readable "blob" report; the report job below
       # merges every shard's blob into one HTML report and one results.json.
@@ -229,7 +241,7 @@ jobs:
       # its own log is the only place that says why.
       - name: Dump app log on test failure
         if: failure()
-        run: tail -n 300 /tmp/app.log || true
+        run: tail -n 300 /tmp/app.log /tmp/api.log || true
 
       - name: Upload blob report
         if: always()
@@ -297,6 +309,8 @@ jobs:
       MOCKS_PORT: "4001"
       MOCK_PKI_APP_ORIGIN: http://localhost:3000
       BASE_URL: http://localhost:3000
+      WORKLOAD_ASSERTION_SECRET: e2e-workload-assertion-secret
+      API_INTERNAL_URL: http://localhost:3001
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -337,6 +351,18 @@ jobs:
       - name: Build app
         run: pnpm --filter @wayfinder/web build
 
+      # The API holds the database, auth and workers; the web app only proxies to
+      # it, so both must be up before any spec runs.
+      - name: Build API
+        run: pnpm --filter @wayfinder/api build
+
+      - name: Start API in PKI mode
+        run: pnpm --filter @wayfinder/api start > /tmp/api.log 2>&1 &
+
+      - name: Wait for API to be ready
+        run: ./node_modules/.bin/wait-on http://localhost:3001/health --timeout 120000
+        working-directory: apps/web/e2e
+
       - name: Start app in PKI mode
         run: pnpm --filter @wayfinder/web start > /tmp/app.log 2>&1 &
 
@@ -346,7 +372,7 @@ jobs:
 
       - name: Dump app log on boot failure
         if: failure()
-        run: tail -n 300 /tmp/app.log || true
+        run: tail -n 300 /tmp/app.log /tmp/api.log || true
 
       # Blob, like the shards, so these results merge into the same report. Run
       # under its own job they were passing or failing entirely outside the
@@ -367,7 +393,7 @@ jobs:
       - name: Dump app and mocks logs on test failure
         if: failure()
         run: |
-          tail -n 300 /tmp/app.log || true
+          tail -n 300 /tmp/app.log /tmp/api.log || true
           tail -n 100 /tmp/mocks.log || true
 
       - name: Upload traces and videos (failures only)

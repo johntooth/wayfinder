@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { AnalyseResult } from "@wayfinder/application";
+import type { AnalyseResult } from "@wayfinder/domain";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AnalyseOverrideDialog } from "./analyse-override-dialog";

@@ -29,75 +29,28 @@ import {
   type SlotStatus,
   type Verdict,
 } from "@wayfinder/domain";
+import type {
+  AnalyseDocumentView,
+  AnalyseExcludedDocument,
+  AnalyseFindingView,
+  AnalyseResult,
+  AnalyseVerdictView,
+  ContributionView,
+} from "@wayfinder/domain";
 import type { EditRecordField } from "../extraction/edit-record-field";
 import type { WriteEvidenceTable } from "./write-evidence-table";
 import { buildAnalyseStepOutput } from "./analyse-step-output";
 import type { WithholdCrossOrganisationContributions } from "./withhold-cross-organisation-contributions";
 
-export interface AnalyseVerdictView {
-  ruleId: string;
-  description: string;
-  severity: RuleSeverity;
-  verdict: Verdict | null;
-  confidence: number;
-  rationale: string;
-  sourceRef?: FieldSourceRef;
-  // What a person's correction replaced, so the original finding stays visible.
-  previous?: PreviousFieldFinding;
-  humanCorrected: boolean;
-  needsReview: boolean;
-}
+export type {
+  AnalyseDocumentView,
+  AnalyseExcludedDocument,
+  AnalyseFindingView,
+  AnalyseResult,
+  AnalyseVerdictView,
+  ContributionView,
+};
 
-// Where a case-wide analysis's document or finding came from: the slot and the
-// session that filled it (ADR-076).
-export interface ContributionView {
-  slot: string;
-  label: string;
-  sessionId: string;
-}
-
-export type AnalyseFindingView = Finding & { contributions: ContributionView[] };
-
-export interface AnalyseDocumentView {
-  recordId: string;
-  documentId: string;
-  filename: string;
-  // Null for a document of the analysing session's own.
-  contribution: ContributionView | null;
-  extracted: ExtractionFieldResult[];
-  verdicts: AnalyseVerdictView[];
-}
-
-export interface AnalyseExcludedDocument {
-  documentId: string;
-  filename: string;
-  status: ExtractionDocument["status"];
-  error: string | null;
-}
-
-export interface AnalyseResult {
-  run: Pick<
-    ExtractionRun,
-    | "id"
-    | "status"
-    | "flowVersionId"
-    | "stages"
-    | "modelStamp"
-    | "doneCount"
-    | "failedCount"
-    | "unreadableCount"
-  >;
-  rules: AnalyseRule[];
-  reviewThreshold: number;
-  documents: AnalyseDocumentView[];
-  // Coverage: the documents that were not analysed, and why.
-  excluded: AnalyseExcludedDocument[];
-  // Coverage by contribution: each slot the step reads and the documents it
-  // supplied, a missing slot included with none.
-  contributions: ContributionCoverage[];
-  // What holds across documents, computed rather than judged (ADR-074).
-  findings: AnalyseFindingView[];
-}
 
 export interface AnalyseStepRef {
   sessionId: string;

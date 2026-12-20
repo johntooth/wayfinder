@@ -62,7 +62,7 @@ docker compose up -d      # Postgres + SeaweedFS object storage (skip if you bri
 
 `restart.sh` seeds `.env` from `.env.example` and auto-generates the three
 secrets it needs (`SETTINGS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, and
-`SCHEDULER_TICK_SECRET`, without which scheduled sessions never fire);
+`WORKLOAD_ASSERTION_SECRET`, which the web app signs its API requests with);
 `DATABASE_URL` ships a working default. On first boot with no admin, the app
 prints a clickable `/setup?token=…` link to the server log.
 

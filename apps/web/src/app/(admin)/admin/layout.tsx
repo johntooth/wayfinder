@@ -5,9 +5,9 @@ import { LoginNoticeGate } from "@/components/login-notice/login-notice-gate";
 import { SetupWizardMount } from "@/components/onboarding/setup-wizard-mount";
 import { SidebarProvider } from "@/components/sidebar-context";
 import { createServerHelpers } from "@/trpc/server";
+import { fetchAdminViewer } from "@/lib/admin-page-guard";
 import { resolveServerPrincipal } from "@/lib/server-principal";
-import { canOpenAdminArea, hasAnyAdminArea } from "@/lib/admin-areas";
-import { createServerTrpcContext } from "@/server/server-context";
+import { canOpenAdminArea, hasAnyAdminArea } from "@wayfinder/shared";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const { hasSessionCookie, principal } = await resolveServerPrincipal();
@@ -29,7 +29,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   // Open to Global Admins and to anyone holding an admin area key (ADR-066).
   // Everyone else (including flow owners who followed a stale /admin link) is
   // sent to their own workspace. Each page then checks its own area.
-  const viewer = await createServerTrpcContext();
+  const viewer = await fetchAdminViewer();
   if (!hasAnyAdminArea(viewer)) {
     redirect("/");
   }

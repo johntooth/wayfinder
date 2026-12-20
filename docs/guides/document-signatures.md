@@ -55,7 +55,7 @@ use.
 
 **Trust anchors are deployment configuration**, never an admin setting: put
 the CA certificates your signers' digital IDs chain to (PEM or DER) in
-`./trust`. `docker-compose.prod.yml` mounts it read-only into the web service
+`./trust`. `docker-compose.prod.yml` mounts it read-only into the api service
 (`/app/trust`) for the built-in engine and into the `dss` service for the
 external one. Whoever controls that list controls what counts as a valid
 signature — the same split as `PKI_TRUSTED_PROXY_IPS` (ADR-042 §1).

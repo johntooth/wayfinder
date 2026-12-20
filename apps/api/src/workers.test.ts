@@ -103,17 +103,6 @@ describe("startWorkers", () => {
     expect(logged).toEqual([]);
   });
 
-  it("warns when the scheduler is enabled but no worker was wired", () => {
-    const host = makeHost();
-
-    startWorkers(host, { ...allEnabled, RETENTION_ENABLED: false, EXTRACTION_WORKER_ENABLED: false });
-
-    expect(host.logger.warn).toHaveBeenCalledWith(
-      "Scheduler enabled but not started: set SCHEDULER_TICK_SECRET (the same value on the web app) so scheduled sessions can fire.",
-    );
-    expect(logged).toEqual([]);
-  });
-
   it("does not warn when retention is enabled but no worker was wired", () => {
     const host = makeHost();
 

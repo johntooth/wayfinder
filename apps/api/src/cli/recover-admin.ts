@@ -38,7 +38,7 @@ import {
   parseSiemConfig,
   type SiemConfig,
 } from "@wayfinder/domain";
-import { loadEnv } from "../env.js";
+import { serverEnv } from "~api/lib/env";
 
 interface Arguments {
   readonly email: string;
@@ -97,7 +97,7 @@ const main = async (): Promise<number> => {
     return 2;
   }
 
-  const env = loadEnv();
+  const env = serverEnv();
   const database = createDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
   const logger = new PinoLogger(env.NODE_ENV !== "production");
 
@@ -131,7 +131,7 @@ const main = async (): Promise<number> => {
       getAuth: async () =>
         createAuth(database, {
           secret: process.env.BETTER_AUTH_SECRET ?? "admin-recovery-cli",
-          baseURL: process.env.BETTER_AUTH_URL ?? env.WEB_BASE_URL,
+          baseURL: env.BETTER_AUTH_URL,
           adminSeedEmail: undefined,
           authMethod: { type: "email-password" },
           // The defaults already say "email + password on, nothing else", which

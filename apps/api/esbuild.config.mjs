@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 // The workspace packages are consumed as TypeScript source — `@wayfinder/adapters`
@@ -28,6 +29,7 @@ await build({
   entryPoints: ["src/index.ts", "src/cli/migrate.ts"],
   outdir: "dist",
   bundle: true,
+  alias: { "~api": fileURLToPath(new URL("./src", import.meta.url)) },
   platform: "node",
   target: "node20",
   format: "esm",

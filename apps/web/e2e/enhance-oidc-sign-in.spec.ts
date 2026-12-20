@@ -82,6 +82,9 @@ test.describe('Enhance: OIDC sign-in', () => {
       await expect(page.locator('#profile-email')).toHaveValue(email);
       await page.screenshot({ path: 'screenshots/oidc-signed-in.png', fullPage: true });
 
+      // A newly registered user meets the first-login welcome tour (ADR-056),
+      // whose modal covers the account menu.
+      await page.getByTestId('welcome-tour').getByRole('button', { name: 'Skip for now' }).click();
       await openAccountMenu(page);
       const providerLogout = page.waitForRequest((request) => request.url().includes('/oidc/logout'));
       await page.getByRole('menuitem', { name: /sign out/i }).click();

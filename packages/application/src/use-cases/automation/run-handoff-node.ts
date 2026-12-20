@@ -48,7 +48,7 @@ import {
   type TemplateField,
   type TriggerInput,
 } from "@wayfinder/domain";
-import { accumulateInsights } from "../../services/accumulate-insights";
+import { accumulateInsights } from "@wayfinder/domain";
 import { resolveFieldValues } from "../../services/resolve-field-values";
 import type { CarryHandoffDocuments } from "./carry-handoff-documents";
 import type { SettleWaitingHandoffs } from "./settle-waiting-handoffs";

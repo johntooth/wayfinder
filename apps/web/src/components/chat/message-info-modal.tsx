@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Info } from "lucide-react";
-import { accumulateInsights } from "@wayfinder/application";
+import { accumulateInsights } from "@wayfinder/domain";
 import type { SessionMessage } from "@wayfinder/domain";
 import { Button } from "@/components/ui/button";
 import {

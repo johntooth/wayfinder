@@ -1,21 +1,24 @@
 import { cookies } from "next/headers";
-import { IMPERSONATION_COOKIE_NAME, type ResolvedSession } from "@wayfinder/adapters";
-import { getContainer } from "./container";
+import { createApiClient } from "@/trpc/server";
 
 export interface ServerPrincipal {
   // Distinguishes "never signed in" from "session no longer resolves", which the
   // layouts send to different destinations.
   readonly hasSessionCookie: boolean;
-  readonly principal: ResolvedSession | null;
+  readonly principal: {
+    readonly userId: string;
+    readonly isAdmin: boolean;
+    readonly impersonatorId: string | null;
+  } | null;
 }
 
 /**
- * Resolves the principal for a server component or layout, reading both cookies
- * (ADR-059 §3b).
+ * Resolves the principal for a server component or layout by asking the API,
+ * which reads both cookies (ADR-059 §3b). The web tier holds no session store of
+ * its own (ADR-079 §2).
  *
  * Server components resolve independently of the tRPC context, so this exists to
- * stop the four call sites drifting: one of them reading only the session cookie
- * would render the admin's own view under a banner naming someone else.
+ * stop the call sites drifting.
  */
 export const resolveServerPrincipal = async (): Promise<ServerPrincipal> => {
   const cookieStore = await cookies();
@@ -25,9 +28,10 @@ export const resolveServerPrincipal = async (): Promise<ServerPrincipal> => {
 
   if (!sessionCookie?.value) return { hasSessionCookie: false, principal: null };
 
-  const principal = await getContainer().resolveSession(
-    sessionCookie.value,
-    cookieStore.get(IMPERSONATION_COOKIE_NAME)?.value ?? null,
-  );
-  return { hasSessionCookie: true, principal };
+  const viewer = await createApiClient().user.viewer.query();
+  if (!viewer.authenticated || viewer.userId === null) return { hasSessionCookie: true, principal: null };
+  return {
+    hasSessionCookie: true,
+    principal: { userId: viewer.userId, isAdmin: viewer.isAdmin, impersonatorId: viewer.impersonatorId },
+  };
 };

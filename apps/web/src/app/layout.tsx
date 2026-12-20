@@ -7,7 +7,7 @@ import { NavigationProgress } from "@/components/navigation-progress";
 import { ImpersonationBanner } from "@/components/impersonation/impersonation-banner";
 import { SiteBanner } from "@/components/site-banner";
 import { buildBrandStyleSheet } from "@/lib/brand-style";
-import { getContainer } from "@/lib/container";
+import { createApiClient } from "@/trpc/server";
 import { TrpcProvider } from "@/trpc/Provider";
 import "@/styles/globals.css";
 
@@ -37,9 +37,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // The brand is admin-configured at runtime (ADR-061), so the layout must render
   // per request rather than be prerendered with whatever was set at build time.
   await connection();
-  const brandStyleSheet = buildBrandStyleSheet(
-    await getContainer().runtimeConfig.getBrandingConfig(),
-  );
+  const brandStyleSheet = buildBrandStyleSheet(await createApiClient().settings.getBranding.query());
 
   return (
     <html

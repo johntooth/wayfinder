@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     // Bundler resolution, matching tsconfig.base.json: the workspace packages
     // publish `./src/index.ts` through their exports map, and the deployment
     // artefact is bundled. Typechecking here is the drift detector for handlers
@@ -19,7 +19,9 @@
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
-    "types": ["node"]
+    "types": ["node"],
+    // The api app's own alias; esbuild reads it from here when bundling.
+    "paths": { "~api/*": ["../../apps/api/src/*"] }
   },
   // The api app's ambient Express augmentation (`req.validated`) is part of its
   // own compilation; typechecking its routes from here needs it too.

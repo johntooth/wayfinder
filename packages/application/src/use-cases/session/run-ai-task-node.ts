@@ -25,7 +25,7 @@ import {
   type UnresolvedReference,
 } from "@wayfinder/domain";
 import { buildAiTaskResultSchema, type AiTaskResult, type DocumentData } from "@wayfinder/shared";
-import { accumulateInsights } from "../../services/accumulate-insights";
+import { accumulateInsights } from "@wayfinder/domain";
 import { resolveFieldValues } from "../../services/resolve-field-values";
 import type { SessionReferenceReporter } from "../../services/session-reference-reporter";
 import { SUBJECT_DESCRIPTION_KEY, SUBJECT_NODE_ID_KEY } from "../approvals/approval-record-keys";

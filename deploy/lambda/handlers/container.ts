@@ -1,17 +1,5 @@
-// One container per execution environment, reused across warm invocations —
-// the same lazy-singleton shape `apps/web/src/lib/container.ts` already uses,
-// applied to the api container (ADR-056 §5).
-//
-// Every handler goes through here rather than calling buildContainer itself, so
-// a cold start pays for the wiring once and a warm one pays nothing.
+// One container per execution environment, reused across warm invocations
+// (ADR-056 §5). The api container memoises itself, so this only re-exports it:
+// every handler goes through here, and a cold start pays for the wiring once.
 
-import { buildContainer, type Container } from "../../../apps/api/src/container.js";
-import { loadEnv } from "../../../apps/api/src/env.js";
-
-let container: Container | null = null;
-
-export const getContainer = (): Container => {
-  if (container) return container;
-  container = buildContainer(loadEnv());
-  return container;
-};
+export { getContainer } from "../../../apps/api/src/lib/container.js";

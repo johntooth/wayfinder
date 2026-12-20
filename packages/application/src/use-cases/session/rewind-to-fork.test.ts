@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { accumulateInsights } from "../../services/accumulate-insights";
+import { accumulateInsights } from "@wayfinder/domain";
 import { domainError, err, ok } from "@wayfinder/domain";
 import type {
   FlowEdge,

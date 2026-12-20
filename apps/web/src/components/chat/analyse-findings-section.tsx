@@ -1,4 +1,4 @@
-import type { AnalyseResult } from "@wayfinder/application";
+import type { AnalyseResult } from "@wayfinder/domain";
 import { contributionCoverageViews, findingViews } from "./analyse-findings-model";
 
 interface AnalyseFindingsSectionProps {

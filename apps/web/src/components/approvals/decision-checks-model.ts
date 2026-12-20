@@ -1,4 +1,4 @@
-import type { DecisionChecks, SeparationNotice } from "@wayfinder/application";
+import type { DecisionChecks, SeparationNotice } from "@/trpc/router-types";
 
 export interface DecisionChecksNotice {
   // Reasons the approver may not decide; the confirm button is held while any remain.

@@ -52,3 +52,6 @@ apps/web/e2e/playwright/.seed/
 apps/web/e2e/node_modules/
 # Throwaway local config used by the /e2e-cc-web sandbox recipe — never committed
 apps/web/e2e/playwright.local.config.ts
+
+# Embedding model cache the e2e setup downloads (EMBEDDINGS_CACHE_DIR)
+.hf-cache/

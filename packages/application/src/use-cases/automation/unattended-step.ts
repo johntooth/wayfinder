@@ -7,7 +7,7 @@ import {
   type SessionSchedule,
   type SessionStepOutput,
 } from "@wayfinder/domain";
-import { accumulateInsights } from "../../services/accumulate-insights";
+import { accumulateInsights } from "@wayfinder/domain";
 import type { ScheduleNodeEventInput } from "../scheduling/schedule-node-event";
 import type { ApplyAutoNodeResultInput, ApplyAutoNodeResultOutput } from "../session/apply-auto-node-result";
 import type { RunAiTaskNodeInput, RunAiTaskNodeOutput } from "../session/run-ai-task-node";
