@@ -15,6 +15,11 @@ const databaseUrl =
 
 process.env.DATABASE_URL = databaseUrl;
 process.env.SETTINGS_ENCRYPTION_KEY ??= "0".repeat(64);
+// The api container now owns auth and the trust gate (ADR-079, ADR-081), so its
+// env requires both; on a deployed function they come from the app secret and
+// the shared function environment.
+process.env.BETTER_AUTH_SECRET ??= "integration-test-auth-secret-32-chars";
+process.env.WORKLOAD_ASSERTION_SECRET ??= "integration-test-workload-assertion";
 // Retention is opt-in; the tick handler has nothing to drive without it.
 process.env.RETENTION_ENABLED = "true";
 process.env.EXTRACTION_WORKER_ENABLED = "true";

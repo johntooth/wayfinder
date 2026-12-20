@@ -65,3 +65,20 @@ tests above are the guard.
   `EventSource` reconnects on its own, to the replacement process.
 - The Lambda stream bridge was not changed: it uses `pipeline`, which already
   cancels the upstream body when the response stream errors.
+
+### Found while running the CI suites locally
+
+CI has not run on this pull request, so its e2e, PKI and Lambda jobs were run
+against a local stack instead.
+
+| # | Failure | Root cause | Fix |
+|---|---|---|---|
+| 3 | Lambda integration tests: 5 of 8 fail with a `ZodError` | The api container now owns auth and the trust gate, so its env requires `BETTER_AUTH_SECRET` and `WORKLOAD_ASSERTION_SECRET`; the test and CI job supplied neither. Deployed functions get both | Test defaults both, like `SETTINGS_ENCRYPTION_KEY` |
+| 4 | Lambda `npm audit --audit-level=high` fails (critical `cross-spawn`, high `minimatch`) | New advisories; main fails the same audit | `npm audit fix` on `deploy/lambda/package-lock.json` only; lockfile-only, every Lambda job step re-run green |
+| 5 | `auth-username-password.spec.ts:21` | With OIDC configured, `/^sign in/i` also matches "Sign in with …" | Exact name |
+| 6 | `enhance-oidc-sign-in.spec.ts:69` | A new user's welcome tour covers the account menu | Skip the tour first |
+| 7 | `phase-off-system-approval.spec.ts:91` | Takes the first approved row, which another spec's approval can occupy | Row found by its seeded session |
+
+Failures 5–7 fail identically on `main` (the same full suite run against main
+on a fresh database: 165 passed, the same 3 failed). They have failed in CI on
+main since `785d40e`.
