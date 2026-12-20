@@ -31,8 +31,9 @@ returning a `TrustDecision`, unit-tested without HTTP.
 ### 2. Three checks, all required
 
 1. **Workload.** The caller proves it is a Wayfinder workload with a short-lived
-   assertion (HMAC-SHA256, ≤ 60 s, audience `api`, bound to the request host),
-   verified by `IWorkloadAssertionVerifier`. The web tier's middleware adds it
+   assertion (HMAC-SHA256, ≤ 60 s, audience `api`, bound to the request host,
+   issued no more than 60 s ahead of the API's clock), verified by
+   `IWorkloadAssertionVerifier`. The web tier's middleware adds it
    to every proxied request (ADR-079 §3) and its tRPC HTTP client to every SSR
    call. Workers and Lambda handlers mint their own. An assertion alone grants
    **no data access**.
@@ -125,5 +126,5 @@ still denied and the failure is logged.
 **Negative**
 
 - Every workload (web, workers, Lambda) must mint assertions. Clock skew beyond
-  the 60 s window denies requests, so hosts need NTP.
+  60 s either way denies requests, so hosts need NTP.
 - One more secret to manage, offset by retiring `SCHEDULER_TICK_SECRET`.

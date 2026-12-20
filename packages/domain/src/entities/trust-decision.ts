@@ -1,5 +1,6 @@
 import type { OrgBinding } from "./org-binding";
 import {
+  MAX_WORKLOAD_ASSERTION_CLOCK_SKEW_SECONDS,
   MAX_WORKLOAD_ASSERTION_LIFETIME_SECONDS,
   WORKLOAD_ASSERTION_AUDIENCE,
   type WorkloadAssertion,
@@ -39,6 +40,7 @@ export type TrustDenialReason =
   | "ASSERTION_MISSING"
   | "ASSERTION_INVALID"
   | "ASSERTION_EXPIRED"
+  | "ASSERTION_NOT_YET_VALID"
   | "ASSERTION_LIFETIME_EXCESSIVE"
   | "ASSERTION_AUDIENCE_MISMATCH"
   | "ASSERTION_HOST_MISMATCH"
@@ -63,6 +65,9 @@ const assertionDenial = (
   input: TrustInput,
 ): TrustDenialReason | undefined => {
   if (assertion.expiresAt <= input.nowSeconds) return "ASSERTION_EXPIRED";
+  if (assertion.issuedAt - input.nowSeconds > MAX_WORKLOAD_ASSERTION_CLOCK_SKEW_SECONDS) {
+    return "ASSERTION_NOT_YET_VALID";
+  }
   if (assertion.expiresAt - assertion.issuedAt > MAX_WORKLOAD_ASSERTION_LIFETIME_SECONDS) {
     return "ASSERTION_LIFETIME_EXCESSIVE";
   }

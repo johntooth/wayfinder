@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { Container } from "~api/lib/container";
+import { forwardRejections } from "~api/lib/forward-rejections";
 
 const callbackSchema = z.object({
   correlationId: z.string().optional(),
@@ -18,7 +19,7 @@ export const buildWebhooksRouter = (container: Container): Router => {
 
   router.post(
     "/n8n/:sessionId",
-    async (req: Request, res: Response): Promise<void> => {
+    forwardRejections(async (req: Request, res: Response): Promise<void> => {
       const parsed = callbackSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: "Malformed callback body." });
@@ -46,7 +47,7 @@ export const buildWebhooksRouter = (container: Container): Router => {
       }
 
       res.status(200).json({ data: { applied: true, advanced: result.data.advanced } });
-    },
+    }),
   );
 
   return router;

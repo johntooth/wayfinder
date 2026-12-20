@@ -2,7 +2,7 @@
 # One image, three jobs. The platform picks which by passing a command:
 #
 #   docker run … wayfinder            # web (the default)
-#   docker run … wayfinder api        # scheduler + extraction workers
+#   docker run … wayfinder api        # backend: tRPC, auth, routes, workers
 #   docker run … wayfinder migrate    # apply migrations, then exit
 #
 # Anything else is executed verbatim, so `docker run … wayfinder bash` still

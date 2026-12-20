@@ -49,6 +49,13 @@ describe("workload assertion token", () => {
     expect(await verifyWorkloadAssertionToken("", ["secret"])).toBeUndefined();
   });
 
+  // A base64url segment one character past a multiple of four cannot be decoded,
+  // and `atob` throws on it rather than returning nothing.
+  it("rejects a segment whose length no base64 encoding produces, without throwing", async () => {
+    await expect(verifyWorkloadAssertionToken("A.A", ["secret"])).resolves.toBeUndefined();
+    await expect(verifyWorkloadAssertionToken("eyJ9.AAAAA", ["secret"])).resolves.toBeUndefined();
+  });
+
   it("rejects everything when no secret is configured", async () => {
     const token = await signWorkloadAssertionToken("secret", claims);
 

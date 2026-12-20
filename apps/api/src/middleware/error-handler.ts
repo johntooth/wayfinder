@@ -15,5 +15,13 @@ export const errorHandler =
       metadata: { method: req.method },
     });
 
-    res.status(500).json({ error: { code: "INTERNAL_ERROR", message } });
+    // A stream that fails part-way has already sent its status; all that is left
+    // is to end it.
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
+    // The message stays in the error log. Failures from the trust gate land here,
+    // so the caller may have proved nothing about who they are.
+    res.status(500).json({ error: { code: "INTERNAL_ERROR" } });
   };

@@ -73,6 +73,32 @@ describe("decideTrust on a session route", () => {
     expect(decision).toMatchObject({ allowed: false, reason: "ASSERTION_LIFETIME_EXCESSIVE" });
   });
 
+  // Lifetime alone does not bound a token whose issue time lies ahead: one dated
+  // an hour out would stay valid for that hour.
+  it("denies an assertion issued further ahead than the allowed clock skew", () => {
+    const decision = decideTrust({
+      ...allowedRequest,
+      assertion: {
+        kind: "verified",
+        assertion: { ...freshAssertion, issuedAt: now + 3_600, expiresAt: now + 3_660 },
+      },
+    });
+
+    expect(decision).toMatchObject({ allowed: false, reason: "ASSERTION_NOT_YET_VALID" });
+  });
+
+  it("allows an assertion issued slightly ahead, within the allowed clock skew", () => {
+    const decision = decideTrust({
+      ...allowedRequest,
+      assertion: {
+        kind: "verified",
+        assertion: { ...freshAssertion, issuedAt: now + 60, expiresAt: now + 120 },
+      },
+    });
+
+    expect(decision).toMatchObject({ allowed: true });
+  });
+
   it("denies an assertion minted for another audience", () => {
     const decision = decideTrust({
       ...allowedRequest,

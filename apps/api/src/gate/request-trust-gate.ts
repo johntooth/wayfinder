@@ -41,6 +41,7 @@ const DENIAL_STATUS: Record<TrustDenialReason, number> = {
   ASSERTION_MISSING: 401,
   ASSERTION_INVALID: 401,
   ASSERTION_EXPIRED: 401,
+  ASSERTION_NOT_YET_VALID: 401,
   ASSERTION_LIFETIME_EXCESSIVE: 401,
   ASSERTION_AUDIENCE_MISMATCH: 401,
   ASSERTION_HOST_MISMATCH: 401,
@@ -124,7 +125,7 @@ const recordDenial = async (
 // which owns every allow/deny rule. A denial is audited and never silently dropped;
 // if the audit write itself fails the request is still denied.
 export const requestTrustGate = (dependencies: TrustGateDependencies): RequestHandler => {
-  const requestTrustGateHandler = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
+  const evaluate = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
     const routeKind = classifyRoute(request.method, request.originalUrl);
     const assertion =
       routeKind === "webhook" ? ({ kind: "absent" } as const) : await assertionEvidence(request, dependencies.verifier);
@@ -166,6 +167,12 @@ export const requestTrustGate = (dependencies: TrustGateDependencies): RequestHa
 
     await recordDenial(dependencies, request, host, decision);
     response.status(DENIAL_STATUS[decision.reason]).json({ error: { code: "DENIED" } });
+  };
+  // Named, so the mounting test can find the gate in the router's stack. A
+  // dependency that throws fails closed: the error handler answers 500 and the
+  // route is never reached.
+  const requestTrustGateHandler: RequestHandler = (request, response, next) => {
+    evaluate(request, response, next).catch(next);
   };
   return requestTrustGateHandler;
 };

@@ -4,6 +4,7 @@ import { HmacWorkloadAssertionVerifier } from "@wayfinder/adapters";
 import type { Container } from "~api/lib/container";
 import { requestTrustGate } from "~api/gate/request-trust-gate";
 import { mountRoutes } from "~api/http/routes";
+import { forwardRejections } from "~api/lib/forward-rejections";
 import { errorHandler } from "./middleware/error-handler";
 import { buildWebhooksRouter } from "./webhooks";
 
@@ -53,14 +54,17 @@ export const buildApp = (container: Container, { orgResolver, clock }: AppDepend
     }),
   );
 
-  app.get("/health/details", async (_request, response) => {
-    const result = await container.useCases.getSystemHealth.execute();
-    if (result.error) {
-      response.status(500).json({ ok: false, error: result.error.message });
-      return;
-    }
-    response.json(result.data);
-  });
+  app.get(
+    "/health/details",
+    forwardRejections(async (_request, response) => {
+      const result = await container.useCases.getSystemHealth.execute();
+      if (result.error) {
+        response.status(500).json({ ok: false, error: result.error.message });
+        return;
+      }
+      response.json(result.data);
+    }),
+  );
   app.use("/v1/webhooks", buildWebhooksRouter(container));
   mountRoutes(app);
 

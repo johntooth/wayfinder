@@ -26,6 +26,14 @@ describe("HmacWorkloadAssertionVerifier", () => {
   const signWith = (secret: string) =>
     new HmacWorkloadAssertionSigner(secret, "web", clockAt(2_000)).sign("acme.example.com");
 
+  it("returns an error for an undecodable header rather than throwing", async () => {
+    const verifier = new HmacWorkloadAssertionVerifier(["secret"]);
+
+    const result = await verifier.verify("A.A");
+
+    expect(isErr(result)).toBe(true);
+  });
+
   it("accepts an assertion signed with the previous secret during rotation", async () => {
     const verifier = new HmacWorkloadAssertionVerifier(["new-secret", "old-secret"]);
 

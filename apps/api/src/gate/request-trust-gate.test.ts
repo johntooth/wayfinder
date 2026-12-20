@@ -216,6 +216,37 @@ describe("requestTrustGate on a session route", () => {
   });
 });
 
+// Express 4 does not catch a rejected middleware promise: it becomes an unhandled
+// rejection, which ends the API process. A dependency that throws must be denied
+// through the error handler instead, and must never reach the route.
+describe("requestTrustGate when a dependency throws", () => {
+  it.each<[string, Partial<TrustGateDependencies>]>([
+    ["the verifier", { verifier: { verify: async () => { throw new Error("bad input"); } } }],
+    ["the org resolver", { orgResolver: { resolve: async () => { throw new Error("registry down"); } } }],
+    ["the session lookup", { resolveSession: async () => { throw new Error("db down"); } }],
+  ])("fails closed when %s throws", async (_name, overrides) => {
+    const harness = start(overrides);
+
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
+      headers: await signedHeaders({ cookie: "better-auth.session_token=good-session" }),
+    });
+
+    expect(response.status).toBe(500);
+    expect(harness.reached).toEqual([]);
+  });
+
+  it("denies an assertion header that cannot be decoded", async () => {
+    const harness = start();
+
+    const response = await fetch(`${harness.baseUrl}/api/documents/abc`, {
+      headers: { "x-workload-assertion": "A.A", "x-wayfinder-host": HOST },
+    });
+
+    expect(response.status).toBe(401);
+    expect(harness.audited[0]?.metadata).toMatchObject({ reason: "ASSERTION_INVALID" });
+  });
+});
+
 describe("requestTrustGate on a public route", () => {
   it("lets a request through with an assertion but no session", async () => {
     const harness = start();

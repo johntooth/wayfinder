@@ -85,6 +85,20 @@ describe("a request sent straight to the API port", () => {
   });
 });
 
+describe("a request with an undecodable assertion", () => {
+  it("is denied, and the API keeps serving", async () => {
+    const baseUrl = start();
+
+    const denied = await fetch(`${baseUrl}/api/trpc/user.me`, {
+      headers: { "x-workload-assertion": "A.A", "x-wayfinder-host": "localhost:3000" },
+    });
+    const next = await fetch(`${baseUrl}/health`);
+
+    expect(denied.status).toBe(401);
+    expect(next.status).toBe(200);
+  });
+});
+
 describe("the removed management routes", () => {
   it.each([
     ["GET", "/v1/users"],

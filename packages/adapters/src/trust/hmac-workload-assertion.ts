@@ -17,7 +17,7 @@ export class HmacWorkloadAssertionVerifier implements IWorkloadAssertionVerifier
   constructor(private readonly secrets: readonly string[]) {}
 
   async verify(header: string): Promise<Result<WorkloadAssertion>> {
-    const claims = await verifyWorkloadAssertionToken(header, this.secrets);
+    const claims = await verifyWorkloadAssertionToken(header, this.secrets).catch(() => undefined);
     if (!claims) {
       return err(domainError("VALIDATION_FAILED", "Workload assertion is malformed or not signed by a configured secret"));
     }

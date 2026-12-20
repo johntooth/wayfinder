@@ -75,4 +75,15 @@ describe("POST /v1/webhooks/n8n/:sessionId", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ data: { ignored: true } });
   });
+
+  it("answers 500 when applying the callback throws, rather than leaving the rejection unhandled", async () => {
+    applyAutoNodeResult.execute.mockRejectedValue(new Error("db down"));
+    const started = startServer(makeContainer(applyAutoNodeResult));
+    server = started.server;
+
+    const body = { correlationId: "corr-1", nodeId: "node-1", status: "completed", data: {} };
+    const response = await post(started.url, body);
+
+    expect(response.status).toBe(500);
+  });
 });
