@@ -106,6 +106,21 @@ describe("middleware — proxying /api to the backend (ADR-079 §3)", () => {
     });
   });
 
+  // Next's proxy rewrites Host to the API's own address, so the API rebuilds
+  // absolute URLs (the certificate sign-in redirect, its Secure cookie) from
+  // these two instead.
+  it("tells the API the protocol the browser used, overwriting any it supplied", async () => {
+    await withApiEnvironment(async () => {
+      const response = await middleware(
+        new NextRequest(new URL("https://acme.example.com/api/auth/cert"), {
+          headers: { host: "acme.example.com", "x-wayfinder-proto": "http" },
+        }),
+      );
+
+      expect(response.headers.get("x-middleware-request-x-wayfinder-proto")).toBe("https");
+    });
+  });
+
   it("does not demand a session cookie for an API call, because the API checks the session itself", async () => {
     await withApiEnvironment(async () => {
       const response = await middleware(apiRequest("/api/auth/sign-in/email"));

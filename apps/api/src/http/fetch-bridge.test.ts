@@ -28,6 +28,30 @@ describe("toWebHeaders", () => {
 });
 
 describe("bridgeRouteHandler", () => {
+  // Behind the web proxy the Host header is the API's internal address, so a
+  // handler that builds an absolute URL from request.url must see the browser's.
+  it("builds request.url from the browser-facing host and protocol the web tier forwarded", async () => {
+    const baseUrl = serve((app) =>
+      app.get("/api/where", bridgeRouteHandler(async (request) => Response.json({ url: request.url }))),
+    );
+
+    const response = await fetch(`${baseUrl}/api/where?x=1`, {
+      headers: { "x-wayfinder-host": "acme.example.com", "x-wayfinder-proto": "https" },
+    });
+
+    expect(await response.json()).toEqual({ url: "https://acme.example.com/api/where?x=1" });
+  });
+
+  it("falls back to the transport host and protocol for a caller that forwarded none", async () => {
+    const baseUrl = serve((app) =>
+      app.get("/api/where", bridgeRouteHandler(async (request) => Response.json({ url: request.url }))),
+    );
+
+    const response = await fetch(`${baseUrl}/api/where`, { headers: { "x-wayfinder-proto": "gopher" } });
+
+    expect(await response.json()).toEqual({ url: `${baseUrl}/api/where` });
+  });
+
   it("gives the handler the method, url, headers, query and route params", async () => {
     const baseUrl = serve((app) =>
       app.post(

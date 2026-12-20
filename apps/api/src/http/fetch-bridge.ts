@@ -23,8 +23,24 @@ export const toWebHeaders = (incoming: IncomingHttpHeaders): Headers => {
 
 const hasBody = (method: string): boolean => method !== "GET" && method !== "HEAD";
 
+const firstHeader = (request: ExpressRequest, name: string): string | undefined => {
+  const value = request.headers[name];
+  return Array.isArray(value) ? value[0] : value;
+};
+
+// Behind the web proxy, Host is the API's internal address. The web tier forwards
+// the browser's host (bound to the signed assertion by the trust gate) and its
+// protocol, so a handler that builds an absolute URL from request.url, such as the
+// certificate sign-in redirect, points the browser back at the public origin.
+const browserFacingOrigin = (request: ExpressRequest): string => {
+  const forwardedProtocol = firstHeader(request, "x-wayfinder-proto");
+  const protocol = forwardedProtocol === "https" || forwardedProtocol === "http" ? forwardedProtocol : request.protocol;
+  const host = firstHeader(request, "x-wayfinder-host") ?? request.headers.host ?? "localhost";
+  return `${protocol}://${host}`;
+};
+
 const toWebRequest = (request: ExpressRequest, signal: AbortSignal): Request => {
-  const url = `${request.protocol}://${request.headers.host ?? "localhost"}${request.originalUrl}`;
+  const url = `${browserFacingOrigin(request)}${request.originalUrl}`;
   return new Request(url, {
     method: request.method,
     headers: toWebHeaders(request.headers),

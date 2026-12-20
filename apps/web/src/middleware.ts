@@ -28,12 +28,15 @@ const redirectToLogin = (req: NextRequest, pathname: string): NextResponse => {
 
 const ASSERTION_HEADER = "x-workload-assertion";
 const HOST_HEADER = "x-wayfinder-host";
+const PROTO_HEADER = "x-wayfinder-proto";
 
 // The browser keeps calling /api on this origin, so cookies, CSRF posture and
 // BETTER_AUTH_URL are unchanged and no CORS is needed. Each proxied request gets
 // its own short-lived assertion, which a static next.config rewrite could not
-// provide (ADR-079 §3). Anything the browser sent under the two header names is
-// overwritten, so it cannot choose its own host or assertion.
+// provide (ADR-079 §3). Next's proxy then rewrites Host to the API's address, so
+// the browser's host and protocol ride along for the API to build absolute URLs
+// from. Anything the browser sent under these header names is overwritten, so it
+// cannot choose its own host, protocol or assertion.
 const proxyToApi = async (req: NextRequest): Promise<NextResponse> => {
   const { origin, secret } = readApiConnection();
   const host = req.headers.get("host") ?? req.nextUrl.host;
@@ -41,6 +44,7 @@ const proxyToApi = async (req: NextRequest): Promise<NextResponse> => {
   const headers = new Headers(req.headers);
   headers.set(ASSERTION_HEADER, await mintWorkloadAssertion({ secret, host }));
   headers.set(HOST_HEADER, host);
+  headers.set(PROTO_HEADER, req.nextUrl.protocol.replace(/:$/, ""));
 
   return NextResponse.rewrite(new URL(`${req.nextUrl.pathname}${req.nextUrl.search}`, origin), {
     request: { headers },
