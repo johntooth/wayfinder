@@ -19,7 +19,7 @@ const upload = (overrides: Partial<SessionUpload> = {}): SessionUpload => ({
   ...overrides,
 });
 
-const build = (options: { putFails?: boolean; createFails?: boolean } = {}) => {
+const build = (options: { putFails?: boolean; createFails?: boolean; held?: SessionUpload[] } = {}) => {
   const stored = new Map<string, Buffer>();
   const created: Array<Record<string, unknown>> = [];
   const deleted: string[] = [];
@@ -47,6 +47,7 @@ const build = (options: { putFails?: boolean; createFails?: boolean } = {}) => {
         created.push(input as unknown as Record<string, unknown>);
         return ok({ ...upload(), ...input, id: `copy-${counter}` } as SessionUpload);
       },
+      listBySession: async () => ok(options.held ?? []),
       delete: async () => ok(undefined),
     },
     documentIndexer: {
@@ -137,7 +138,7 @@ describe("CarryHandoffDocuments", () => {
           return ok(undefined);
         },
       },
-      sessionUploads: { create: async (input) => ok({ ...upload(), ...input, id: "copy-1" } as SessionUpload), delete: async () => ok(undefined) },
+      sessionUploads: { create: async (input) => ok({ ...upload(), ...input, id: "copy-1" } as SessionUpload), delete: async () => ok(undefined), listBySession: async () => ok([]) },
       documentIndexer: { indexDocument: async () => ok({ chunkCount: 0 }) },
       documentChunks: {
         deleteByStoragePath: async (storagePath: string) => {
@@ -157,5 +158,44 @@ describe("CarryHandoffDocuments", () => {
     expect(harness.deleted).toHaveLength(1);
     // A rolled-back copy must not stay retrievable in the target session.
     expect(unindexed).toEqual(harness.deleted);
+  });
+
+  describe("an upload the target session already holds a copy of", () => {
+    const held = upload({ id: "held-copy", sessionId: "session-b", handedOffFromUploadId: "upload-1", sha256: "held-hash" });
+
+    it("refers to that copy rather than storing it again", async () => {
+      const harness = build({ held: [held] });
+
+      const result = await harness.carrier.execute({ toSessionId: "session-b", uploads: [upload()] });
+
+      expect(result.data).toEqual([
+        { fromUploadId: "upload-1", toUploadId: "held-copy", filename: "contract.pdf", sha256: "held-hash" },
+      ]);
+      expect(harness.created).toHaveLength(0);
+      expect(harness.stored.size).toBe(0);
+    });
+
+    it("copies the uploads that are new alongside it, in order", async () => {
+      const harness = build({ held: [held] });
+
+      const result = await harness.carrier.execute({
+        toSessionId: "session-b",
+        uploads: [upload(), upload({ id: "upload-2", filename: "revised.pdf" })],
+      });
+
+      expect(result.data?.map((document) => document.toUploadId)).toEqual(["held-copy", "copy-1"]);
+    });
+
+    it("keeps that copy when a later upload fails", async () => {
+      const harness = build({ held: [held], putFails: true });
+
+      const result = await harness.carrier.execute({
+        toSessionId: "session-b",
+        uploads: [upload(), upload({ id: "upload-2" })],
+      });
+
+      expect(result.error).toBeDefined();
+      expect(harness.deleted).toEqual([]);
+    });
   });
 });

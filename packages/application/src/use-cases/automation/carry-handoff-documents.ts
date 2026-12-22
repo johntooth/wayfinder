@@ -13,7 +13,7 @@ import {
 
 export interface CarryHandoffDocumentsDependencies {
   objectStorage: Pick<IObjectStorage, "get" | "put" | "delete">;
-  sessionUploads: Pick<ISessionUploadRepository, "create" | "delete">;
+  sessionUploads: Pick<ISessionUploadRepository, "create" | "delete" | "listBySession">;
   documentIndexer: IDocumentIndexer;
   documentChunks: Pick<IDocumentChunkRepository, "deleteByStoragePath">;
   hashBytes: Sha256Bytes;
@@ -24,30 +24,49 @@ export interface CarryHandoffDocumentsInput {
   uploads: SessionUpload[];
 }
 
+type StoredCopy = Pick<SessionUpload, "id" | "sha256" | "storagePath">;
+
+const recordOf = (upload: SessionUpload, copy: Pick<SessionUpload, "id" | "sha256">): CarriedDocumentRecord => ({
+  fromUploadId: upload.id,
+  toUploadId: copy.id,
+  filename: upload.filename,
+  sha256: copy.sha256,
+});
+
 // Copies uploads into a handoff's target session (ADR-077 §3). Copies rather
 // than references, so the target owner needs no access to the source session
 // and the copy survives that session being swept. Either every upload is copied
-// or none is: a half-carried set would look complete to the target's owner.
+// or none is: a half-carried set would look complete to the target's owner. An
+// upload the target already holds a copy of is referred to, not copied again: a
+// redone contribution carries mostly the same files to the same session, and a
+// second copy would land on the first one's path.
 export class CarryHandoffDocuments {
   constructor(private readonly dependencies: CarryHandoffDocumentsDependencies) {}
 
   async execute(input: CarryHandoffDocumentsInput): Promise<Result<CarriedDocumentRecord[]>> {
-    const carried: Array<CarriedDocumentRecord & { storagePath: string }> = [];
+    const held = await this.dependencies.sessionUploads.listBySession(input.toSessionId);
+    if (held.error) return held;
+
+    const records: CarriedDocumentRecord[] = [];
+    const copies: StoredCopy[] = [];
     for (const upload of input.uploads) {
+      const existing = held.data.find((candidate) => candidate.handedOffFromUploadId === upload.id);
+      if (existing) {
+        records.push(recordOf(upload, existing));
+        continue;
+      }
       const copied = await this.copy(upload, input.toSessionId);
       if (copied.error) {
-        await this.undo(carried);
+        await this.undo(copies);
         return copied;
       }
-      carried.push(copied.data);
+      copies.push(copied.data);
+      records.push(recordOf(upload, copied.data));
     }
-    return ok(carried.map(({ storagePath: _storagePath, ...record }) => record));
+    return ok(records);
   }
 
-  private async copy(
-    upload: SessionUpload,
-    toSessionId: string,
-  ): Promise<Result<CarriedDocumentRecord & { storagePath: string }>> {
+  private async copy(upload: SessionUpload, toSessionId: string): Promise<Result<StoredCopy>> {
     const bytes = await this.dependencies.objectStorage.get(upload.storagePath);
     if (bytes.error) return bytes;
 
@@ -75,13 +94,7 @@ export class CarryHandoffDocuments {
     }
 
     await this.index(upload, toSessionId, storagePath);
-    return ok({
-      fromUploadId: upload.id,
-      toUploadId: created.data.id,
-      filename: upload.filename,
-      sha256,
-      storagePath,
-    });
+    return ok({ id: created.data.id, sha256, storagePath });
   }
 
   // Retrieval is an aid on top of the whole-document injection every turn gets,
@@ -98,11 +111,11 @@ export class CarryHandoffDocuments {
     });
   }
 
-  private async undo(carried: Array<CarriedDocumentRecord & { storagePath: string }>): Promise<void> {
-    for (const document of carried) {
-      await this.dependencies.sessionUploads.delete(document.toUploadId);
-      await this.dependencies.documentChunks.deleteByStoragePath(document.storagePath);
-      await this.dependencies.objectStorage.delete(document.storagePath);
+  private async undo(copies: StoredCopy[]): Promise<void> {
+    for (const copy of copies) {
+      await this.dependencies.sessionUploads.delete(copy.id);
+      await this.dependencies.documentChunks.deleteByStoragePath(copy.storagePath);
+      await this.dependencies.objectStorage.delete(copy.storagePath);
     }
   }
 }

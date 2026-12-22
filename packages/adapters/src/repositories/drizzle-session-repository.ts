@@ -436,6 +436,7 @@ export class DrizzleSessionRepository implements ISessionRepository {
             : {}),
           ...(patch.runError !== undefined ? { run_error: patch.runError } : {}),
           ...(patch.caseId !== undefined ? { case_id: patch.caseId } : {}),
+          ...(patch.triggerPayload !== undefined ? { trigger_payload: patch.triggerPayload } : {}),
           version: sql`${app_sessions.version} + 1`,
           updated_at: new Date(),
         })
