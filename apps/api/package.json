@@ -23,7 +23,7 @@
     "@wayfinder/domain": "workspace:*",
     "@wayfinder/shared": "workspace:*",
     "ai": "^5.0.279",
-    "better-auth": "~1.7.14",
+    "better-auth": "~1.7.31",
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.45.2",
     "express": "^4.21.0",

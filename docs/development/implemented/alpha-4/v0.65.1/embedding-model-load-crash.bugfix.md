@@ -75,6 +75,11 @@ One chat message, `NODE_ENV=production`, empty model cache:
 | 0.65.1 | host blocked | 200 in under 1 s, notice shown, API stays up |
 | 0.65.1 | download never responds | 200 after 10 s, notice shown, API stays up |
 
+### Also in this version
+
+`better-auth` 1.7.14 → 1.7.31, which clears GHSA-q747-mqgr-4gh7 (fixed in 1.7.16)
+from the dependency audit. The override's floor is raised to 1.7.16.
+
 ### Dropping the patch
 
 The patch is tied to 4.2.0, so a version bump needs it redone or removed. 4.3.2
