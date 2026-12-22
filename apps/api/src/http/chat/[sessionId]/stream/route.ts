@@ -17,6 +17,7 @@ import { tooManyRequestsResponse } from "~api/lib/rate-limit";
 import { JSON_BODY_LIMIT_BYTES, payloadTooLargeResponse, readJsonWithinLimit } from "~api/lib/request-body-limit";
 import { executeTurn, type PreparedTurn } from "./execute-turn";
 import { toModelMessages } from "./model-messages";
+import { settleDocumentSearch } from "./document-search-notice";
 import { UiMessageStreamTurnWriter } from "./turn-stream-writer";
 import type { ChatUiMessage } from "@wayfinder/shared";
 import {
@@ -200,7 +201,16 @@ async function handlePOST(
     userResult.error || !userResult.data
       ? null
       : { name: userResult.data.name, role: userResult.data.role, team: userResult.data.team };
-  const retrievedChunks = retrievalResult.error ? [] : retrievalResult.data;
+  const { retrievedChunks, shouldNotify: shouldNotifySearchFailed } = await settleDocumentSearch({
+    container,
+    result: retrievalResult,
+    flow,
+    hasUploads: !uploadsResult.error && uploadsResult.data.length > 0,
+    sessionId,
+    stepNodeId: session.currentNodeId,
+    userId: principal.userId,
+    recentMessages: dbMessages,
+  });
 
   const skillsResult = await container.useCases.resolveStepSkills.execute(nodeConfig);
   const resolvedSkills = skillsResult.error ? [] : skillsResult.data;
@@ -259,6 +269,7 @@ async function handlePOST(
     return {
       systemPrompt: systemPromptResult.data,
       evidence: turnEvidenceRecords(retrievedChunks, sessionUploads),
+      shouldNotifySearchFailed,
       numberedCitations: toolPrepass.numberedCitations,
       recordToolAudit: toolPrepass.recordAudit,
     };
