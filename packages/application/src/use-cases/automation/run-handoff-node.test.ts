@@ -11,9 +11,11 @@ import {
   type FlowVersion,
   type HandoffTarget,
   type NewSessionHandoff,
+  type NewSessionMessage,
   type Result,
   type Session,
   type SessionMessage,
+  type SessionStepOutput,
   type SessionUpload,
   type SessionHandoff,
   type SessionHandoffUpdate,
@@ -87,6 +89,8 @@ interface BuildOptions {
   supervisor?: string | null;
   holders?: { userId: string | null }[];
   startFailure?: Extract<StartUnattendedRunOutput, { started: false }>;
+  // Flows whose session cannot be started, by the reason given.
+  startFailures?: Record<string, string>;
   existing?: SessionHandoff[];
   uploads?: SessionUpload[];
   carryFailure?: boolean;
@@ -96,6 +100,11 @@ interface BuildOptions {
   sourceApprovals?: Approval[];
   waitReleased?: boolean;
   createFailure?: { code: string; message: string };
+  // The write that marks a handoff delivered fails.
+  deliveryWriteFails?: boolean;
+  recordFails?: boolean;
+  settleFails?: boolean;
+  approvalsFail?: boolean;
 }
 
 const build = (options: BuildOptions = {}) => {
@@ -109,7 +118,7 @@ const build = (options: BuildOptions = {}) => {
   const sessionPatches: Array<{ id: string; patch: Record<string, unknown> }> = [];
   const starts: StartUnattendedRunInput[] = [];
   const audit: Array<{ action: string; resourceId: string | null; metadata?: Record<string, unknown> | null }> = [];
-  const messages: Array<{ content: string }> = [];
+  const messages: Array<NewSessionMessage> = [];
   const outputs: Array<{ fields: Array<{ key: string; value: string }> }> = [];
   const carries: Array<{ toSessionId: string; uploadIds: string[] }> = [];
   const locks: string[] = [];
@@ -138,10 +147,14 @@ const build = (options: BuildOptions = {}) => {
       },
       findById: async (id: string) => ok(options.endpointSessions?.[id] ?? null),
     },
-    approvals: { listBySession: async () => ok(options.sourceApprovals ?? []) },
+    approvals: {
+      listBySession: async () =>
+        options.approvalsFail ? err(domainError("INFRA_FAILURE", "approvals down")) : ok(options.sourceApprovals ?? []),
+    },
     settleWaiting: {
       execute: async () => {
         settles += 1;
+        if (options.settleFails) return err(domainError("INFRA_FAILURE", "settle down"));
         return ok({ released: options.waitReleased ?? false, waiting: options.waitReleased ? 0 : 1 });
       },
     },
@@ -175,6 +188,7 @@ const build = (options: BuildOptions = {}) => {
         return ok(row);
       },
       update: async (id: string, patch: SessionHandoffUpdate) => {
+        if (options.deliveryWriteFails && patch.toSessionId) return err(domainError("INFRA_FAILURE", "db down"));
         updates.push({ id, patch });
         const row = handoffRows.find((candidate) => candidate.id === id)!;
         Object.assign(row, patch);
@@ -185,6 +199,8 @@ const build = (options: BuildOptions = {}) => {
       execute: async (input: StartUnattendedRunInput) => {
         starts.push(input);
         if (options.startFailure) return ok(options.startFailure);
+        const refusal = options.startFailures?.[input.flowId];
+        if (refusal) return ok({ started: false as const, reason: "flow_unavailable" as const, message: refusal });
         sessionCounter += 1;
         return ok({
           started: true as const,
@@ -209,7 +225,8 @@ const build = (options: BuildOptions = {}) => {
     },
     languageModel: {} as never,
     sessionMessages: {
-      create: async (message: { content: string }) => {
+      create: async (message: NewSessionMessage) => {
+        if (options.recordFails) return err(domainError("INFRA_FAILURE", "messages down"));
         messages.push(message);
         return ok({ id: "message-1" } as never);
       },
@@ -238,6 +255,7 @@ const build = (options: BuildOptions = {}) => {
     targets?: HandoffTarget[];
     sourceFlow?: Flow;
     sourceMessages?: SessionMessage[];
+    priorStepOutputs?: SessionStepOutput[];
   }) =>
     useCase.execute({
       session: config.session ?? session(),
@@ -245,7 +263,7 @@ const build = (options: BuildOptions = {}) => {
       nodes: [],
       node: node(config.targets ?? [target()]),
       messages: config.sourceMessages ?? [],
-      priorStepOutputs: [],
+      priorStepOutputs: config.priorStepOutputs ?? [],
     });
 
   return {
@@ -791,5 +809,249 @@ describe("RunHandoffNode — across organisations", () => {
 
     expect(result.error).toBeUndefined();
     expect(harness.audit.map((event) => event.action)).not.toContain("handoff.refused");
+  });
+});
+
+describe("RunHandoffNode — a contribution sent back for changes", () => {
+  const slotFlow = flow("flow-b", {
+    triggerInputs: [amountInput],
+    acceptsHandoffsFrom: ["flow-a"],
+    contributionSlots: [
+      { key: "finance", label: "Finance", sourceFlowIds: [], fields: [{ key: "amount", label: "Amount" }], required: true },
+      { key: "legal", label: "Legal", sourceFlowIds: [], fields: [], required: true },
+    ],
+  });
+  const finance = (amount = "4200") =>
+    target({ slot: "finance", inputMapping: { amount: { kind: "literal", value: amount } } });
+  const legal = target({ slot: "legal" });
+  const source = session({ caseId: "case-1" });
+
+  const earlier = (overrides: Partial<SessionHandoff>): SessionHandoff =>
+    ({
+      id: "first-finance",
+      caseId: "case-1",
+      fromSessionId: "session-a",
+      fromNodeId: "handoff-node",
+      toFlowId: "flow-b",
+      toSessionId: "endpoint",
+      slot: "finance",
+      mode: "continue",
+      status: "superseded",
+      ...overrides,
+    }) as SessionHandoff;
+  const endpoint = (overrides: Partial<Session> = {}): Session =>
+    ({
+      id: "endpoint",
+      userId: "exec-1",
+      caseId: "case-1",
+      currentNodeId: "entry",
+      triggerSourceId: "first-finance",
+      triggerPayload: { inputs: { amount: 1 }, raw: { amount: 1 }, itemId: null },
+      ...overrides,
+    }) as Session;
+  const reworked = (options: BuildOptions = {}) =>
+    build({
+      targetFlows: { "flow-b": slotFlow },
+      existing: [earlier({})],
+      endpointSessions: { endpoint: endpoint() },
+      ...options,
+    });
+
+  it("hands the redone contribution to the same slot of the same endpoint session", async () => {
+    const harness = reworked();
+
+    const result = await harness.run({ session: source, targets: [finance()] });
+
+    expect(result.error).toBeUndefined();
+    expect(harness.starts).toHaveLength(0);
+    expect(harness.handoffRows).toHaveLength(2);
+    expect(harness.handoffRows[0]!.status).toBe("superseded");
+    expect(harness.handoffRows[1]).toMatchObject({ slot: "finance", status: "completed", toSessionId: "endpoint" });
+    expect(result.data?.delivered.map((delivered) => delivered.id)).toEqual(["endpoint"]);
+  });
+
+  it("redoes only the slot sent back when one step fills several slots of a flow", async () => {
+    const harness = reworked({
+      existing: [earlier({}), earlier({ id: "first-legal", slot: "legal", status: "completed" })],
+    });
+
+    await harness.run({ session: source, targets: [finance(), legal] });
+
+    expect(harness.handoffRows.slice(2).map((row) => row.slot)).toEqual(["finance"]);
+  });
+
+  it("does not hand off again once the redone contribution has arrived", async () => {
+    const harness = reworked();
+    await harness.run({ session: source, targets: [finance()] });
+
+    const again = await harness.run({ session: source, targets: [finance()] });
+
+    expect(harness.handoffRows).toHaveLength(2);
+    expect(again.data?.delivered).toEqual([]);
+  });
+
+  it("replaces the endpoint's starting inputs when the contribution that started it is redone", async () => {
+    const harness = reworked();
+
+    await harness.run({ session: source, targets: [finance("9900")] });
+
+    expect(harness.sessionPatches).toContainEqual({
+      id: "endpoint",
+      patch: { triggerPayload: { inputs: { amount: 9900 }, raw: { amount: 9900 }, itemId: null } },
+    });
+    const told = harness.messages.find((message) => message.sessionId === "endpoint");
+    expect(told).toMatchObject({ role: "system", content: 'Updated by a handoff from "Triage".', stepNodeId: "entry" });
+    expect(told!.aiPayload?.contextGathered).toContainEqual({ key: "Handoff · Amount", value: "9900" });
+  });
+
+  it("leaves the starting inputs alone when another slot's contribution is redone", async () => {
+    const harness = reworked({
+      existing: [
+        earlier({ status: "completed" }),
+        earlier({ id: "first-legal", slot: "legal", status: "superseded" }),
+      ],
+    });
+
+    await harness.run({ session: source, targets: [finance(), legal] });
+
+    expect(harness.handoffRows.at(-1)).toMatchObject({ slot: "legal", toSessionId: "endpoint" });
+    expect(harness.sessionPatches).toEqual([]);
+    expect(harness.messages.every((message) => message.sessionId === "session-a")).toBe(true);
+  });
+
+  it("keeps an endpoint it joined open when the redelivery fails", async () => {
+    const harness = reworked({ carryFailure: true });
+
+    const result = await harness.run({ session: source, targets: [finance()] });
+
+    expect(result.error).toBeDefined();
+    expect(harness.handoffRows.at(-1)?.status).toBe("failed");
+    expect(harness.sessionPatches).toEqual([]);
+  });
+});
+
+describe("RunHandoffNode — some targets fail", () => {
+  const targetFlows = {
+    "flow-b": flow("flow-b", { name: "Legal", acceptsHandoffsFrom: ["flow-a"] }),
+    "flow-c": flow("flow-c", { name: "Finance", acceptsHandoffsFrom: ["flow-a"] }),
+    "flow-d": flow("flow-d", { name: "Privacy", acceptsHandoffsFrom: ["flow-a"] }),
+  };
+  const to = (flowId: string, overrides: Partial<HandoffTarget> = {}) =>
+    target({ flowId, inputMapping: {}, ...overrides });
+  const targets = [to("flow-b"), to("flow-c"), to("flow-d")];
+
+  it("returns every delivered session to be started, with why the step failed", async () => {
+    const harness = build({ targetFlows, startFailures: { "flow-c": "The flow is not published." } });
+
+    const result = await harness.run({ targets });
+
+    expect(result.error).toBeUndefined();
+    expect(result.data?.delivered.map((delivered) => delivered.id)).toEqual(["session-b1", "session-b2"]);
+    expect(result.data?.failure?.message).toBe("Could not hand off to Finance: The flow is not published.");
+    expect(harness.handoffRows.map((row) => row.status)).toEqual(["delivered", "failed", "delivered"]);
+  });
+
+  it("tells the source chat what was handed off and what was not", async () => {
+    const harness = build({ targetFlows, startFailures: { "flow-c": "The flow is not published." } });
+
+    await harness.run({ targets });
+
+    expect(harness.messages.map((message) => message.content)).toEqual([
+      "Handed off to Legal, assigned to Olive; Privacy, assigned to Olive. Could not hand off to Finance: The flow is not published.",
+    ]);
+    expect(harness.outputs[0]!.fields[0]).toMatchObject({ key: "handoffs", value: "Legal → Olive\nPrivacy → Olive" });
+  });
+
+  it("sends only the failed target on a retry, and keeps the earlier deliveries on the step's record", async () => {
+    const first = build({ targetFlows, startFailures: { "flow-c": "The flow is not published." } });
+    await first.run({ targets });
+    const retry = build({ targetFlows, existing: first.handoffRows });
+    const recorded = {
+      nodeId: "handoff-node",
+      createdAt: new Date(1),
+      fields: [...first.outputs[0]!.fields, { key: "slot_x_status", label: "x", type: "text", value: "approved" }],
+    } as SessionStepOutput;
+
+    const result = await retry.run({ targets, session: session({ caseId: "case-1" }), priorStepOutputs: [recorded] });
+
+    expect(retry.starts.map((start) => start.flowId)).toEqual(["flow-c"]);
+    expect(result.data?.failure).toBeNull();
+    expect(retry.outputs[0]!.fields).toEqual([
+      expect.objectContaining({ key: "handoffs", value: "Legal → Olive\nPrivacy → Olive\nFinance → Olive" }),
+      expect.objectContaining({ key: "slot_x_status", value: "approved" }),
+    ]);
+  });
+
+  it("retries the failed slot when another slot of the same flow was filled", async () => {
+    const slotted = flow("flow-b", {
+      acceptsHandoffsFrom: ["flow-a"],
+      contributionSlots: ["finance", "legal"].map((key) => ({ key, label: key, sourceFlowIds: [], fields: [], required: true })),
+    });
+    const filled = {
+      id: "filled",
+      toFlowId: "flow-b",
+      toSessionId: "endpoint",
+      slot: "finance",
+      status: "completed",
+    } as SessionHandoff;
+    const harness = build({
+      targetFlows: { "flow-b": slotted },
+      existing: [filled, { ...filled, id: "broken", slot: "legal", status: "failed", toSessionId: null }],
+      endpointSessions: { endpoint: { id: "endpoint" } as Session },
+    });
+
+    await harness.run({
+      session: session({ caseId: "case-1" }),
+      targets: [to("flow-b", { slot: "finance" }), to("flow-b", { slot: "legal" })],
+    });
+
+    expect(harness.handoffRows.at(-1)).toMatchObject({ slot: "legal", status: "completed", toSessionId: "endpoint" });
+  });
+
+  it("still returns the delivered sessions when the source's record cannot be written", async () => {
+    const harness = build({ targetFlows, recordFails: true });
+
+    const result = await harness.run({ targets });
+
+    expect(result.data?.delivered).toHaveLength(3);
+    expect(result.data?.failure?.message).toBe("messages down");
+  });
+
+  it("still returns the delivered sessions when a waiting step cannot be settled", async () => {
+    const harness = build({ targetFlows, settleFails: true });
+
+    const result = await harness.run({ targets: [to("flow-b", { mode: "wait" })] });
+
+    expect(result.data?.delivered).toHaveLength(1);
+    expect(result.data?.failure?.message).toBe("settle down");
+  });
+
+  it("closes the session it had just started when the documents cannot be carried", async () => {
+    const harness = build({ targetFlows, carryFailure: true });
+
+    await harness.run({ targets: [to("flow-b")] });
+
+    expect(harness.sessionPatches).toContainEqual({ id: "session-b1", patch: { status: "abandoned" } });
+  });
+
+  it("marks a handoff failed when it breaks after its session exists, so a retry sends it", async () => {
+    const harness = build({ targetFlows, deliveryWriteFails: true });
+
+    const result = await harness.run({ targets: [to("flow-b")] });
+
+    expect(result.error).toBeDefined();
+    expect(harness.handoffRows[0]!.status).toBe("failed");
+  });
+
+  it("marks a contribution failed when its outcome cannot be read", async () => {
+    const slotted = flow("flow-b", {
+      acceptsHandoffsFrom: ["flow-a"],
+      contributionSlots: [{ key: "finance", label: "Finance", sourceFlowIds: [], fields: [], required: true }],
+    });
+    const harness = build({ targetFlows: { "flow-b": slotted }, approvalsFail: true });
+
+    await harness.run({ targets: [to("flow-b", { slot: "finance" })] });
+
+    expect(harness.handoffRows[0]!.status).toBe("failed");
   });
 });

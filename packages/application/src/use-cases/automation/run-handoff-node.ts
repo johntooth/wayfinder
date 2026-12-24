@@ -21,6 +21,7 @@ import {
   waitSlotKey,
   type ContributionResult,
   type ContributionSlot,
+  type DomainError,
   type Flow,
   type FlowNode,
   type HandoffTarget,
@@ -51,6 +52,7 @@ import {
 import { accumulateInsights } from "@wayfinder/domain";
 import { resolveFieldValues } from "../../services/resolve-field-values";
 import type { CarryHandoffDocuments } from "./carry-handoff-documents";
+import { replaceStartingInputs } from "./replace-starting-inputs";
 import type { SettleWaitingHandoffs } from "./settle-waiting-handoffs";
 import type { StartUnattendedRun } from "./start-unattended-run";
 
@@ -86,10 +88,13 @@ export interface RunHandoffNodeInput {
 
 export interface RunHandoffNodeOutput {
   // The target sessions this run started, or joined. The caller drives each
-  // one; this use case only creates them.
+  // one, whether or not the step then failed; this use case only creates them.
   delivered: Session[];
   // The step waits on flows that have not reported yet (ADR-076 §2).
   awaiting: boolean;
+  // Why the step failed after some of its targets were delivered. An error
+  // result means none was, so there is nothing to drive.
+  failure: DomainError | null;
 }
 
 interface PreparedHandoff {
@@ -98,11 +103,33 @@ interface PreparedHandoff {
   versionId: string;
   assigneeId: string;
   assigneeName: string;
+  declared: TriggerInput[];
   inputs: Record<string, unknown>;
   carried: SessionUpload[];
   // The slot of the target flow this handoff fills; absent for no join.
   slot: ContributionSlot | null;
 }
+
+interface UndeliveredHandoff {
+  handoff: PreparedHandoff;
+  error: DomainError;
+}
+
+interface Endpoint {
+  session: Session;
+  // The slot whose contribution started the session, and so supplied its inputs.
+  startedBySlot: string | null;
+}
+
+const HANDOFFS_FIELD_KEY = "handoffs";
+
+const undeliveredSummary = (undelivered: UndeliveredHandoff[]): string =>
+  undelivered.map(({ handoff, error }) => `Could not hand off to ${handoff.targetFlow.name}: ${error.message}`).join(" ");
+
+const newestOutputOf = (outputs: SessionStepOutput[], nodeId: string): SessionStepOutput | undefined =>
+  outputs
+    .filter((output) => output.nodeId === nodeId)
+    .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())[0];
 
 const toField = (input: TriggerInput): TemplateField =>
   ({ key: input.key, label: input.label, type: "text" }) as TemplateField;
@@ -115,8 +142,10 @@ const buildTranscript = (messages: SessionMessage[]): string =>
 
 // Starts the flows a handoff step names (ADR-075). Every target is checked
 // before anything is written, so a refusal leaves no case, no row and no
-// session behind. Access is not granted here: the target session is owned by
-// its assignee and `ResolveSessionAccess` is unchanged (ADR-075 §5).
+// session behind. After that each target stands alone: one that fails does not
+// hold back the others, and a re-run sends only what is outstanding. Access is
+// not granted here: the target session is owned by its assignee and
+// `ResolveSessionAccess` is unchanged (ADR-075 §5).
 export class RunHandoffNode {
   constructor(private readonly dependencies: RunHandoffNodeDependencies) {}
 
@@ -126,11 +155,18 @@ export class RunHandoffNode {
 
     const existing = await this.dependencies.handoffs.listBySourceNode(input.session.id, input.node.id);
     if (existing.error) return existing;
-    const alreadyHandedOff = new Set(
-      existing.data.filter((handoff) => handoff.status !== "failed").map((handoff) => handoff.toFlowId),
+    // A superseded handoff was sent back for changes, so it is owed again
+    // (ADR-076 §6). One step may fill several slots of a flow, each its own handoff.
+    const active = existing.data.filter((handoff) => handoff.status !== "failed" && handoff.status !== "superseded");
+    const pending = handoffTargetsOf(input.node.config).filter(
+      (target) =>
+        !active.some((handoff) => handoff.toFlowId === target.flowId && handoff.slot === this.slotKeyOf(input, target)),
     );
-    const pending = handoffTargetsOf(input.node.config).filter((target) => !alreadyHandedOff.has(target.flowId));
-    if (pending.length === 0) return this.settle(input, []);
+    if (pending.length === 0) {
+      const settled = await this.settle(input);
+      if (settled.error) return settled;
+      return ok({ delivered: [], awaiting: settled.data.awaiting, failure: null });
+    }
 
     const prepared: PreparedHandoff[] = [];
     for (const target of pending) {
@@ -145,29 +181,43 @@ export class RunHandoffNode {
     if (caseId.error) return caseId;
 
     const delivered: Session[] = [];
+    const sent: PreparedHandoff[] = [];
+    const undelivered: UndeliveredHandoff[] = [];
     for (const handoff of prepared) {
       const started = await this.deliver(input, caseId.data, handoff);
-      if (started.error) return started;
+      if (started.error) {
+        undelivered.push({ handoff, error: started.error });
+        continue;
+      }
       delivered.push(started.data);
+      sent.push(handoff);
     }
 
-    const recorded = await this.recordOnSource(input, prepared);
-    if (recorded.error) return recorded;
-    return this.settle(input, delivered);
+    const failure = undelivered[0]
+      ? domainError(undelivered[0].error.code, undeliveredSummary(undelivered), undelivered[0].error)
+      : null;
+    if (failure && delivered.length === 0) return err(failure);
+
+    // The delivered sessions exist from here on, so nothing below may lose them.
+    const recorded = await this.recordOnSource(input, sent, undelivered);
+    const stopped = failure ?? recorded.error;
+    if (stopped) return ok({ delivered, awaiting: false, failure: stopped });
+    const settled = await this.settle(input);
+    return ok({ delivered, awaiting: settled.data?.awaiting ?? false, failure: settled.error ?? null });
   }
 
   // A step that waits is released once every flow it waits on has reported
   // (ADR-076 §2); one that only continues is done as soon as it has handed off.
-  private async settle(input: RunHandoffNodeInput, delivered: Session[]): Promise<Result<RunHandoffNodeOutput>> {
+  private async settle(input: RunHandoffNodeInput): Promise<Result<{ awaiting: boolean }>> {
     const waits = handoffTargetsOf(input.node.config).some((target) => target.mode === "wait");
-    if (!waits) return ok({ delivered, awaiting: false });
+    if (!waits) return ok({ awaiting: false });
     const settled = await this.dependencies.settleWaiting.execute({
       session: input.session,
       node: input.node,
       priorStepOutputs: input.priorStepOutputs,
     });
     if (settled.error) return settled;
-    return ok({ delivered, awaiting: !settled.data.released });
+    return ok({ awaiting: !settled.data.released });
   }
 
   private async prepare(input: RunHandoffNodeInput, target: HandoffTarget): Promise<Result<PreparedHandoff>> {
@@ -242,6 +292,7 @@ export class RunHandoffNode {
       versionId: version.data!.id,
       assigneeId: assignee.data.id,
       assigneeName: assignee.data.name,
+      declared,
       inputs: validated.data,
       carried: carried.data,
       slot,
@@ -394,7 +445,7 @@ export class RunHandoffNode {
       fromNodeId: input.node.id,
       toFlowId: prepared.targetFlow.id,
       toFlowVersionId: prepared.versionId,
-      slot: this.slotKeyOf(input, prepared),
+      slot: this.slotKeyOf(input, prepared.target),
       mode: prepared.target.mode,
       inputs: prepared.inputs,
       inputsSha256: this.dependencies.sha256Hex(canonicalJson(prepared.inputs)),
@@ -414,27 +465,54 @@ export class RunHandoffNode {
     });
 
     const target: Result<Session> = endpoint.data
-      ? ok(endpoint.data)
+      ? ok(endpoint.data.session)
       : await this.start(input, caseId, prepared, handoffId);
-    if (target.error) return this.fail(input, caseId, created.data, target.error.message, target.error);
+    if (target.error) return this.fail(input, caseId, created.data, target.error);
 
+    const filled = await this.fill(input, caseId, prepared, handoffId, target.data, endpoint.data);
+    if (!filled.error) return ok(target.data);
+    // Left open, a session this handoff started would run without what it was
+    // meant to receive, beside the one a retry starts.
+    if (!endpoint.data) await this.dependencies.sessions.update(target.data.id, { status: "abandoned" });
+    return this.fail(input, caseId, created.data, filled.error);
+  }
+
+  // Gives the target session what the handoff brings, then marks it delivered.
+  private async fill(
+    input: RunHandoffNodeInput,
+    caseId: string,
+    prepared: PreparedHandoff,
+    handoffId: string,
+    target: Session,
+    endpoint: Endpoint | null,
+  ): Promise<Result<true>> {
     const carried = await this.dependencies.documentCarrier.execute({
-      toSessionId: target.data.id,
+      toSessionId: target.id,
       uploads: prepared.carried,
     });
-    if (carried.error) return this.fail(input, caseId, created.data, carried.error.message, carried.error);
+    if (carried.error) return carried;
+
+    if (endpoint && prepared.slot && endpoint.startedBySlot === prepared.slot.key) {
+      const replaced = await replaceStartingInputs(this.dependencies, {
+        session: target,
+        sourceName: input.flow.name,
+        declared: prepared.declared,
+        inputs: prepared.inputs,
+      });
+      if (replaced.error) return replaced;
+    }
 
     const contribution = prepared.slot ? await this.contributionOf(input.session) : null;
     if (contribution?.error) return contribution;
     const delivered = await this.dependencies.handoffs.update(handoffId, {
-      toSessionId: target.data.id,
+      toSessionId: target.id,
       status: contribution ? "completed" : "delivered",
       carriedDocuments: carried.data,
       ...(contribution ? this.reported(contribution.data) : {}),
     });
     if (delivered.error) return delivered;
     await this.audit(HANDOFF_AUDIT_ACTIONS.delivered, input, caseId, delivered.data, {
-      toSessionId: target.data.id,
+      toSessionId: target.id,
       assigneeId: prepared.assigneeId,
       carriedDocuments: carried.data.map((document) => ({ toUploadId: document.toUploadId, sha256: document.sha256 })),
     });
@@ -444,26 +522,29 @@ export class RunHandoffNode {
         status: contribution.data.status,
       });
     }
-    return ok(target.data);
+    return ok(true);
   }
 
   // A waiting step's handoffs share an implicit slot named for the step; a
   // declared slot is named by its key; anything else has none.
-  private slotKeyOf(input: RunHandoffNodeInput, prepared: PreparedHandoff): string | null {
-    if (prepared.target.mode === "wait") return waitSlotKey(input.session.id, input.node.id);
-    return prepared.slot?.key ?? null;
+  private slotKeyOf(input: RunHandoffNodeInput, target: HandoffTarget): string | null {
+    if (target.mode === "wait") return waitSlotKey(input.session.id, input.node.id);
+    return target.slot || null;
   }
 
   // The session a slot's other contributions already went to, if any: one
-  // endpoint per case and flow (ADR-076 §2).
-  private async findEndpoint(caseId: string, flowId: string): Promise<Result<Session | null>> {
+  // endpoint per case and flow (ADR-076 §2). A superseded contribution still
+  // names it: the session that asked for the changes is waiting for them.
+  private async findEndpoint(caseId: string, flowId: string): Promise<Result<Endpoint | null>> {
     const rows = await this.dependencies.handoffs.listByCase(caseId);
     if (rows.error) return rows;
-    const existing = rows.data.find(
-      (row) => row.toFlowId === flowId && row.toSessionId && row.status !== "failed" && row.status !== "superseded",
-    );
+    const existing = rows.data.find((row) => row.toFlowId === flowId && row.toSessionId && row.status !== "failed");
     if (!existing?.toSessionId) return ok(null);
-    return this.dependencies.sessions.findById(existing.toSessionId);
+    const session = await this.dependencies.sessions.findById(existing.toSessionId);
+    if (session.error) return session;
+    if (!session.data) return ok(null);
+    const starter = rows.data.find((row) => row.id === session.data?.triggerSourceId);
+    return ok({ session: session.data, startedBySlot: starter?.slot ?? null });
   }
 
   private async start(
@@ -509,12 +590,13 @@ export class RunHandoffNode {
     input: RunHandoffNodeInput,
     caseId: string,
     handoff: SessionHandoff,
-    reason: string,
-    cause: { code: string },
-  ): Promise<Result<Session>> {
+    cause: DomainError,
+  ): Promise<Result<never>> {
     const failed = await this.dependencies.handoffs.update(handoff.id, { status: "failed" });
-    await this.audit(HANDOFF_AUDIT_ACTIONS.failed, input, caseId, failed.error ? handoff : failed.data, { reason });
-    return err(domainError("VALIDATION_FAILED", `The handoff to a flow could not start: ${reason}`, cause));
+    await this.audit(HANDOFF_AUDIT_ACTIONS.failed, input, caseId, failed.error ? handoff : failed.data, {
+      reason: cause.message,
+    });
+    return err(domainError("VALIDATION_FAILED", cause.message, cause));
   }
 
   private async audit(
@@ -552,24 +634,30 @@ export class RunHandoffNode {
       stepNodeId: input.node.id,
     });
     if (message.error) return message;
-    return ok({ delivered: [], awaiting: false });
+    return ok({ delivered: [], awaiting: false, failure: null });
   }
 
   private async recordOnSource(
     input: RunHandoffNodeInput,
-    prepared: PreparedHandoff[],
+    sent: PreparedHandoff[],
+    undelivered: UndeliveredHandoff[],
   ): Promise<Result<true>> {
-    const summary = prepared
+    const summary = sent
       .map((handoff) => `${handoff.targetFlow.name}, assigned to ${handoff.assigneeName}`)
       .join("; ");
     const message = await this.dependencies.sessionMessages.create({
       sessionId: input.session.id,
       role: "assistant",
-      content: `Handed off to ${summary}.`,
+      content: [`Handed off to ${summary}.`, undeliveredSummary(undelivered)].filter(Boolean).join(" "),
       stepNodeId: input.node.id,
     });
     if (message.error) return message;
 
+    // Later reads see only a step's newest output, so this one keeps what an
+    // earlier attempt at the step recorded.
+    const earlier = newestOutputOf(input.priorStepOutputs, input.node.id)?.fields ?? [];
+    const earlierLines = earlier.find((field) => field.key === HANDOFFS_FIELD_KEY)?.value.split("\n") ?? [];
+    const lines = sent.map((handoff) => `${handoff.targetFlow.name} → ${handoff.assigneeName}`);
     const output = await this.dependencies.sessionStepOutputs.create({
       sessionId: input.session.id,
       flowId: input.flow.id,
@@ -577,11 +665,12 @@ export class RunHandoffNode {
       messageId: message.data.id,
       fields: [
         {
-          key: "handoffs",
+          key: HANDOFFS_FIELD_KEY,
           label: "Handoffs",
           type: "narrative",
-          value: prepared.map((handoff) => `${handoff.targetFlow.name} → ${handoff.assigneeName}`).join("\n"),
+          value: [...earlierLines.filter((line) => !lines.includes(line)), ...lines].join("\n"),
         },
+        ...earlier.filter((field) => field.key !== HANDOFFS_FIELD_KEY),
       ],
     });
     if (output.error) return output;
