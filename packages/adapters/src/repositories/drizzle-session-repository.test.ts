@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
+import type { Database } from "../db/client";
 import {
+  DrizzleSessionRepository,
   buildClaimTurnStatement,
   buildHeartbeatTurnStatement,
   buildMarkA2aTaskPolledStatement,
@@ -104,5 +106,31 @@ describe("hasPendingExtractionRun", () => {
     expect(text).toContain("jsonb_path_exists");
     expect(text).toContain("pending_executions");
     expect(text).toContain("extractionrunid");
+  });
+});
+
+describe("DrizzleSessionRepository.update", () => {
+  const updating = async (patch: Parameters<DrizzleSessionRepository["update"]>[1]) => {
+    let written: Record<string, unknown> = {};
+    const db = {
+      update: () => ({
+        set: (values: Record<string, unknown>) => {
+          written = values;
+          return { where: () => ({ returning: async () => [] }) };
+        },
+      }),
+    } as unknown as Database;
+    await new DrizzleSessionRepository(db).update("session-1", patch);
+    return written;
+  };
+
+  it("writes replaced starting inputs", async () => {
+    const triggerPayload = { inputs: { amount: 9900 }, raw: { amount: 9900 }, itemId: null };
+
+    expect((await updating({ triggerPayload })).trigger_payload).toEqual(triggerPayload);
+  });
+
+  it("leaves the starting inputs alone when the patch does not name them", async () => {
+    expect(await updating({ status: "active" })).not.toHaveProperty("trigger_payload");
   });
 });
