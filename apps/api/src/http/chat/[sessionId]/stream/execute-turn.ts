@@ -20,6 +20,7 @@ import { shouldComputeBranchChoice } from "./branch-gate";
 import { countGateHoldsOnNode } from "./gate-holds";
 import { citedSourcesFor, type ToolActivityListener } from "./mcp-turn-helpers";
 import type { ModelMessage } from "./model-messages";
+import { persistDocumentSearchNotice, writeDocumentSearchNotice } from "./document-search-notice";
 import { shouldEvaluateStepReadiness } from "./readiness-gate";
 import { streamTurn } from "./stream-turn";
 import {
@@ -87,6 +88,9 @@ export interface PreparedTurn {
   // What the prompt was built from, by reference (ADR-077 §4); written onto the
   // turn's payload so a decision can later show what it was grounded in.
   evidence: Pick<AiTurnPayload, "retrievedChunks" | "injectedDocuments">;
+  // The reference documents could not be searched and the user has not been told
+  // on this step yet.
+  shouldNotifySearchFailed: boolean;
   // The source records the tool pre-pass showed the model, by marker; the reply's
   // markers resolve against these into the turn's citations (ADR-062 §6).
   numberedCitations: NumberedCitation[];
@@ -163,7 +167,8 @@ export async function executeTurn(input: ExecuteTurnInput): Promise<void> {
 
   const reportToolActivity: ToolActivityListener = (sources) =>
     writer.writeAnnotation({ type: "consulting-tools", active: sources !== null, sources: sources ?? [] });
-  const { systemPrompt, evidence, numberedCitations, recordToolAudit } = await prepareTurn(reportToolActivity);
+  const { systemPrompt, evidence, shouldNotifySearchFailed, numberedCitations, recordToolAudit } =
+    await prepareTurn(reportToolActivity);
   await recordToolAudit();
 
   // Through the ILanguageModel port: the concurrency governor, usage
@@ -196,6 +201,7 @@ export async function executeTurn(input: ExecuteTurnInput): Promise<void> {
     type: "confidence",
     score: aiPayload.stepCompleteConfidence,
   });
+  if (shouldNotifySearchFailed) writeDocumentSearchNotice(writer);
 
   // Branch choice only matters on an actual advance, so it is computed
   // lazily — after the pre-generation gate decides the step is ready. When
@@ -324,6 +330,9 @@ export async function executeTurn(input: ExecuteTurnInput): Promise<void> {
   // plainly since it shipped — the fail path, where it matters more, did not.
   if (evaluation && !evaluation.passed) {
     await persistHeldReply(container, session, aiPayload);
+    if (shouldNotifySearchFailed) {
+      await persistDocumentSearchNotice(container, session.id, session.currentNodeId);
+    }
     writeCrossCheckGapNote(writer, evaluation.missingInformation);
     await persistCrossCheckGapNote(
       container,
@@ -385,6 +394,10 @@ export async function executeTurn(input: ExecuteTurnInput): Promise<void> {
   if (runResult.error) {
     const cause = runResult.error.cause;
     throw cause instanceof Error ? cause : new Error(runResult.error.message);
+  }
+
+  if (shouldNotifySearchFailed) {
+    await persistDocumentSearchNotice(container, session.id, session.currentNodeId);
   }
 
   // Persisted after the assistant turn so the stored order matches what

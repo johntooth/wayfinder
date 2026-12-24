@@ -22,6 +22,7 @@ import {
   writeCrossCheckPassNote,
 } from "./turn-helpers";
 import type { Session, TurnStreamWriter } from "@wayfinder/domain";
+import { DOCUMENT_SEARCH_FAILED_NOTE } from "./document-search-notice";
 import type * as McpTurnHelpers from "./mcp-turn-helpers";
 
 const { runMcpToolPrepass } = vi.hoisted(() => ({
@@ -243,6 +244,55 @@ describe("generateInitialMessage", () => {
     expect(portCall.purpose).toBe("chat-turn");
     expect(portCall.model).toBe("claude-haiku-4-5-20251001");
     expect(portCall.userId).toBe("user-1");
+  });
+
+  it("still opens the step when the reference documents cannot be searched, and says so after the opener", async () => {
+    const create = vi.fn(async (message: { role: string; content: string }) => {
+      void message;
+      return { data: {}, error: null };
+    });
+    const errorLog = vi.fn().mockResolvedValue({ data: true, error: null });
+    const container = {
+      services: {
+        llm: {
+          generateObject: vi.fn().mockResolvedValue({
+            data: { object: { response: "Hello", rationale: "r", stepCompleteConfidence: 0, contextGathered: [] } },
+          }),
+        },
+        sessionAgent: { buildSystemPrompt: vi.fn().mockReturnValue({ data: "system-prompt", error: null }) },
+        errorLogger: { log: errorLog },
+      },
+      repos: {
+        sessionMessages: { create },
+        sessionUploads: { listBySession: vi.fn().mockResolvedValue({ data: [], error: null }) },
+      },
+      runtimeConfig: {
+        getSessionUploadConfig: vi.fn().mockResolvedValue({ maxFileSizeBytes: 1, totalBudgetChars: 1000 }),
+      },
+      useCases: {
+        retrieveDocumentChunks: {
+          execute: vi.fn().mockResolvedValue({ error: { code: "AI_PROVIDER_FAILED", message: "no model" } }),
+        },
+        resolveStepSkills: { execute: vi.fn().mockResolvedValue({ data: [], error: null }) },
+      },
+    } as unknown as Parameters<typeof generateInitialMessage>[0]["container"];
+
+    await generateInitialMessage({
+      container,
+      sessionId: "sess-1",
+      newNodeId: "node-2",
+      newNode: makeNode(),
+      flow: { ...makeFlow(), contextDocs: [{ id: "doc-1", filename: "policy.pdf" }] } as unknown as Flow,
+      modelName: "claude-haiku-4-5-20251001",
+      organisationName: null,
+      userProfile: null,
+      userId: "user-1",
+      isAdmin: false,
+      gatheredContext: "",
+    });
+
+    expect(create.mock.calls.map((call) => call[0].content)).toEqual(["Hello", DOCUMENT_SEARCH_FAILED_NOTE]);
+    expect(errorLog).toHaveBeenCalledWith(expect.objectContaining({ message: "Document search failed: no model" }));
   });
 
   it("looks things up with the step's tools before writing the opening message", async () => {
