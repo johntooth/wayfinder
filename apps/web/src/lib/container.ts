@@ -7,17 +7,7 @@ import {
   CreateFlow,
   CreateFlowEdge,
   CreateFlowNode,
-  CreateGroup,
-  UpdateGroup,
-  DeleteGroup,
-  ListGroups,
-  ListManageableGroups,
-  ListGroupMembers,
-  AddGroupMember,
-  SetGroupMemberRole,
   SetFlowEdgeBranchRule,
-  RemoveGroupMember,
-  ResolveGroupAuthorization,
   CreateUser,
   DeleteFlow,
   DeleteFlowEdge,
@@ -200,6 +190,7 @@ import {
 } from "@wayfinder/adapters";
 import type { FlowVersion } from "@wayfinder/domain";
 import { buildFlowMemory, retentionEnvFallback } from "./container-flow-memory";
+import { buildGroupUseCases } from "./container-group-use-cases";
 import { buildSkillsAndMcp } from "./container-skills-mcp";
 import { buildFlowPortability } from "./container-flow-portability";
 import { buildSessionAuth } from "./container-session-auth";
@@ -681,16 +672,7 @@ const build = () => {
       removeUserRole: new RemoveUserRole(roles, userRoles),
       getEffectivePermissions,
       listUsersForRole: new ListUsersForRole(roles, userRoles),
-      createGroup: new CreateGroup(groups),
-      updateGroup: new UpdateGroup(groups),
-      deleteGroup: new DeleteGroup(groups),
-      listGroups: new ListGroups(groups),
-      listManageableGroups: new ListManageableGroups(groups),
-      listGroupMembers: new ListGroupMembers(groups),
-      addGroupMember: new AddGroupMember(groups),
-      setGroupMemberRole: new SetGroupMemberRole(groups),
-      removeGroupMember: new RemoveGroupMember(groups),
-      resolveGroupAuthorization: new ResolveGroupAuthorization(groups),
+      ...buildGroupUseCases(groups),
       ...onboarding.useCases,
       trackUsage: new TrackUsage(usageRepo),
       getUsageSummary: new GetUsageSummary(usageRepo),
