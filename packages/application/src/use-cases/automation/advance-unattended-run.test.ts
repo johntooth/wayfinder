@@ -121,7 +121,7 @@ const build = (
     },
     runHandoff: async ({ node: current }) => {
       calls.push(`handoff:${current.id}`);
-      return ok({ delivered: [], awaiting: false });
+      return ok({ delivered: [], awaiting: false, failure: null });
     },
     scheduleNode: async ({ node: current }) => {
       calls.push(`schedule:${current.id}`);
@@ -346,11 +346,34 @@ describe("AdvanceUnattendedRun", () => {
     });
   });
 
+  it("fails the run when a handoff step delivered some of its targets but not all", async () => {
+    const harness = build(
+      { nodes: [node("hand", "handoff", "Hand off"), node("mail", "email")], edges: [edge("hand", "mail")] },
+      runSession({ currentNodeId: "hand" }),
+      {
+        runHandoff: async () =>
+          ok({
+            delivered: [{ id: "legal-session" } as Session],
+            awaiting: false,
+            failure: domainError("VALIDATION_FAILED", "Could not hand off to Finance: The flow is not published."),
+          }),
+      },
+    );
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(result.data).toEqual({ status: "failed", nodeId: "hand" });
+    expect(harness.sessions.rows.get("session-1")!.runError).toMatchObject({
+      message: "Could not hand off to Finance: The flow is not published.",
+    });
+    expect(harness.calls).not.toContain("email:mail");
+  });
+
   it("parks a handoff step that is waiting on the flows it handed off to, and does not move on", async () => {
     const harness = build(
       { nodes: [node("hand", "handoff"), node("mail", "email")], edges: [edge("hand", "mail")] },
       runSession({ currentNodeId: "hand" }),
-      { runHandoff: async () => ok({ delivered: [], awaiting: true }) },
+      { runHandoff: async () => ok({ delivered: [], awaiting: true, failure: null }) },
     );
 
     const result = await harness.useCase.execute({ sessionId: "session-1" });
