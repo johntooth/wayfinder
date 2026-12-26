@@ -21,6 +21,7 @@ import { buildTurnRetrievalQueries, inlineExternalOptions, resolveChangeRequests
 import { turnResponseSchema, type DocumentData } from "@wayfinder/shared";
 import type { getContainer } from "@/lib/container";
 import { autoDispatchMessage } from "./auto-dispatch-message";
+import { persistDocumentSearchNotice, settleDocumentSearch } from "./document-search-notice";
 import { OUTSTANDING_CONTEXT_KEY } from "./gate-holds";
 import type { ModelMessage } from "./model-messages";
 import {
@@ -501,11 +502,20 @@ export async function generateInitialMessage(input: GenerateInitialMessageInput)
         latestUserMessage: gatheredContext,
       }),
     });
-    const retrievedChunks = retrievalResult.error ? [] : retrievalResult.data;
 
     // Carry the user's attachments into the opener too, so a step that follows an
     // upload sees the document without the user re-stating it.
     const uploadsResult = await container.repos.sessionUploads.listBySession(sessionId);
+    const { retrievedChunks, shouldNotify } = await settleDocumentSearch({
+      container,
+      result: retrievalResult,
+      flow,
+      hasUploads: !uploadsResult.error && uploadsResult.data.length > 0,
+      sessionId,
+      stepNodeId: newNodeId,
+      userId,
+      recentMessages: [],
+    });
     const uploadConfig = await container.runtimeConfig.getSessionUploadConfig();
     const sessionUploads = uploadsResult.error
       ? []
@@ -581,6 +591,7 @@ export async function generateInitialMessage(input: GenerateInitialMessageInput)
       stepNodeId: newNodeId,
       aiPayload,
     });
+    if (shouldNotify) await persistDocumentSearchNotice(container, sessionId, newNodeId);
   } catch (cause) {
     await container.services.errorLogger.log({
       level: "error",

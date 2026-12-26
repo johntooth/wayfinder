@@ -27,6 +27,7 @@ import {
   LocalEmbeddingsAdapter,
   createTransformersExtractorFactory,
   isLocalEmbeddingsAvailable,
+  type EmbeddingPurpose,
   type LocalModelEnvOptions,
 } from "./local-embeddings-adapter";
 
@@ -37,7 +38,9 @@ export { isLocalEmbeddingsAvailable } from "./local-embeddings-adapter";
 type EmbedProviderOptions = Parameters<typeof embed>[0]["providerOptions"];
 
 // One model's raw output, before the dispatcher checks its width and pads it.
-export type TextEmbedder = Pick<IEmbeddingsProvider, "embed">;
+export interface TextEmbedder {
+  embed(text: string, purpose?: EmbeddingPurpose): Promise<Result<number[]>>;
+}
 
 // Wraps the Vercel AI SDK embed() call. The concrete embedding model is injected
 // so the provider can be swapped without touching this adapter. Provider options
@@ -122,17 +125,21 @@ export class DispatchingEmbeddingsAdapter implements IEmbeddingsProvider {
   constructor(private readonly options: DispatchingEmbeddingsAdapterOptions) {}
 
   async embed(text: string): Promise<Result<number[]>> {
-    const stored = await this.embedForStorage(text);
-    if (stored.error) return err(stored.error);
-    return ok(stored.data.vector);
+    const embedded = await this.embedFor(text, "search");
+    if (embedded.error) return err(embedded.error);
+    return ok(embedded.data.vector);
   }
 
-  async embedForStorage(text: string): Promise<Result<StoredEmbedding>> {
+  embedForStorage(text: string): Promise<Result<StoredEmbedding>> {
+    return this.embedFor(text, "storage");
+  }
+
+  private async embedFor(text: string, purpose: EmbeddingPurpose): Promise<Result<StoredEmbedding>> {
     const resolved = await this.resolve();
     if (resolved.error) return err(resolved.error);
 
     const { embedder, model, modelKey } = resolved.data;
-    const embedded = await embedder.embed(text);
+    const embedded = await embedder.embed(text, purpose);
     if (embedded.error) return err(embedded.error);
 
     if (embedded.data.length !== model.nativeDimension) {

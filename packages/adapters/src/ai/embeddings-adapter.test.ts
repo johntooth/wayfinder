@@ -131,7 +131,7 @@ describe("DispatchingEmbeddingsAdapter", () => {
 
     await adapter.embed("hello");
 
-    expect(openai.embed).toHaveBeenCalledWith("hello");
+    expect(openai.embed).toHaveBeenCalledWith("hello", "search");
     expect(local.embed).not.toHaveBeenCalled();
   });
 
@@ -195,7 +195,7 @@ describe("DispatchingEmbeddingsAdapter", () => {
     await adapter.embed("hello");
 
     // EMBEDDINGS_DEFAULT_PROVIDER is "local".
-    expect(local.embed).toHaveBeenCalledWith("hello");
+    expect(local.embed).toHaveBeenCalledWith("hello", "search");
   });
 
   it("falls back to the provider's default model when the configured model is not in its catalogue", async () => {
@@ -287,6 +287,26 @@ describe("DispatchingEmbeddingsAdapter.embedForStorage", () => {
   });
 });
 
+// A search has someone waiting on it and indexing does not, so the local model
+// load is given a different limit for each.
+describe("DispatchingEmbeddingsAdapter purpose", () => {
+  it("tells the embedder whether a search or an indexing run is waiting", async () => {
+    const local = stubEmbedder(384);
+    const adapter = dispatcher({
+      config: { provider: "local", model: LOCAL_MODEL },
+      builders: stubBuilders({ local: () => local }),
+    });
+
+    await adapter.embed("question");
+    await adapter.embedForStorage("chunk");
+
+    expect(local.embed.mock.calls).toEqual([
+      ["question", "search"],
+      ["chunk", "storage"],
+    ]);
+  });
+});
+
 describe("DispatchingEmbeddingsAdapter missing credentials", () => {
   it("names the AI provider settings when OpenAI has no key", async () => {
     const openaiBuilder = vi.fn(() => stubEmbedder(384));
@@ -362,7 +382,7 @@ describe("DispatchingEmbeddingsAdapter availability guard", () => {
 
     await adapter.embed("hello");
 
-    expect(local.embed).toHaveBeenCalledWith("hello");
+    expect(local.embed).toHaveBeenCalledWith("hello", "search");
   });
 
   it("does not block a provider whose sibling is unavailable", async () => {
@@ -375,7 +395,7 @@ describe("DispatchingEmbeddingsAdapter availability guard", () => {
 
     await adapter.embed("hello");
 
-    expect(openai.embed).toHaveBeenCalledWith("hello");
+    expect(openai.embed).toHaveBeenCalledWith("hello", "search");
   });
 });
 

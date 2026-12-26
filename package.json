@@ -1,6 +1,6 @@
 {
   "name": "wayfinder",
-  "version": "0.64.1",
+  "version": "0.64.2",
   "private": true,
   "description": "Wayfinder — AI-guided workflow agent for document-heavy processes.",
   "packageManager": "pnpm@9.12.0",
@@ -67,6 +67,9 @@
       "cross-spawn@7": ">=7.1.0 <8",
       "semver@6": ">=6.3.2 <7",
       "semver@7": ">=7.8.6 <8"
+    },
+    "patchedDependencies": {
+      "@huggingface/transformers@4.2.0": "patches/@huggingface__transformers@4.2.0.patch"
     }
   },
   "devDependencies": {
