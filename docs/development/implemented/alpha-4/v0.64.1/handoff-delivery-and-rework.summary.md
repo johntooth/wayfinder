@@ -1,6 +1,6 @@
 # Implementation summary — handoff delivery and rework
 
-**Version:** PATCH — 0.64.1 (0.65.1 is taken by an open pull request).
+**Version:** PATCH — 0.64.1.
 **Base:** `main`. **Source issue:** none.
 
 ## Root causes and fixes
