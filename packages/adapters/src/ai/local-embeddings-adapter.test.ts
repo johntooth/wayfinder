@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   LocalEmbeddingsAdapter,
   isLocalEmbeddingsAvailable,
+  type FeatureExtractor,
   type FeatureExtractorFactory,
 } from "./local-embeddings-adapter";
 
@@ -64,6 +65,84 @@ describe("LocalEmbeddingsAdapter", () => {
     const result = await adapter.embed("hello");
 
     expect(result.error?.code).toBe("AI_PROVIDER_FAILED");
+  });
+});
+
+describe("LocalEmbeddingsAdapter model load limit", () => {
+  const LIMITS = { search: 10_000, storage: 60_000 };
+  const workingExtractor: FeatureExtractor = async () => ({ data: Float32Array.from(vector) });
+
+  const pendingLoad = () => {
+    let finish!: (extractor: FeatureExtractor) => void;
+    let fail!: (cause: Error) => void;
+    const load = new Promise<FeatureExtractor>((resolve, reject) => {
+      finish = resolve;
+      fail = reject;
+    });
+    return { load, finish, fail };
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["search", 10_000],
+    ["storage", 60_000],
+  ] as const)("fails a %s embedding once the load has run for %i ms", async (purpose, limitMs) => {
+    const adapter = new LocalEmbeddingsAdapter("test-model", () => pendingLoad().load, LIMITS);
+    const settled = vi.fn();
+
+    const embedding = adapter.embed("hello", purpose);
+    void embedding.then(settled);
+
+    await vi.advanceTimersByTimeAsync(limitMs - 1);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await embedding).error?.code).toBe("AI_PROVIDER_FAILED");
+  });
+
+  it("uses the model once a load that outlived the limit completes", async () => {
+    const { load, finish } = pendingLoad();
+    const factory = vi.fn<FeatureExtractorFactory>(() => load);
+    const adapter = new LocalEmbeddingsAdapter("test-model", factory, LIMITS);
+
+    const timedOut = adapter.embed("hello");
+    await vi.advanceTimersByTimeAsync(LIMITS.search);
+    expect((await timedOut).error).toBeDefined();
+    finish(workingExtractor);
+
+    expect((await adapter.embed("hello")).data).toHaveLength(384);
+    expect(factory).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a new load after one that outlived the limit fails", async () => {
+    const { load, fail } = pendingLoad();
+    const factory = vi
+      .fn<FeatureExtractorFactory>()
+      .mockReturnValueOnce(load)
+      .mockResolvedValueOnce(workingExtractor);
+    const adapter = new LocalEmbeddingsAdapter("test-model", factory, LIMITS);
+
+    const timedOut = adapter.embed("hello");
+    await vi.advanceTimersByTimeAsync(LIMITS.search);
+    await timedOut;
+    fail(new Error("download failed"));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect((await adapter.embed("hello")).data).toHaveLength(384);
+  });
+
+  it("leaves no timer running once the model has loaded", async () => {
+    const adapter = new LocalEmbeddingsAdapter("test-model", async () => workingExtractor, LIMITS);
+
+    await adapter.embed("hello");
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
