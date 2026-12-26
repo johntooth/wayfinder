@@ -1,6 +1,6 @@
 import type { StepOutputField, TemplateField, ToolRecordCitation } from "@wayfinder/domain";
 
-// Messages written before 0.41.28 carry no recorded outcome; for those the
+// Messages written before 0.41.29 carry no recorded outcome; for those the
 // outcome is read from the wording the auto-step dispatch and the MCP worker used.
 const COMPLETED_PREFIXES = ["Completed tool step:", "Completed automated step:"];
 const FAILED_PREFIXES = ["This tool step (", "This automated step ("];

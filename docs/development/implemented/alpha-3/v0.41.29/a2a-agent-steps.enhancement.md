@@ -1,4 +1,4 @@
-# Agent steps (A2A) and automated-step result cards (v0.41.28)
+# Agent steps (A2A) and automated-step result cards (v0.41.29)
 
 ## Approved change summary
 
@@ -71,7 +71,7 @@ and `deadlineSeconds`; outcome messages' `ai_payload` carries `stepOutcome`.
 
 ## Version
 
-0.41.26 → **0.41.28** (PATCH on release/alpha-3: new executor and behaviour, no schema change).
+0.41.28 → **0.41.29** (PATCH on release/alpha-3: new executor and behaviour, no schema change).
 `VERSION` and `package.json` match.
 
 0.41.27 is skipped: `main` already carries it. This change set was first prepared as

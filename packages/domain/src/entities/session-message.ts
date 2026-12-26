@@ -130,7 +130,7 @@ export interface AiTurnPayload {
   stepRequest?: Record<string, unknown>;
   // On the same message: whether the step completed or failed. The result card
   // reads this, so the message's wording is free to change. Absent on messages
-  // written before 0.41.28, which fall back to their wording.
+  // written before 0.41.29, which fall back to their wording.
   stepOutcome?: "completed" | "failed";
   // References a step read that found nothing, resolved blank (ADR-071 §3).
   unresolvedReferences?: UnresolvedReference[];

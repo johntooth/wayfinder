@@ -17,3 +17,4 @@ export * from "./cached-session-resolver";
 export * from "./session-concurrency";
 export * from "./session-revocation";
 export * from "./authentication-time-reader";
+export * from "./visitor-address";
