@@ -126,6 +126,7 @@ export const runUnattendedStep = async (
         priorStepOutputs: context.priorStepOutputs,
       });
       if (result.error) return failed(result.error);
+      if (result.data.failure) return failed(result.data.failure);
       return result.data.awaiting ? { kind: "waiting", needsPerson: false } : { kind: "done" };
     }
     case "scheduled": {
