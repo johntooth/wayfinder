@@ -117,7 +117,10 @@ test.describe.serial('Approvals: recording an approval given off system', () => 
     await page.goto('/approvals', { timeout: ROUTE_COMPILE_TIMEOUT * 2 });
     await page.getByRole('button', { name: 'Completed' }).click();
 
-    const decided = page.locator('[data-approval-status="approved"]').first();
+    // Other specs' fixtures are approved too, so the row is found by its session.
+    const decided = page
+      .locator('[data-approval-status="approved"]')
+      .filter({ hasText: 'E2E SEED Off-System Approval Session' });
     await expect(decided).toBeVisible({ timeout: ROUTE_COMPILE_TIMEOUT });
     await expect(decided.locator('[data-approval-off-system-chip]')).toBeVisible();
 
