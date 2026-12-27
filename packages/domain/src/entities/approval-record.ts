@@ -19,7 +19,10 @@ export type ApprovalSubject =
 // walks back to the first step an operator can actually change (ADR-044 §2).
 export type ChangesRequestedTarget =
   | { kind: "step"; nodeId: string }
-  | { kind: "nearest_editable" };
+  | { kind: "nearest_editable" }
+  // Sends the work back to the flow that filled this slot (ADR-076 §6): the
+  // contributing session is reopened and this session waits on the slot again.
+  | { kind: "contribution"; slot: string };
 
 export const approvalSubjectOf = (config: ApprovalNodeConfig): ApprovalSubject =>
   config.approvalSubject ?? { kind: "step", nodeId: null };

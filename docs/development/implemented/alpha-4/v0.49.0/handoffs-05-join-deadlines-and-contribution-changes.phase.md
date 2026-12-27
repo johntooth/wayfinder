@@ -1,7 +1,7 @@
 # Phase — H5 Join Deadlines, Missing Contributions and Contribution Change Requests
 
-- **Status**: Awaiting review
-- **Version**: assigned when merged (MINOR — new feature; **no migration**)
+- **Status**: Implemented
+- **Version**: 0.49.0 (MINOR — new feature; **no migration**)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md`
 - **ADRs**: ADR-076 §5–§6, ADR-077 §1
 - **Sequence**: thread H5 of `_delivery-plan-analyse-then-handoffs.md`; after H3 and H4

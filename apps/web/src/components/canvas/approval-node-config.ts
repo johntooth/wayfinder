@@ -66,13 +66,22 @@ export const approvalSubjectFromChoice = (
     ? { kind: "custom", nodeId: DEFAULT_CHOICE }
     : { kind: "step", nodeId: choice };
 
+// Node ids are UUIDs, so a prefixed choice cannot be mistaken for one.
+const CONTRIBUTION_PREFIX = "contribution:";
+
 export const encodeChangesRequestedTarget = (
   target: ChangesRequestedTarget | undefined,
-): string => (target?.kind === "step" ? target.nodeId : DEFAULT_CHOICE);
+): string => {
+  if (target?.kind === "step") return target.nodeId;
+  if (target?.kind === "contribution") return `${CONTRIBUTION_PREFIX}${target.slot}`;
+  return DEFAULT_CHOICE;
+};
 
-export const decodeChangesRequestedTarget = (
-  nodeId: string,
-): ChangesRequestedTarget | undefined => (nodeId ? { kind: "step", nodeId } : undefined);
+export const decodeChangesRequestedTarget = (choice: string): ChangesRequestedTarget | undefined => {
+  if (!choice) return undefined;
+  if (choice.startsWith(CONTRIBUTION_PREFIX)) return { kind: "contribution", slot: choice.slice(CONTRIBUTION_PREFIX.length) };
+  return { kind: "step", nodeId: choice };
+};
 
 // Only a conversational step gives the operator something to change, so those
 // are the only ones offered as a return target (ADR-044 §2).

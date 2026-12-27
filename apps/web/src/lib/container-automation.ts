@@ -54,7 +54,9 @@ import type {
   IFlowEdgeRepository,
   IFlowNodeRepository,
   IFlowRepository,
+  IClock,
   IFlowVersionRepository,
+  IScheduleRepository,
   IGroupRepository,
   ILanguageModel,
   INotificationLogRepository,
@@ -92,6 +94,8 @@ export interface AutomationDependencies {
   notificationLog: INotificationLogRepository;
   notificationConfig: NotificationConfig;
   auditLogger: IAuditLogger;
+  schedules: IScheduleRepository;
+  clock: IClock;
   loadAutomationConfig: () => Promise<AutomationConfig>;
 }
 
@@ -204,6 +208,8 @@ export const buildAutomation = (deps: AutomationDependencies) => {
         flowVersions: deps.flowVersions,
         handoffs: sessionHandoffs,
         sessionStepOutputs: deps.sessionStepOutputs,
+        schedules: deps.schedules,
+        clock: deps.clock,
         auditLogger: deps.auditLogger,
       }),
       notifyUnattendedIncident: new NotifyUnattendedIncident(

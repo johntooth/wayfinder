@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import type { PriorStepField } from "@wayfinder/domain";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +18,7 @@ import {
   signatureSlotsFor,
   type PriorStep,
 } from "./approval-node-config";
+import { ContributionSlotsContext } from "./field-value-selector";
 import { ApprovalSeparationSettings } from "./approval-separation-settings";
 import type { ApproverSourceMode, NodeConfigValues } from "./node-config-modal";
 
@@ -155,6 +156,7 @@ export function NodeConfigModalApprovalAdvanced({
   const slotControl = signatureSlotControl(slots);
   const slotConflict = signatureSlotConflict(values.signatureFieldKey, takenSignatureFieldKeys, slots);
   const returnSteps = editableReturnSteps(priorSteps);
+  const contributionSlots = useContext(ContributionSlotsContext);
   const returnWarning = noEditablePredecessorWarning(
     priorSteps,
     values.changesRequestedTargetNodeId,
@@ -227,6 +229,11 @@ export function NodeConfigModalApprovalAdvanced({
           {returnSteps.map((step) => (
             <option key={step.nodeId} value={step.nodeId}>
               {step.stepLabel}
+            </option>
+          ))}
+          {contributionSlots.map((slot) => (
+            <option key={slot.key} value={`contribution:${slot.key}`}>
+              Back to the flow that filled “{slot.label}”
             </option>
           ))}
         </select>
