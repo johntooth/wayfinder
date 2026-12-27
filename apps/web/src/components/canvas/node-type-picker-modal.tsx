@@ -1,6 +1,6 @@
 "use client";
 
-import { Mail, MessageSquare, Plug, Sparkles, Stamp, Timer, Zap } from "lucide-react";
+import { FileSearch, Mail, MessageSquare, Plug, Sparkles, Stamp, Timer, Zap } from "lucide-react";
 import {
   Dialog,
   DialogBody,
@@ -66,6 +66,12 @@ const ADVANCED_OPTIONS: NodeTypeOption[] = [
     label: "Email",
     description: "Emails results to people, groups or inboxes, with documents attached if you like.",
     Icon: Mail,
+  },
+  {
+    type: "analyse",
+    label: "Analyse",
+    description: "Judges uploaded documents against your rules, with a verdict and quoted evidence for each.",
+    Icon: FileSearch,
   },
 ];
 

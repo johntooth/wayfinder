@@ -4,6 +4,7 @@ import {
   analyseSessionRunSupport,
   GetAnalyseResult,
   OverrideVerdict,
+  WriteEvidenceTable,
   RunAnalyseNode,
   StartSessionRun,
   CancelRun,
@@ -118,6 +119,8 @@ export const buildExtractionModule = ({
     { resolvePromptBudget },
     stageReceipts,
   );
+  const getAnalyseResult = new GetAnalyseResult(extractionRuns, flowVersions);
+  const writeEvidenceTable = new WriteEvidenceTable(getAnalyseResult, spreadsheetWriter, objectStorage);
   const sessionRunSupport = analyseSessionRunSupport(
     new AdjudicateRun(
       extractionRuns,
@@ -128,6 +131,7 @@ export const buildExtractionModule = ({
       stageReceipts,
       { resolvePromptBudget },
     ),
+    writeEvidenceTable,
   );
   const editRecordField = new EditRecordField(extractionRuns, auditLogger);
 
@@ -196,8 +200,14 @@ export const buildExtractionModule = ({
         extractionRuns,
         { resolveModel: resolveModelName, now: () => new Date() },
       ),
-      getAnalyseResult: new GetAnalyseResult(extractionRuns, flowVersions),
-      overrideVerdict: new OverrideVerdict(extractionRuns, flowVersions, editRecordField, sessionStepOutputs),
+      getAnalyseResult,
+      overrideVerdict: new OverrideVerdict(
+        extractionRuns,
+        flowVersions,
+        editRecordField,
+        sessionStepOutputs,
+        writeEvidenceTable,
+      ),
       markRunComplete: new MarkRunComplete(extractionRuns, auditLogger),
       getExtractionRunReport: new GetExtractionRunReport(extractionRuns, flowVersions),
     },

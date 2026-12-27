@@ -28,3 +28,5 @@ export * from "./validate-external-fields";
 export * from "./settle-analyse-runs";
 export * from "./run-analyse-node";
 export * from "./analyse-result";
+export * from "./analyse-evidence-table";
+export * from "./write-evidence-table";

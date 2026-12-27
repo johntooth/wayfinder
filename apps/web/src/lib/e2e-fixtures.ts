@@ -8,6 +8,7 @@ import { seedStorageObjects } from "./e2e-fixtures-storage";
 import { seedSigningSession } from "./e2e-fixtures-signing";
 import { seedAutomationFlow } from "./e2e-fixtures-automation";
 import { seedStructuredSession } from "./e2e-fixtures-structured";
+import { seedAnalyseSession } from "./e2e-fixtures-analyse";
 import { seedExtractionRun } from "./e2e-fixtures-extraction";
 
 // Deterministic fixture data seeded before the E2E suite so that specs gated on
@@ -76,6 +77,8 @@ export interface SeedResult {
   // authoring-time warning to show (ADR-044 §2).
   approvalFirstFlowId: string;
   automationFlowId: string;
+  // A session that has finished an analyse step, with its evidence table written.
+  analyseSessionId: string;
   // `conversational → approval (pending)`, raised by the seed user so they are
   // the originator who may withdraw it. Its own session because withdrawing
   // moves the session off the approval node.
@@ -504,6 +507,7 @@ export const seedE2EFixtures = async (container: Container): Promise<SeedResult>
   const signing = await seedSigningSession(container, ownerUserId);
   const extraction = await seedExtractionRun(container, ownerUserId);
   const automationFlowId = await seedAutomationFlow(container, ownerUserId);
+  const analyse = await seedAnalyseSession(container, ownerUserId);
 
   return {
     flowId: flow.id,
@@ -525,6 +529,7 @@ export const seedE2EFixtures = async (container: Container): Promise<SeedResult>
     extractionFlowId: extraction.flowId,
     extractionRunId: extraction.runId,
     automationFlowId,
+    analyseSessionId: analyse.sessionId,
   };
 };
 

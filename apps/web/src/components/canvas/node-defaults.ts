@@ -52,6 +52,9 @@ export const defaultConfigForType = (type: NodeConfigType): Record<string, unkno
   if (type === "email") {
     return { recipients: [], subjectTemplate: "", bodyTemplate: "", attachStepIds: [] };
   }
+  if (type === "analyse") {
+    return { documentSteps: [], fields: [], rules: [], instruction: "" };
+  }
   if (type === "mcp") {
     return {
       instruction: "",
