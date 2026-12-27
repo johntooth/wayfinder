@@ -173,4 +173,20 @@ describe("StartUnattendedRun", () => {
 
     expect(started[0]!.triggerPayload?.raw).toEqual({ truncated: true, bytes: expect.any(Number) });
   });
+
+  it("starts a handoff session in the case, opening its chat on the flow that handed off", async () => {
+    const pinned = flow({ triggerInputs: [{ key: "hearing_id", label: "Hearing", type: "text", required: true }] });
+    const { useCase, started, posted } = build({ pinnedFlow: pinned });
+
+    await useCase.execute({
+      ...request,
+      origin: "handoff",
+      triggerSourceId: "handoff-1",
+      sourceName: "Triage",
+      caseId: "case-1",
+    });
+
+    expect(started[0]).toMatchObject({ origin: "handoff", triggerSourceId: "handoff-1", caseId: "case-1" });
+    expect(posted[0]).toMatchObject({ content: 'Started by a handoff from "Triage".' });
+  });
 });

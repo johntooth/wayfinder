@@ -1,6 +1,6 @@
 "use client";
 
-import { FileSearch, Mail, MessageSquare, Plug, Sparkles, Stamp, Timer, Zap } from "lucide-react";
+import { FileSearch, Forward, Mail, MessageSquare, Plug, Sparkles, Stamp, Timer, Zap } from "lucide-react";
 import {
   Dialog,
   DialogBody,
@@ -73,6 +73,12 @@ const ADVANCED_OPTIONS: NodeTypeOption[] = [
     description: "Judges uploaded documents against your rules, with a verdict and quoted evidence for each.",
     Icon: FileSearch,
   },
+  {
+    type: "handoff",
+    label: "Handoff",
+    description: "Starts other flows with what this one has gathered, each owned by someone you choose.",
+    Icon: Forward,
+  },
 ];
 
 interface NodeTypePickerModalProps {
@@ -83,6 +89,7 @@ interface NodeTypePickerModalProps {
   mcpNodeEnabled?: boolean;
   aiTaskNodeEnabled?: boolean;
   emailNodeEnabled?: boolean;
+  handoffNodeEnabled?: boolean;
   onSelect: (type: NodeConfigType) => void;
   onClose: () => void;
 }
@@ -153,6 +160,7 @@ export function NodeTypePickerModal({
   mcpNodeEnabled = true,
   aiTaskNodeEnabled = false,
   emailNodeEnabled = false,
+  handoffNodeEnabled = false,
   onSelect,
   onClose,
 }: NodeTypePickerModalProps) {
@@ -167,6 +175,7 @@ export function NodeTypePickerModal({
     if (option.type === "mcp") return mcpNodeEnabled;
     if (option.type === "ai_task") return aiTaskNodeEnabled;
     if (option.type === "email") return emailNodeEnabled;
+    if (option.type === "handoff") return handoffNodeEnabled;
     return true;
   });
 

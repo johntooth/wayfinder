@@ -123,6 +123,12 @@ describe("PERMISSIONS registry", () => {
 
     expect(keys).toContain("flow:webhook_trigger");
   });
+
+  it("registers the handoff permission (ADR-075 §6)", () => {
+    const keys = PERMISSIONS.map((permission) => permission.key);
+
+    expect(keys).toContain("flow:handoff");
+  });
 });
 
 describe("admin area permissions (ADR-066)", () => {

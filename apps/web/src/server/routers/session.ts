@@ -1,7 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { isSessionInviteValid, issueSessionInvite } from "@wayfinder/adapters";
-import { groupIdsForMemberships, isFlowDiscoverableBy } from "@wayfinder/domain";
 import type { Flow, Session, SessionListSummary } from "@wayfinder/domain";
 import type { Container } from "@/lib/container";
 import {
@@ -12,6 +11,7 @@ import {
   router,
   type TrpcContext,
 } from "../trpc";
+import { discoverablePublishedFlows, filterDiscoverableFlows } from "../discoverable-flows";
 import { toTrpcError } from "../trpc-errors";
 import { orderStepIds } from "@/lib/step-order";
 import { buildCompletedStepData } from "@/lib/step-data";
@@ -20,60 +20,7 @@ import { MAX_ESTIMATE_MINUTES } from "@wayfinder/application";
 
 const COMPLETE_CONFIDENCE_THRESHOLD = 90;
 
-// Maps each of the given user ids to their organisation id (or omits them when
-// unaffiliated), in a single batch lookup. Backs the `organisation` visibility
-// owner-join (ADR-038) without a per-flow query or a denormalised column.
-const resolveOwnerOrganisations = async (
-  container: Container,
-  ownerUserIds: string[],
-  viewerUserId: string,
-): Promise<Map<string, string | null>> => {
-  const uniqueIds = [...new Set([...ownerUserIds, viewerUserId])];
-  const map = new Map<string, string | null>();
-  if (uniqueIds.length === 0) return map;
-  const usersResult = await container.repos.users.findByIds(uniqueIds);
-  if (usersResult.error) return map;
-  for (const user of usersResult.data) {
-    map.set(user.id, user.organisationId);
-  }
-  return map;
-};
-
 type SignedInContext = TrpcContext & { userId: string };
-
-// The flows, out of those given, that their visibility opens to the caller.
-const filterDiscoverableFlows = async (ctx: SignedInContext, flows: Flow[]): Promise<Flow[]> => {
-  // Resolve the viewer's groups per request so a group-visible flow appears the
-  // moment they join and disappears the moment they are removed (ADR-036).
-  const groupContext = await ctx.container.useCases.resolveGroupAuthorization.execute(
-    ctx.userId,
-    ctx.isAdmin,
-  );
-  const viewerGroupIds = groupContext.error
-    ? []
-    : groupIdsForMemberships(groupContext.data.memberships);
-
-  // Resolve the viewer's and each owner's organisation (the owner-join,
-  // ADR-038) so an organisation-visible flow is discoverable exactly to users
-  // who share its owner's organisation. Batched into one user lookup.
-  const organisationByUserId = await resolveOwnerOrganisations(
-    ctx.container,
-    flows.map((flow) => flow.ownerUserId),
-    ctx.userId,
-  );
-  const viewerOrganisationId = organisationByUserId.get(ctx.userId) ?? null;
-
-  return flows.filter((flow) =>
-    isFlowDiscoverableBy(flow.visibility, {
-      ownerUserId: flow.ownerUserId,
-      viewerUserId: ctx.userId,
-      viewerGroupIds,
-      ownerOrganisationId: organisationByUserId.get(flow.ownerUserId) ?? null,
-      viewerOrganisationId,
-      viewerIsAdmin: ctx.isAdmin,
-    }),
-  );
-};
 
 // Starting a chat needs the flow to be open to the caller. Someone the owner has
 // named on the flow, or who may open any flow, does not depend on its visibility.
@@ -404,14 +351,7 @@ export const sessionRouter = router({
       return result.data;
     }),
 
-  listPublishedFlows: authenticatedProcedure.query(async ({ ctx }) => {
-    const result = await ctx.container.useCases.listFlows.execute();
-    if (result.error) throw toTrpcError(result.error);
-    return filterDiscoverableFlows(
-      ctx,
-      result.data.filter((flow) => flow.status === "published"),
-    );
-  }),
+  listPublishedFlows: authenticatedProcedure.query(({ ctx }) => discoverablePublishedFlows(ctx)),
 
   rename: authenticatedProcedure
     .input(z.object({ sessionId: z.string().guid(), title: z.string().min(1).max(200) }))

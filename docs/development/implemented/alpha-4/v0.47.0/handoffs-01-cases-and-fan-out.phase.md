@@ -1,7 +1,7 @@
 # Phase — H1 Cases and Fan-out Handoffs
 
-- **Status**: Awaiting review
-- **Version**: assigned when merged (MINOR — schema change)
+- **Status**: Implemented
+- **Version**: 0.47.0 (MINOR — schema change)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md`
 - **ADRs**: ADR-075 (cases and flow handoffs), ADR-071
 - **Sequence**: thread H1 of `_delivery-plan-analyse-then-handoffs.md`; first Handoffs thread, after the Analyse track

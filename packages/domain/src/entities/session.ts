@@ -55,7 +55,7 @@ export type PendingExecutions = Record<string, PendingExecution>;
 
 // How a session started (ADR-064 §4). Only `manual` sessions have an operator
 // driving them; the other two are advanced by the unattended driver.
-export type SessionOrigin = "manual" | "watch" | "webhook";
+export type SessionOrigin = "manual" | "watch" | "webhook" | "handoff";
 
 // What started an unattended session, kept for audit and so steps can read the
 // validated inputs. `raw` is capped before it is stored.
@@ -121,6 +121,9 @@ export interface Session {
   // queried by. Null for manual sessions.
   triggerSourceId?: string | null;
   triggerPayload?: SessionTriggerPayload | null;
+  // The case this session belongs to (ADR-075 §1). Set by the engine when a
+  // handoff starts or leaves the session; null for a session in no case.
+  caseId?: string | null;
   runError?: SessionRunError | null;
   createdAt: Date;
   updatedAt: Date;
@@ -136,4 +139,5 @@ export interface NewSession {
   origin?: SessionOrigin;
   triggerSourceId?: string | null;
   triggerPayload?: SessionTriggerPayload | null;
+  caseId?: string | null;
 }

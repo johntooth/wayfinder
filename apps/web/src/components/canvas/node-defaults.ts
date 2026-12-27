@@ -55,6 +55,9 @@ export const defaultConfigForType = (type: NodeConfigType): Record<string, unkno
   if (type === "analyse") {
     return { documentSteps: [], fields: [], rules: [], instruction: "" };
   }
+  if (type === "handoff") {
+    return { targets: [] };
+  }
   if (type === "mcp") {
     return {
       instruction: "",

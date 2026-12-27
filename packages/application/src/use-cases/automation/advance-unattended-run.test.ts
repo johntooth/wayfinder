@@ -117,6 +117,10 @@ const build = (
       calls.push(`analyse:${current.id}`);
       return ok({ runId: "run-1" });
     },
+    runHandoff: async ({ node: current }) => {
+      calls.push(`handoff:${current.id}`);
+      return ok({ delivered: [] });
+    },
     scheduleNode: async ({ node: current }) => {
       calls.push(`schedule:${current.id}`);
       return ok({ status: "active" } as never);
@@ -308,6 +312,43 @@ describe("AdvanceUnattendedRun", () => {
     const result = await harness.useCase.execute({ sessionId: "session-1" });
 
     expect(result.data).toMatchObject({ status: "failed" });
+  });
+
+  it("carries on past a handoff step once it has started its targets", async () => {
+    const harness = build(
+      { nodes: [node("hand", "handoff"), node("mail", "email")], edges: [edge("hand", "mail")] },
+      runSession({ currentNodeId: "hand" }),
+    );
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(harness.calls).toEqual(["handoff:hand", "email:mail"]);
+    expect(result.data).toEqual({ status: "completed" });
+  });
+
+  it("fails the run, recording the refusal, when a handoff is refused", async () => {
+    const harness = build(
+      { nodes: [node("hand", "handoff", "Hand off")], edges: [] },
+      runSession({ currentNodeId: "hand" }),
+      { runHandoff: async () => err(domainError("FORBIDDEN", "Sign-off does not accept handoffs from Triage.")) },
+    );
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(result.data).toEqual({ status: "failed", nodeId: "hand" });
+    expect(harness.sessions.rows.get("session-1")!.runError).toMatchObject({
+      nodeId: "hand",
+      code: "FORBIDDEN",
+      message: "Sign-off does not accept handoffs from Triage.",
+    });
+  });
+
+  it("resumes a handoff step the sweeper finds parked", async () => {
+    const harness = build({ nodes: [node("hand", "handoff")], edges: [] }, runSession({ currentNodeId: "hand" }));
+
+    await harness.useCase.execute({ sessionId: "session-1", resumeOnly: true });
+
+    expect(harness.calls).toEqual(["handoff:hand"]);
   });
 
   it("raises an approval step's request and alerts the owner only when no approver could be assigned", async () => {

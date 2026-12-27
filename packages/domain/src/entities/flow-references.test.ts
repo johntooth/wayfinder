@@ -358,3 +358,87 @@ describe("checkFlowReferences — analyse document steps", () => {
     expect(issues).toEqual([]);
   });
 });
+
+describe("checkFlowReferences — handoff targets", () => {
+  const declared = (key: string, required: boolean): TriggerInput => ({ key, label: key, type: "text", required });
+
+  const handoff = (inputMapping: Record<string, FieldValueSource>, flowId = "flow-b"): NodeFixture => ({
+    id: "handoff",
+    name: "Hand off",
+    type: "handoff",
+    config: { targets: [{ flowId, inputMapping, mode: "continue", assignee: { mode: "source_owner" } }] },
+  });
+
+  const meta = (targets: Record<string, { name: string; triggerInputs: TriggerInput[] } | null>) => ({
+    triggerInputs: [],
+    handoffTargets: targets,
+  });
+
+  it("returns no issue when the mapping covers every required input of the target", () => {
+    const issues = checkFlowReferences(
+      chain("fetch", "handoff"),
+      [producer("fetch", ["amount"]), handoff({ amount: stepField("fetch", "amount") })],
+      meta({ "flow-b": { name: "Executive sign-off", triggerInputs: [declared("amount", true)] } }),
+    );
+
+    expect(issues).toEqual([]);
+  });
+
+  it("reports a required target input the mapping leaves out", () => {
+    const issues = checkFlowReferences(
+      [],
+      [handoff({})],
+      meta({ "flow-b": { name: "Executive sign-off", triggerInputs: [declared("amount", true)] } }),
+    );
+
+    expect(issues).toEqual([
+      expect.objectContaining({
+        code: "target_input_missing",
+        nodeId: "handoff",
+        location: "Executive sign-off.amount",
+      }),
+    ]);
+  });
+
+  it("reports a required target input mapped to none as missing", () => {
+    const issues = checkFlowReferences(
+      [],
+      [handoff({ amount: { kind: "none" } })],
+      meta({ "flow-b": { name: "Executive sign-off", triggerInputs: [declared("amount", true)] } }),
+    );
+
+    expect(issues.map((issue) => issue.code)).toEqual(["target_input_missing"]);
+  });
+
+  it("does not require an input the target marks optional", () => {
+    const issues = checkFlowReferences(
+      [],
+      [handoff({})],
+      meta({ "flow-b": { name: "Executive sign-off", triggerInputs: [declared("note", false)] } }),
+    );
+
+    expect(issues).toEqual([]);
+  });
+
+  it("reports a target flow that has no published version", () => {
+    const issues = checkFlowReferences([], [handoff({})], meta({ "flow-b": null }));
+
+    expect(issues).toEqual([expect.objectContaining({ code: "input_missing", location: "flow-b" })]);
+  });
+
+  it("checks the references inside a mapping like any other value source", () => {
+    const issues = checkFlowReferences(
+      [],
+      [handoff({ amount: stepField("gone", "amount") })],
+      meta({ "flow-b": { name: "Executive sign-off", triggerInputs: [declared("amount", true)] } }),
+    );
+
+    expect(issues).toEqual([expect.objectContaining({ code: "input_missing", location: "Executive sign-off.amount" })]);
+  });
+
+  it("leaves target checks out when the caller supplies no target information", () => {
+    const issues = checkFlowReferences([], [handoff({})], { triggerInputs: [] });
+
+    expect(issues).toEqual([]);
+  });
+});

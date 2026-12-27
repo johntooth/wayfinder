@@ -6,3 +6,5 @@ export * from "./job";
 export * from "./wayfinder";
 export * from "./kb";
 export * from "./analyse";
+export * from "./handoff";
+export * from "./schedule";

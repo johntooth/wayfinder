@@ -477,6 +477,13 @@
       "when": 1798200060000,
       "tag": "0066_extraction_findings",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798200120000,
+      "tag": "0067_handoff_cases_and_fan_out",
+      "breakpoints": true
     }
   ]
 }
