@@ -16,6 +16,7 @@ import {
   SaveExtractionSchema,
   NotifyOnSessionComplete,
   NotifyOnStepComplete,
+  NotifyUnattendedIncident,
   PingJob,
   ProcessExtractionTask,
   RegisterJob,
@@ -364,6 +365,10 @@ export const buildContainer = (env: Env) => {
     notifyOnSessionComplete,
     notifyOnStepComplete,
     { sessionMessages, sessionEvents },
+    new NotifyUnattendedIncident(notificationLog, emailSender, users, auditLogger, {
+      enabled: env.NOTIFICATIONS_ENABLED,
+      baseUrl: env.WEB_BASE_URL,
+    }),
   );
   const mcpServerSecrets = new DrizzleMcpServerSecretStore(db, settingsEncryption);
   const mcpCallWorkers = env.MCP_CALL_WORKER_ENABLED

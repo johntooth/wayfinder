@@ -63,9 +63,14 @@ const documentsFrom = (messages: SessionMessage[]): CapturedDocument[] =>
       editHistory: message.document!.editHistory!,
     }));
 
+// Only an assistant turn is the model judging a step or asking a question. System
+// rows (an automated step's outcome, a tool note) share the payload shape and
+// carry a confidence of 0 that nobody assessed.
+const isAssistantTurn = (message: SessionMessage): boolean => message.role === "assistant";
+
 const advancesFrom = (messages: SessionMessage[], defaultThreshold: number): CapturedAdvance[] =>
   messages
-    .filter((message) => message.stepNodeId && message.aiPayload)
+    .filter((message) => isAssistantTurn(message) && message.stepNodeId && message.aiPayload)
     .map((message) => ({
       nodeId: message.stepNodeId!,
       confidence: message.aiPayload!.stepCompleteConfidence ?? message.confidence,
@@ -84,7 +89,7 @@ const redundantQuestionsFrom = (messages: SessionMessage[]): CapturedQuestion[] 
   for (const message of messages) {
     const gathered = message.aiPayload?.contextGathered ?? [];
     for (const item of gathered) {
-      if (message.stepNodeId && alreadyGathered.has(item.key)) {
+      if (isAssistantTurn(message) && message.stepNodeId && alreadyGathered.has(item.key)) {
         redundant.push({
           nodeId: message.stepNodeId,
           subjectKey: item.key,

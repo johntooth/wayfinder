@@ -10,8 +10,9 @@ its outcome in the chat the same way, whichever path delivers it.
 
 - **Result card**: tool (MCP) and automated steps show what was sent (labelled from
   the step's request fields) and what came back. A required input that resolves
-  blank refuses the dispatch; auto and MCP steps count as complete once they
-  record an output.
+  blank refuses the dispatch of an agent or mock step; an n8n step still dispatches,
+  because its fields are read from the workflow and always arrive as required. Auto
+  and MCP steps count as complete once they record an output.
 - **Agent steps**: executor `a2a` beside `n8n` and `mock`. Admins list agents by
   Agent Card URL (`A2A_AGENT_CARD_URLS`); the canvas offers them by card name with
   an optional wait limit (default 900 s). The step sends its instruction, inputs and
@@ -39,6 +40,16 @@ its outcome in the chat the same way, whichever path delivers it.
 - **Fair polling**: each still-waiting task records when it was last asked
   (`a2aTask.lastPolledAt`, a single-path `jsonb_set` that leaves `updated_at` and the
   session version alone); the poll takes the least recently asked first.
+- **Unattended runs stop once**: a step whose delivered result is `failed` records
+  a run error and tells the run's owner; one that completes at a fork is parked for
+  a person to choose the branch, and the owner is told. Before, both left the run
+  looking like a step nobody had run, so the stalled-run sweep dispatched it again
+  every minute. This covers n8n and MCP steps too, which share the path. A session a
+  person started is unchanged.
+- **A result is applied once**: clearing the pending entry decides which of two
+  deliveries applies. The step output is saved after that write, not before.
+- **Flow memory** counts low confidence and repeated questions from assistant turns
+  only, so an outcome message is never taken for a turn the AI scored 0.
 
 ## Data
 
@@ -50,8 +61,11 @@ and `deadlineSeconds`; outcome messages' `ai_payload` carries `stepOutcome`.
 
 - `apply-auto-node-result.test.ts`: outcome message for completed and failed
   results, nothing for a stale result or an MCP step.
-- `run-auto-node.test.ts`: versioned write with retry; rollback keeps an entry
-  recorded meanwhile; storing the agent's task keeps it too; an unstorable task
+- `apply-auto-node-result.test.ts`: two deliveries at once apply once; a failure on an
+  unattended run stops it and alerts once; a fork parks it.
+- `capture-session-observations.test.ts`: nothing learned from an outcome message.
+- `run-auto-node.test.ts`: blank inputs refused for agent and mock steps, dispatched for
+  n8n; versioned write with retry; rollback keeps an entry recorded meanwhile; storing the agent's task keeps it too; an unstorable task
   drops the entry and fails.
 - `poll-a2a-tasks.test.ts`: still-waiting tasks are marked as polled.
 - `drizzle-session-repository.test.ts`: the poll mark and the poll order SQL.
@@ -63,6 +77,7 @@ and `deadlineSeconds`; outcome messages' `ai_payload` carries `stepOutcome`.
 
 ## Known limitations
 
+- A crash between moving the session on and saving the step's output loses that output.
 - An agent task orphaned when its entry cannot be stored is not cancelled at the
   agent.
 - An agent's returned fields reach later conversational steps' prompts as gathered

@@ -373,13 +373,12 @@ describe("RunAutoNode", () => {
     expect(result.data?.data).toEqual({ vendor: "Mocked Co" });
   });
 
-  it("refuses to dispatch when a required input resolves blank, and records nothing", async () => {
+  const runWithBlankInput = async (config: Record<string, unknown>) => {
     const session = makeSession();
     const sessions = makeSessions(session);
     const executor = makeExecutor();
-    const useCase = new RunAutoNode(sessions, makeLanguageModel(), { n8n: executor, mock: executor }, makeStepOutputs());
-
-    const result = await useCase.execute({
+    const executors = { n8n: executor, mock: executor, a2a: executor };
+    const result = await new RunAutoNode(sessions, makeLanguageModel(), executors, makeStepOutputs()).execute({
       session,
       flow: makeFlow(),
       node: makeNode({
@@ -390,16 +389,32 @@ describe("RunAutoNode", () => {
           { key: "note", label: "Note", type: "text", optional: true, raw: "Note" },
         ],
         requestFieldValues: { regs: { kind: "step_field", nodeId: "node-0", fieldKey: "regs_found" } },
+        ...config,
       }),
       messages: makeMessages(),
       userId: "user-1",
       userRole: "user",
     });
+    return { result, sessions, executor };
+  };
+
+  it.each([
+    ["a2a", { executor: "a2a", agentId: "https://agent.example.com/card" }],
+    ["mock", { executor: "mock" }],
+  ])("refuses to dispatch a %s step when a required input resolves blank, and records nothing", async (_name, config) => {
+    const { result, sessions, executor } = await runWithBlankInput(config);
 
     expect(result.error?.code).toBe("VALIDATION_FAILED");
     expect(result.error?.message).toBe("Required inputs are blank: Other registration numbers.");
     expect(executor.execute).not.toHaveBeenCalled();
     expect(sessions.update).not.toHaveBeenCalled();
+  });
+
+  it("dispatches an n8n step with a blank input, since its author cannot mark the field optional", async () => {
+    const { result, executor } = await runWithBlankInput({ executor: "n8n" });
+
+    expect(result.error).toBeUndefined();
+    expect(executor.lastInput?.fields).toEqual(expect.objectContaining({ regs: "" }));
   });
 
   it("removes only its own pending entry when the executor refuses, keeping one recorded meanwhile", async () => {

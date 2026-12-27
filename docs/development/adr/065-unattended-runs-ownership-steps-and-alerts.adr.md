@@ -81,8 +81,8 @@ message, anchored to the first step, that says what started the run
 `contextGathered`, so they show in the chat and count as gathered insights for
 every later step, exactly like facts gathered in a chat. The insight reads
 (`accumulateInsights`, the turn's gathered-context aggregation) accept a system
-message for this reason; no other system message carries a payload. The raw
-payload stays on the session and is not turned into insights.
+message for this reason. Automated and MCP steps' outcome messages carry a
+payload too. The raw payload stays on the session and is not turned into insights.
 
 ### 3. AI task step (`ai_task`)
 

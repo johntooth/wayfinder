@@ -1,5 +1,6 @@
 import {
   citationsForValue,
+  isUnattendedOrigin,
   ok,
   type AutoNodeConfig,
   type FlowNode,
@@ -11,6 +12,7 @@ import {
   type PendingExecutions,
   type Result,
   type Session,
+  type SessionRunError,
   type StepOutputField,
   type ToolRecordCitation,
 } from "@wayfinder/domain";
@@ -19,6 +21,7 @@ import { updatePendingExecutions, withoutEntry, type SessionExtras } from "./pen
 import { coerceStructuredFields, coerceVerbatimFields } from "../document/structured-fields";
 import type { ISessionCompleteNotifier } from "../notifications/notify-on-session-complete";
 import type { ISessionStepCompleteNotifier } from "../notifications/notify-on-step-complete";
+import type { IUnattendedIncidentNotifier, UnattendedIncident } from "../notifications/notify-unattended-incident";
 
 export interface ApplyAutoNodeResultInput {
   sessionId: string;
@@ -54,7 +57,27 @@ export interface ApplyAutoNodeResultOutput {
   advanced: boolean;
 }
 
+// The session as the result left it, or null when another delivery of the same
+// result got there first.
+type Settled = { session: Session; advanced: boolean } | null;
+
 const ignored: Result<ApplyAutoNodeResultOutput> = ok({ applied: false, advanced: false });
+
+const stepNameOf = (node: FlowNode | null): string => node?.name || "a step";
+
+// No target completes the session and one moves it on. An auto callback cannot
+// make an AI branch choice, so a fork is left at the current node rather than
+// guessed; an unattended run parks there for its owner, as the driver does, or
+// the stalled-run sweep would run the finished step again.
+const moveTo = (session: Session, nodeId: string, targets: string[]): SessionExtras => {
+  if (targets.length === 0) return { status: "complete" };
+  if (targets.length > 1) {
+    const parks = isUnattendedOrigin(session.origin) && session.currentNodeId === nodeId;
+    return parks ? { awaitingConfirmationNodeId: nodeId } : {};
+  }
+  const newNodeId = targets[0]!;
+  return { currentNodeId: newNodeId, graphCheckpoint: { currentNodeId: newNodeId, advancedFrom: session.currentNodeId } };
+};
 
 export class ApplyAutoNodeResult {
   constructor(
@@ -65,6 +88,7 @@ export class ApplyAutoNodeResult {
     private readonly sessionCompleteNotifier?: ISessionCompleteNotifier,
     private readonly sessionStepCompleteNotifier?: ISessionStepCompleteNotifier,
     private readonly outcomeMessages?: AutoStepOutcomeMessages,
+    private readonly incidents?: IUnattendedIncidentNotifier,
   ) {}
 
   async execute(input: ApplyAutoNodeResultInput): Promise<Result<ApplyAutoNodeResultOutput>> {
@@ -80,7 +104,7 @@ export class ApplyAutoNodeResult {
     const node = nodeResult.error ? null : nodeResult.data;
 
     const applied = await this.applyResult(session, correlationId, input, node);
-    if (applied.error || !node || node.type !== "auto" || !this.outcomeMessages) return applied;
+    if (applied.error || !applied.data.applied || !node || node.type !== "auto" || !this.outcomeMessages) return applied;
     await recordAutoStepOutcome(this.outcomeMessages, {
       sessionId: session.id,
       node,
@@ -98,24 +122,68 @@ export class ApplyAutoNodeResult {
     input: ApplyAutoNodeResultInput,
     node: FlowNode | null,
   ): Promise<Result<ApplyAutoNodeResultOutput>> {
-    if (input.status !== "completed") {
-      const cleared = await this.commit(session.id, correlationId);
-      if (cleared.error) return cleared;
-      return ok({ applied: true, advanced: false });
-    }
+    if (input.status !== "completed") return this.applyFailure(session, correlationId, input, node);
+
+    const settled = await this.advance(session, input.nodeId, correlationId);
+    if (settled.error) return settled;
+    if (!settled.data) return ignored;
 
     if (node) await this.persistStepOutput(session.flowId, input, node);
 
     // The auto node's execution has succeeded, so the step is complete here
     // regardless of whether the session then advances or parks at a fork.
+    // Fire-and-forget so a slow SMTP server can never stall the callback; the
+    // notifiers record their own outcome in the outbox.
     void this.sessionStepCompleteNotifier
       ?.execute({ session, completedNodeId: input.nodeId })
       .catch(() => undefined);
-
-    return this.advance(session.id, session.flowId, session.currentNodeId, input.nodeId, correlationId);
+    if (settled.data.session.status === "complete") {
+      void this.sessionCompleteNotifier?.execute({ session: settled.data.session }).catch(() => undefined);
+    }
+    if (settled.data.session.awaitingConfirmationNodeId === input.nodeId) {
+      this.alertOwner({ kind: "awaiting_person", session, stepName: stepNameOf(node), nodeId: input.nodeId });
+    }
+    return ok({ applied: true, advanced: settled.data.advanced });
   }
 
-  private commit(sessionId: string, correlationId: string, extras: SessionExtras = {}): Promise<Result<Session>> {
+  // An unattended run has nobody watching, so its failure stops the run until it
+  // is retried and tells the owner, as a step that fails inside the driver does
+  // (ADR-065 §5). Left without a run error, the stalled-run sweep would take the
+  // step for one nobody has run and dispatch it again on every pass.
+  private async applyFailure(
+    session: Session,
+    correlationId: string,
+    input: ApplyAutoNodeResultInput,
+    node: FlowNode | null,
+  ): Promise<Result<ApplyAutoNodeResultOutput>> {
+    const stopsRun = isUnattendedOrigin(session.origin) && session.currentNodeId === input.nodeId;
+    const runError: SessionRunError = {
+      incidentId: globalThis.crypto.randomUUID(),
+      nodeId: input.nodeId,
+      code: "step_failed",
+      message: input.message ?? "The step reported a failure.",
+      at: new Date().toISOString(),
+    };
+    const cleared = await this.commit(session.id, correlationId, stopsRun ? { runError } : {});
+    if (cleared.error) return cleared;
+    if (!cleared.data) return ignored;
+    if (!stopsRun) return ok({ applied: true, advanced: false });
+
+    this.alertOwner({
+      kind: "run_failed",
+      session: cleared.data,
+      stepName: stepNameOf(node),
+      reason: runError.message,
+      incidentId: runError.incidentId,
+    });
+    return ok({ applied: true, advanced: false });
+  }
+
+  private alertOwner(incident: UnattendedIncident): void {
+    void this.incidents?.execute(incident).catch(() => undefined);
+  }
+
+  private commit(sessionId: string, correlationId: string, extras: SessionExtras = {}): Promise<Result<Session | null>> {
     return updatePendingExecutions(this.sessions, sessionId, withoutEntry(correlationId), extras);
   }
 
@@ -149,41 +217,13 @@ export class ApplyAutoNodeResult {
     });
   }
 
-  private async advance(
-    sessionId: string,
-    flowId: string,
-    currentNodeId: string | null,
-    nodeId: string,
-    correlationId: string,
-  ): Promise<Result<ApplyAutoNodeResultOutput>> {
-    const edgesResult = await this.flowEdges.listByFlow(flowId);
+  private async advance(session: Session, nodeId: string, correlationId: string): Promise<Result<Settled>> {
+    const edgesResult = await this.flowEdges.listByFlow(session.flowId);
     if (edgesResult.error) return edgesResult;
 
-    const outgoing = edgesResult.data.filter((edge) => edge.fromNodeId === nodeId);
-
-    if (outgoing.length === 0) {
-      const completed = await this.commit(sessionId, correlationId, { status: "complete" });
-      if (completed.error) return completed;
-      // Fire-and-forget so a slow SMTP server can never stall the callback;
-      // the notifier records its own outcome in the outbox and never throws.
-      void this.sessionCompleteNotifier?.execute({ session: completed.data }).catch(() => undefined);
-      return ok({ applied: true, advanced: true });
-    }
-
-    // An auto callback cannot make an AI branch choice, so a fork is left at the
-    // current node (observable via the cleared pending map) rather than guessed.
-    if (outgoing.length > 1) {
-      const cleared = await this.commit(sessionId, correlationId);
-      if (cleared.error) return cleared;
-      return ok({ applied: true, advanced: false });
-    }
-
-    const newNodeId = outgoing[0]!.toNodeId;
-    const updated = await this.commit(sessionId, correlationId, {
-      currentNodeId: newNodeId,
-      graphCheckpoint: { currentNodeId: newNodeId, advancedFrom: currentNodeId },
-    });
+    const targets = edgesResult.data.filter((edge) => edge.fromNodeId === nodeId).map((edge) => edge.toNodeId);
+    const updated = await this.commit(session.id, correlationId, moveTo(session, nodeId, targets));
     if (updated.error) return updated;
-    return ok({ applied: true, advanced: true });
+    return ok(updated.data && { session: updated.data, advanced: targets.length <= 1 });
   }
 }

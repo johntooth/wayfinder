@@ -449,6 +449,145 @@ describe("ApplyAutoNodeResult", () => {
   });
 });
 
+// Reads see earlier writes and a stale version loses, as the database does.
+const makeStatefulSessions = (session: Session) => {
+  const state = { stored: { ...session, version: 1 } };
+  const repo = {
+    findById: vi.fn(async () => ok(state.stored)),
+    update: vi.fn(async (_id: string, patch: Partial<Session> & { expectedVersion?: number }) => {
+      const { expectedVersion, ...fields } = patch;
+      if (expectedVersion !== state.stored.version) return err(domainError("CONFLICT", "modified concurrently"));
+      state.stored = { ...state.stored, ...fields, version: state.stored.version + 1 };
+      return ok(state.stored);
+    }),
+  } as unknown as ISessionRepository;
+  return { repo, state };
+};
+
+describe("ApplyAutoNodeResult delivered twice at once", () => {
+  it.each(["completed", "failed"] as const)("applies a %s result once", async (status) => {
+    const { repo: sessions } = makeStatefulSessions(makeSession(pending()));
+    const stepOutputs = makeStepOutputs();
+    const create = vi.fn().mockResolvedValue(ok({ id: "msg-9", seq: 9 }));
+    const useCase = new ApplyAutoNodeResult(
+      sessions,
+      makeNodes(),
+      makeEdges([edge("node-1", "node-2")]),
+      stepOutputs,
+      undefined,
+      undefined,
+      { sessionMessages: { create } as unknown as ISessionMessageRepository },
+    );
+    const deliver = () =>
+      useCase.execute({ sessionId: "sess-1", correlationId: "corr-1", nodeId: "node-1", status, data: { vendor: "Acme" } });
+
+    const results = await Promise.all([deliver(), deliver()]);
+
+    expect(results.map((result) => result.data?.applied).sort()).toEqual([false, true]);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(stepOutputs.create).toHaveBeenCalledTimes(status === "completed" ? 1 : 0);
+  });
+});
+
+describe("ApplyAutoNodeResult failure on an unattended run", () => {
+  const failWith = async (overrides: Partial<Session>) => {
+    const { repo: sessions, state } = makeStatefulSessions({ ...makeSession(pending()), ...overrides });
+    const incidents = { execute: vi.fn().mockResolvedValue(ok(null)) };
+    const result = await new ApplyAutoNodeResult(
+      sessions,
+      makeNodes(),
+      makeEdges([edge("node-1", "node-2")]),
+      makeStepOutputs(),
+      undefined,
+      undefined,
+      undefined,
+      incidents,
+    ).execute({
+      sessionId: "sess-1",
+      correlationId: "corr-1",
+      nodeId: "node-1",
+      status: "failed",
+      data: {},
+      message: "the agent timed out",
+    });
+    return { result, stored: state.stored, incidents };
+  };
+
+  // Without a run error the stalled-run sweep takes the step for one nobody has
+  // run yet, and dispatches it again every minute.
+  it.each(["watch", "webhook"] as const)("stops a %s run on the failure and tells its owner once", async (origin) => {
+    const { result, stored, incidents } = await failWith({ origin });
+
+    expect(result.data).toEqual({ applied: true, advanced: false });
+    expect(stored.pendingExecutions).toEqual({});
+    expect(stored.runError).toEqual(
+      expect.objectContaining({ nodeId: "node-1", code: "step_failed", message: "the agent timed out" }),
+    );
+    expect(incidents.execute).toHaveBeenCalledTimes(1);
+    expect(incidents.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "run_failed",
+        stepName: "Vendor lookup",
+        reason: "the agent timed out",
+        incidentId: stored.runError?.incidentId,
+      }),
+    );
+  });
+
+  it("records no run error on a session a person started", async () => {
+    const { stored, incidents } = await failWith({ origin: "manual" });
+
+    expect(stored.runError).toBeUndefined();
+    expect(incidents.execute).not.toHaveBeenCalled();
+  });
+
+  it("does not stop a run that has already moved off the step", async () => {
+    const { stored, incidents } = await failWith({ origin: "watch", currentNodeId: "node-2" });
+
+    expect(stored.pendingExecutions).toEqual({});
+    expect(stored.runError).toBeUndefined();
+    expect(incidents.execute).not.toHaveBeenCalled();
+  });
+});
+
+describe("ApplyAutoNodeResult at a fork", () => {
+  const completeAtFork = async (origin: Session["origin"]) => {
+    const { repo: sessions, state } = makeStatefulSessions({ ...makeSession(pending()), origin });
+    const incidents = { execute: vi.fn().mockResolvedValue(ok(null)) };
+    const result = await new ApplyAutoNodeResult(
+      sessions,
+      makeNodes(),
+      makeEdges([edge("node-1", "node-2"), edge("node-1", "node-3")]),
+      makeStepOutputs(),
+      undefined,
+      undefined,
+      undefined,
+      incidents,
+    ).execute({ sessionId: "sess-1", correlationId: "corr-1", nodeId: "node-1", status: "completed", data: { vendor: "Acme" } });
+    return { result, stored: state.stored, incidents };
+  };
+
+  // Unparked, the stalled-run sweep would run the finished step again.
+  it("parks an unattended run's finished step for a person to choose the branch", async () => {
+    const { result, stored, incidents } = await completeAtFork("watch");
+
+    expect(result.data).toEqual({ applied: true, advanced: false });
+    expect(stored.currentNodeId).toBe("node-1");
+    expect(stored.awaitingConfirmationNodeId).toBe("node-1");
+    expect(incidents.execute).toHaveBeenCalledTimes(1);
+    expect(incidents.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "awaiting_person", stepName: "Vendor lookup", nodeId: "node-1" }),
+    );
+  });
+
+  it("leaves a session a person started as it was", async () => {
+    const { stored, incidents } = await completeAtFork("manual");
+
+    expect(stored.awaitingConfirmationNodeId).toBeUndefined();
+    expect(incidents.execute).not.toHaveBeenCalled();
+  });
+});
+
 describe("ApplyAutoNodeResult outcome message", () => {
   const withRequest = (): PendingExecutions => ({
     "corr-1": { ...pending()["corr-1"]!, request: { category: "IT Hardware" } },

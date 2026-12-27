@@ -203,6 +203,28 @@ describe("CaptureSessionObservations", () => {
     );
   });
 
+  it("learns nothing from the outcome an automated step recorded, even when the step ran twice", async () => {
+    const outcome = message({
+      role: "system",
+      content: "Completed automated step: Vendor lookup.",
+      stepNodeId: "node-1",
+      aiPayload: turnPayload({
+        stepCompleteConfidence: 0,
+        contextGathered: [{ key: "Vendor lookup: Vendor", value: "Acme" }],
+        stepOutcome: "completed",
+      }),
+    });
+    const doubles = makeCaptureDoubles({
+      session: session({ status: "complete" }),
+      messages: [outcome, { ...outcome, id: "message-2" }],
+      gatheredContextKeys: ["Vendor lookup: Vendor"],
+    });
+
+    await run(doubles);
+
+    expect(written(doubles)).toEqual([]);
+  });
+
   it("captures a knowledge gap from the two persisted turn fields", async () => {
     const doubles = makeCaptureDoubles({
       session: session({ status: "complete" }),
