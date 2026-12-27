@@ -5,6 +5,7 @@
 
 import type { ApprovalStatus } from "./approval";
 import type { ApprovalNodeConfig } from "./flow-node";
+import type { SeparationOfDutiesConfig } from "./separation-of-duties";
 import { deriveFieldKey, type TemplateFieldType } from "./template-field";
 
 // What the approver is being asked to sign off. `nodeId` absent or null means
@@ -31,6 +32,11 @@ export const changesRequestedTargetOf = (config: ApprovalNodeConfig): ChangesReq
 // setting existed gains the capability rather than silently losing it.
 export const offSystemApprovalAllowed = (config: ApprovalNodeConfig): boolean =>
   config.allowOffSystemApproval !== false;
+
+// The rules on who may not approve this step (ADR-078 §1). Null means every
+// rule is off, which is what a node authored before the setting resolves to.
+export const separationOfDutiesOf = (config: ApprovalNodeConfig): SeparationOfDutiesConfig | null =>
+  config.separationOfDuties ?? null;
 
 // Step keys for a flow's approval nodes, in author order. Two steps sharing a
 // label would collide in the flat record, so the second and later get a numeric

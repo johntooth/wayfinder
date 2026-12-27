@@ -43,6 +43,7 @@ import { loneSignatureSlot } from "./signature-slot";
 import { subjectDocumentReady } from "./subject-document";
 import { decisionSigningGate, type DecisionSigningDeps } from "./decision-signing-gate";
 import { DecisionRouting, flowNodesOf, type DecisionEffect } from "./decision-routing";
+import type { DecisionGovernance } from "./decision-governance";
 
 // A decision that happened outside Wayfinder, being recorded by someone other
 // than the approver (ADR-055). Its presence is what switches the four
@@ -167,6 +168,9 @@ export class DecideApproval {
     private readonly approvalSubject?: ResolveApprovalSubject,
     private readonly applySignature?: ApplyApprovalSignature,
     private readonly signing?: DecisionSigningDeps,
+    // Separation of duties and the evidence re-check (ADR-078). Optional like the
+    // rest of the record-building wiring, so an unwired install decides as before.
+    private readonly governance?: DecisionGovernance,
   ) {
     this.routing = new DecisionRouting(sessions, flowEdges, sessionStepOutputs, messages, flowNodes);
   }
@@ -185,6 +189,13 @@ export class DecideApproval {
       return err(domainError("FORBIDDEN", "Only the confirmed approver can decide this."));
     }
 
+    const separated = await this.governance?.separate(
+      approval,
+      this.approverIdentityToCheck(approval, input),
+      input.decidedByUserId,
+    );
+    if (separated?.error) return separated;
+
     const decidedAt = new Date();
     // Resolved once: the record, the attestation and the edit derivation all
     // need the same subject, and a second resolution could disagree with the
@@ -200,6 +211,10 @@ export class DecideApproval {
       const ready = await subjectDocumentReady(this.messages, approval.sessionId, subject.nodeId);
       if (ready.error) return ready;
     }
+    const evidenceRecheck =
+      input.decision === "approved"
+        ? await this.governance?.recheckEvidence(approval, subject.nodeId, input.decidedByUserId)
+        : null;
     const signing = await decisionSigningGate(this.signing, approval, input, subject.signatureFieldKey);
     if (signing.error) return signing;
     const edits = await this.approverEdits(approval, input, subject.nodeId);
@@ -237,6 +252,9 @@ export class DecideApproval {
       metadata: {
         decision: input.decision,
         comment: input.comment ?? null,
+        // Present only when the approval was of an analyse step's output, so the
+        // trail shows what the approver was told about its evidence.
+        ...(evidenceRecheck ? { evidenceRecheck } : {}),
         // Present only on a nomination, so the decision trail shows how the
         // approval arrived without every ordinary entry carrying empty keys.
         ...(input.offSystem
@@ -402,6 +420,14 @@ export class DecideApproval {
   // off-system nomination the *assigned approver*, because they are who
   // approved — null when the assignment is still email-only and no account has
   // claimed it (ADR-055 §2).
+  // Who the separation rules are held against: the person who will be recorded
+  // as deciding. An off-system nomination records the assigned approver, who may
+  // have only an address.
+  private approverIdentityToCheck(approval: Approval, input: DecideApprovalInput) {
+    if (input.offSystem) return { userId: approval.approverUserId, email: approval.approverEmail };
+    return { userId: input.decidedByUserId, email: null };
+  }
+
   private recordedDeciderId(approval: Approval, input: DecideApprovalInput): string | null {
     return input.offSystem ? approval.approverUserId : input.decidedByUserId;
   }

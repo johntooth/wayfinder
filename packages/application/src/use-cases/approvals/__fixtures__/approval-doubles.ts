@@ -8,6 +8,7 @@
  * needs.
  */
 
+import type { SeparationCheckInput, SeparationCheckResult } from "../separation-of-duties-check";
 import {
   type CalledModel,
   domainError,
@@ -16,7 +17,6 @@ import {
   ok,
   type Approval,
   type ApprovalListScope,
-  type ApprovalStatus,
   type ApprovalUpdate,
   type FlowEdge,
   type FlowNode,
@@ -563,3 +563,30 @@ export const session = (overrides: Partial<Session> = {}): Session => ({
   updatedAt: new Date(),
   ...overrides,
 });
+
+// A stand-in for the separation-of-duties check that bars a fixed set of
+// people, so a use case's own handling of a refusal can be tested without
+// building the session, participants and earlier approvals the real check reads.
+export class StubSeparationCheck {
+  readonly checked: SeparationCheckInput[] = [];
+
+  constructor(
+    private readonly barred: { userIds?: string[]; emails?: string[] } = {},
+    private readonly options: { skippedForTestRun?: boolean } = {},
+  ) {}
+
+  async check(input: SeparationCheckInput): Promise<Result<SeparationCheckResult>> {
+    this.checked.push(input);
+    const isBarred =
+      (input.candidate.userId !== null && (this.barred.userIds ?? []).includes(input.candidate.userId)) ||
+      (input.candidate.email !== null && (this.barred.emails ?? []).includes(input.candidate.email));
+    return ok({
+      rules: ["notRequester"],
+      violations:
+        isBarred && !this.options.skippedForTestRun
+          ? [{ rule: "notRequester", message: "The approver cannot be the person who raised this approval." }]
+          : [],
+      skippedForTestRun: this.options.skippedForTestRun ?? false,
+    });
+  }
+}
