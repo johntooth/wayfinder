@@ -1,7 +1,7 @@
 # Phase — H3 Decision Lineage, Retention and the Case Audit Page
 
-- **Status**: Awaiting review
-- **Version**: assigned when merged (MINOR — new feature; **no migration**, jsonb only)
+- **Status**: Implemented
+- **Version**: 0.48.0 (MINOR — new feature; **no migration**, jsonb only)
 - **PRD**: `docs/development/prd/flow-handoffs-and-decision-lineage.prd.md`
 - **ADRs**: ADR-077 §1, §5, §6
 - **Sequence**: thread H3 of `_delivery-plan-analyse-then-handoffs.md`; after H2

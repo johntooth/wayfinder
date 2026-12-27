@@ -18,3 +18,10 @@ export interface IRetentionRepository {
     excludedSessionIds: string[],
   ): Promise<Result<number>>;
 }
+
+// Sessions that a decided approval's frozen lineage names, when that lineage
+// spans at least one handoff (ADR-077 §6). Retention must keep them whole: the
+// decision's evidence is only as good as the oldest session it points at.
+export interface IDecisionLineageRepository {
+  listProtectedSessionIds(): Promise<Result<string[]>>;
+}

@@ -21,6 +21,7 @@ import {
   type ISessionStepOutputRepository,
   type IUnitOfWork,
   type IUserRepository,
+  type DecisionLineage,
   type DigitalSignatureRecord,
   type OffSystemApprovalEvidence,
   type Result,
@@ -44,6 +45,7 @@ import { subjectDocumentReady } from "./subject-document";
 import { decisionSigningGate, type DecisionSigningDeps } from "./decision-signing-gate";
 import { DecisionRouting, flowNodesOf, type DecisionEffect } from "./decision-routing";
 import type { DecisionGovernance } from "./decision-governance";
+import { signatureMethodOf, type DecidingApproval } from "./load-decision-lineage";
 
 // A decision that happened outside Wayfinder, being recorded by someone other
 // than the approver (ADR-055). Its presence is what switches the four
@@ -175,6 +177,8 @@ export class DecideApproval {
     // Separation of duties and the evidence re-check (ADR-078). Optional like the
     // rest of the record-building wiring, so an unwired install decides as before.
     private readonly governance?: DecisionGovernance,
+    // Freezes what fed the decision across handoffs into the record (ADR-077 §1).
+    private readonly lineage?: { execute(deciding: DecidingApproval): Promise<Result<DecisionLineage | null>> },
   ) {
     this.routing = new DecisionRouting(sessions, flowEdges, sessionStepOutputs, messages, flowNodes);
   }
@@ -230,7 +234,7 @@ export class DecideApproval {
     if (signing.error) return signing;
     const edits = await this.approverEdits(approval, input, subject.nodeId);
     const status = derivedStatus(input.decision, edits.length > 0);
-    const recordSnapshot = await this.buildRecord({
+    const record = await this.buildRecord({
       approval,
       input,
       decidedAt,
@@ -240,6 +244,17 @@ export class DecideApproval {
       approver,
       drawnSignaturePath: signing.data.drawnSignaturePath,
     });
+    // A decision whose lineage cannot be read is refused rather than frozen
+    // without it: the record is the evidence and cannot be rebuilt afterwards.
+    const lineage = await this.lineage?.execute({
+      approval,
+      decision: status,
+      decidedByUserId: this.recordedDeciderId(approval, input),
+      decidedAt,
+      signatureMethod: signatureMethodOf({ digitalSignature: input.digitalSignature ?? null, recordSnapshot: record }),
+    });
+    if (lineage?.error) return lineage;
+    const recordSnapshot = lineage?.data ? { ...record, lineage: lineage.data } : record;
 
     // The concurrency-gated approval update and the session advance/route commit
     // together: a crash between them must never leave a decided approval sitting

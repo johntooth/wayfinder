@@ -6,6 +6,7 @@ import {
   ok,
   retentionCutoff,
   type IClock,
+  type IDecisionLineageRepository,
   type ILegalHoldRepository,
   type IRetentionRepository,
   type RetentionPolicy,
@@ -56,6 +57,7 @@ export class ApplyRetentionPolicies {
     private readonly policies: RetentionPolicy[],
     private readonly clock: IClock,
     private readonly legalHolds: ILegalHoldRepository,
+    private readonly decisionLineage: IDecisionLineageRepository,
     options: RetentionOptions = {},
   ) {
     this.batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
@@ -68,8 +70,13 @@ export class ApplyRetentionPolicies {
     const holds = await this.legalHolds.listActive();
     if (holds.error) return err(holds.error);
 
+    // Same rule for the sessions a decision's lineage depends on: if they cannot
+    // be listed, deleting is the unsafe default.
+    const protectedByLineage = await this.decisionLineage.listProtectedSessionIds();
+    if (protectedByLineage.error) return err(protectedByLineage.error);
+
     const globalHold = hasGlobalHold(holds.data);
-    const excludedSessionIds = heldSessionIds(holds.data);
+    const excludedSessionIds = [...new Set([...heldSessionIds(holds.data), ...protectedByLineage.data])];
 
     const now = this.clock.now();
     const targets: RetentionSweepResult[] = [];
