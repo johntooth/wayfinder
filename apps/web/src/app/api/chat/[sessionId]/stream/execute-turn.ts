@@ -85,6 +85,9 @@ export interface ExecuteTurnInput {
 
 export interface PreparedTurn {
   systemPrompt: string;
+  // What the prompt was built from, by reference (ADR-077 §4); written onto the
+  // turn's payload so a decision can later show what it was grounded in.
+  evidence: Pick<AiTurnPayload, "retrievedChunks" | "injectedDocuments">;
   // The reference documents could not be searched and the user has not been told
   // on this step yet.
   shouldNotifySearchFailed: boolean;
@@ -164,7 +167,7 @@ export async function executeTurn(input: ExecuteTurnInput): Promise<void> {
 
   const reportToolActivity: ToolActivityListener = (sources) =>
     writer.writeAnnotation({ type: "consulting-tools", active: sources !== null, sources: sources ?? [] });
-  const { systemPrompt, shouldNotifySearchFailed, numberedCitations, recordToolAudit } =
+  const { systemPrompt, evidence, shouldNotifySearchFailed, numberedCitations, recordToolAudit } =
     await prepareTurn(reportToolActivity);
   await recordToolAudit();
 
@@ -191,6 +194,7 @@ export async function executeTurn(input: ExecuteTurnInput): Promise<void> {
     stepCompleteConfidence: turnResult.stepCompleteConfidence,
     contextGathered: turnResult.contextGathered,
     citations: citedSourcesFor(turnResult.response, numberedCitations),
+    ...evidence,
   };
 
   writer.writeAnnotation({
@@ -260,6 +264,17 @@ export async function executeTurn(input: ExecuteTurnInput): Promise<void> {
 
   let evaluation: EvaluateStepReadinessOutput | null = null;
   if (shouldEvaluateReadiness) {
+    // The gate grades the would-be document against every knowledge document,
+    // each read whole (ADR-077 §4).
+    aiPayload.injectedDocuments = [
+      ...(aiPayload.injectedDocuments ?? []),
+      ...flow.contextDocs.map((doc) => ({
+        kind: "flow_context_doc" as const,
+        id: doc.id,
+        filename: doc.filename,
+        sha256: doc.sha256 ?? null,
+      })),
+    ];
     writer.writeAnnotation({
       type: "cross-checking",
       active: true,

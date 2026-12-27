@@ -9,6 +9,7 @@ import { seedSigningSession } from "./e2e-fixtures-signing";
 import { seedAutomationFlow } from "./e2e-fixtures-automation";
 import { seedStructuredSession } from "./e2e-fixtures-structured";
 import { seedAnalyseSession } from "./e2e-fixtures-analyse";
+import { seedHandoffSession } from "./e2e-fixtures-handoff";
 import { seedExtractionRun } from "./e2e-fixtures-extraction";
 
 // Deterministic fixture data seeded before the E2E suite so that specs gated on
@@ -79,6 +80,8 @@ export interface SeedResult {
   automationFlowId: string;
   // A session that has finished an analyse step, with its evidence table written.
   analyseSessionId: string;
+  // A session holding a document a handoff carried in from another session.
+  handoffTargetSessionId: string;
   // A pending approval whose step needs the approver to have signed in within
   // the last five minutes.
   recentSignInApprovalId: string;
@@ -512,6 +515,7 @@ export const seedE2EFixtures = async (container: Container): Promise<SeedResult>
   const extraction = await seedExtractionRun(container, ownerUserId);
   const automationFlowId = await seedAutomationFlow(container, ownerUserId);
   const analyse = await seedAnalyseSession(container, ownerUserId);
+  const handoff = await seedHandoffSession(container, ownerUserId);
   const recentSignIn = await seedRecentSignInApproval(container, ownerUserId);
 
   return {
@@ -535,6 +539,7 @@ export const seedE2EFixtures = async (container: Container): Promise<SeedResult>
     extractionRunId: extraction.runId,
     automationFlowId,
     analyseSessionId: analyse.sessionId,
+    handoffTargetSessionId: handoff.sessionId,
     recentSignInApprovalId: recentSignIn.approvalId,
   };
 };

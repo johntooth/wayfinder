@@ -100,6 +100,7 @@ const buildScenario = (options: {
   quotaBlocked?: boolean;
   reply?: string;
   numberedCitations?: PreparedTurn["numberedCitations"];
+  evidence?: PreparedTurn["evidence"];
   shouldNotifySearchFailed?: boolean;
 } = {}) => {
   const confidence = options.confidence ?? 95;
@@ -189,6 +190,7 @@ const buildScenario = (options: {
     messagesWithNew: [{ role: "user", content: "hi" }],
     prepareTurn: async (): Promise<PreparedTurn> => ({
       systemPrompt: "system",
+      evidence: options.evidence ?? {},
       shouldNotifySearchFailed: options.shouldNotifySearchFailed ?? false,
       numberedCitations: options.numberedCitations ?? [],
       recordToolAudit: async () => {},
@@ -241,6 +243,7 @@ describe("executeTurn", () => {
         onToolActivity(null);
         return {
           systemPrompt: "system with tool results",
+          evidence: {},
           shouldNotifySearchFailed: false,
           numberedCitations: [],
           recordToolAudit: async () => {
@@ -301,6 +304,22 @@ describe("executeTurn", () => {
       expect.objectContaining({
         aiPayload: expect.objectContaining({ citations: [{ ...citation, marker: "S1" }] }),
       }),
+    );
+  });
+
+  it("records what retrieval returned and which uploads were injected on the assistant turn", async () => {
+    const evidence: PreparedTurn["evidence"] = {
+      retrievedChunks: [
+        { chunkId: "chunk-1", chunkVersion: 2, source: "policy.pdf", sourceType: "flow_context_doc", score: 0.8 },
+      ],
+      injectedDocuments: [{ kind: "session_upload", id: "u-1", filename: "doc.txt", sha256: "a".repeat(64) }],
+    };
+    const scenario = buildScenario({ confidence: 40, evaluation: null, evidence });
+
+    await executeTurn(scenario.input);
+
+    expect(scenario.persistAssistantTurn).toHaveBeenCalledWith(
+      expect.objectContaining({ aiPayload: expect.objectContaining(evidence) }),
     );
   });
 

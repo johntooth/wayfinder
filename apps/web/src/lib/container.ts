@@ -177,6 +177,7 @@ import {
   RuntimeConfigStore,
   createCredentialAccountProbe,
   SystemClock,
+  sha256Bytes,
   sha256Hex,
   TtlCache,
   createDatabase,
@@ -621,7 +622,7 @@ const build = () => {
     pdfRendering: signing.pdfRendering, decisionSigning: signing.decisionSigning, authenticationTime, extractionRuns: extraction.repository, reverifyRunEvidence: extraction.useCases.reverifyRunEvidence,
   });
 
-  const automation = buildAutomation({ db, secretCipher: settingsEncryption, languageModel: llm, sessions, sessionMessages, sessionStepOutputs, flows, flowNodes, flowEdges, flowVersions, approvals, confirmAndSend: approvalUseCases.confirmAndSend, reportingLineResolver, referenceReporter: sessionReferenceReporter, users, groups, objectStorage, emailSender, notificationLog, notificationConfig, auditLogger, loadAutomationConfig: () => runtimeConfig.getAutomationConfig() });
+  const automation = buildAutomation({ db, secretCipher: settingsEncryption, languageModel: llm, sessions, sessionUploads, documentIndexer, documentChunks, sessionMessages, sessionStepOutputs, flows, flowNodes, flowEdges, flowVersions, approvals, confirmAndSend: approvalUseCases.confirmAndSend, reportingLineResolver, referenceReporter: sessionReferenceReporter, users, groups, objectStorage, emailSender, notificationLog, notificationConfig, auditLogger, loadAutomationConfig: () => runtimeConfig.getAutomationConfig() });
 
   return {
     env,
@@ -695,7 +696,7 @@ const build = () => {
       setFlowEdgeBranchRule: new SetFlowEdgeBranchRule(flowEdges),
       addContextDoc: new AddContextDoc(flows),
       removeContextDoc: new RemoveContextDoc(flows),
-      addSessionUpload: new AddSessionUpload(sessionUploads),
+      addSessionUpload: new AddSessionUpload(sessionUploads, sha256Bytes),
       removeSessionUpload: new RemoveSessionUpload(sessionUploads),
       retrieveDocumentChunks: new RetrieveDocumentChunks(embeddings, documentChunks),
       submitAnswerFeedback: new SubmitAnswerFeedback(answerFeedback),
@@ -731,7 +732,7 @@ const build = () => {
       // resolution), heartbeat, release — so the stream route stops reaching
       // into the session/user repos directly for the lease.
       turnLease: new TurnLease(sessions, users),
-      publishFlowVersion: new PublishFlowVersion(flows, flowNodes, flowEdges, flowVersions, auditLogger, skillsAndMcp.repos.mcpServers),
+      publishFlowVersion: new PublishFlowVersion(flows, flowNodes, flowEdges, flowVersions, auditLogger, skillsAndMcp.repos.mcpServers, sha256Hex),
       ...buildFlowPortability({ flows, flowNodes, flowEdges, objectStorage, auditLogger, skillsAndMcp }),
       listFlowVersions: new ListFlowVersions(flowVersions),
       getFlowVersion: new GetFlowVersion(flowVersions),

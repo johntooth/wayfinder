@@ -141,6 +141,7 @@ async function handlePOST(
     storagePath: storageKey,
     extractedText,
     extractionStatus: "complete",
+    content: buffer,
   });
   if (result.error) {
     await container.objectStorage.delete(storageKey).catch(() => undefined);

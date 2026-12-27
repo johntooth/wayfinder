@@ -20,6 +20,8 @@ const toEntity = (row: typeof app_session_uploads.$inferSelect): SessionUpload =
   storagePath: row.storage_path,
   extractedText: row.extracted_text,
   extractionStatus: row.extraction_status,
+  sha256: row.sha256,
+  handedOffFromUploadId: row.handed_off_from_upload_id,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -40,6 +42,8 @@ export class DrizzleSessionUploadRepository implements ISessionUploadRepository 
           storage_path: upload.storagePath,
           extracted_text: upload.extractedText,
           extraction_status: upload.extractionStatus,
+          sha256: upload.sha256 ?? null,
+          handed_off_from_upload_id: upload.handedOffFromUploadId ?? null,
         })
         .returning();
       if (!row) {

@@ -24,6 +24,7 @@ import {
   buildAttachmentAnnotation,
   buildPromptSessionUploads,
   renderGatheredContext,
+  turnEvidenceRecords,
 } from "./turn-helpers";
 import { conversationalStepBrief, runMcpToolPrepass, type ToolActivityListener } from "./mcp-turn-helpers";
 import { resolveCanOversee } from "@/lib/oversight";
@@ -266,6 +267,7 @@ async function handlePOST(
     if (systemPromptResult.error) throw new Error(`Failed to build prompt: ${systemPromptResult.error.message}`);
     return {
       systemPrompt: systemPromptResult.data,
+      evidence: turnEvidenceRecords(retrievedChunks, sessionUploads),
       shouldNotifySearchFailed,
       numberedCitations: toolPrepass.numberedCitations,
       recordToolAudit: toolPrepass.recordAudit,

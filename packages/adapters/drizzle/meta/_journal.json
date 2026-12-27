@@ -484,6 +484,13 @@
       "when": 1798200120000,
       "tag": "0067_handoff_cases_and_fan_out",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798200180000,
+      "tag": "0068_handoff_documents_and_hashes",
+      "breakpoints": true
     }
   ]
 }

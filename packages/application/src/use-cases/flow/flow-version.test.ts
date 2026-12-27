@@ -305,7 +305,32 @@ describe("PublishFlowVersion", () => {
       versions,
       audit,
       mcpServers as unknown as IMcpServerRepository,
+      (text) => `hash(${text})`,
     );
+  });
+
+  it("stamps each knowledge document in the published snapshot with the hash of its text", async () => {
+    flows.flows.set(
+      "flow-1",
+      makeFlow({
+        contextDocs: [
+          {
+            id: "doc-1",
+            filename: "policy.pdf",
+            mimeType: "application/pdf",
+            sizeBytes: 10,
+            storagePath: "flow/policy.pdf",
+            extractedText: "Policy text",
+            extractionStatus: "complete",
+          },
+        ],
+      }),
+    );
+
+    const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+    expect(result.data?.snapshot.flow.contextDocs[0]?.sha256).toBe("hash(Policy text)");
+    expect(flows.flows.get("flow-1")?.contextDocs[0]?.sha256).toBeUndefined();
   });
 
   it("refuses to publish a step that reshapes a verbatim-only connection's results", async () => {

@@ -274,6 +274,8 @@ describe("FlowSessionGraph.buildSystemPrompt", () => {
       ...baseInput,
       retrievedChunks: [
         {
+          chunkId: "chunk-1",
+          chunkVersion: 1,
           filename: "policy.pdf",
           chunkIndex: 3,
           chunkText: "All purchases must be approved.",
@@ -281,6 +283,8 @@ describe("FlowSessionGraph.buildSystemPrompt", () => {
           similarity: 0.82,
         },
         {
+          chunkId: "chunk-2",
+          chunkVersion: 1,
           filename: "spec.pdf",
           chunkIndex: 0,
           chunkText: "The widget must be blue.",
@@ -302,6 +306,8 @@ describe("FlowSessionGraph.buildSystemPrompt", () => {
       ...baseInput,
       retrievedChunks: [
         {
+          chunkId: "chunk-3",
+          chunkVersion: 1,
           filename: "policy.pdf",
           chunkIndex: 0,
           chunkText: "Relevant excerpt.",

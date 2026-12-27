@@ -297,6 +297,8 @@ export class StubLanguageModel implements ILanguageModel {
 }
 
 export const policyChunk = (chunkText: string): RetrievedChunk => ({
+  chunkId: "chunk-1",
+  chunkVersion: 1,
   filename: "delegation-policy.pdf",
   chunkIndex: 0,
   chunkText,
