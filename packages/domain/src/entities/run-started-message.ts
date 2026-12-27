@@ -25,6 +25,11 @@ export const buildRunStartedMessage = (source: RunStartedSource): string => {
   return WEBHOOK_MESSAGE;
 };
 
+// Told to a session whose starting inputs a redone contribution replaced
+// (ADR-076 §6). Not a start, so `parseRunStartedMessage` does not match it.
+const INPUTS_UPDATED_PREFIX = "Updated by a handoff from";
+export const buildInputsUpdatedMessage = (sourceName: string): string => `${INPUTS_UPDATED_PREFIX} "${sourceName}".`;
+
 export const parseRunStartedMessage = (content: string): RunStartedSource | null => {
   if (content === WEBHOOK_MESSAGE) return { origin: "webhook", sourceName: null };
   const match = WATCH_PATTERN.exec(content);

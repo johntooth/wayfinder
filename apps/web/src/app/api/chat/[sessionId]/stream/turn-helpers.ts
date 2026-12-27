@@ -114,7 +114,8 @@ export const buildAttachmentAnnotation = (uploads: PromptSessionUpload[]): strin
 
 export const buildGatheredContext = (messages: SessionMessage[]): string => {
   const items = messages
-    // A system message carries insights only when it opens an unattended run.
+    // A system message carries insights only when it opens an unattended run or
+    // replaces what one was opened with.
     .filter((m) => (m.role === "assistant" || m.role === "system") && m.stepNodeId !== null && m.aiPayload)
     .flatMap((m) => m.aiPayload!.contextGathered);
   return renderGatheredContext(items);

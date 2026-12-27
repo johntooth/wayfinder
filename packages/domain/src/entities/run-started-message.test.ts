@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRunStartedMessage, parseRunStartedMessage, runStartedInsights } from "./run-started-message";
+import { buildInputsUpdatedMessage, buildRunStartedMessage, parseRunStartedMessage, runStartedInsights } from "./run-started-message";
 
 describe("buildRunStartedMessage", () => {
   it("names the Event Watch that started the run", () => {
@@ -19,6 +19,15 @@ describe("handoff run-started line", () => {
 
     expect(content).toBe('Started by a handoff from "Triage".');
     expect(parseRunStartedMessage(content)).toEqual({ origin: "handoff", sourceName: "Triage" });
+  });
+});
+
+describe("buildInputsUpdatedMessage", () => {
+  it("names the flow whose redone work replaced the inputs, and does not read as a start", () => {
+    const content = buildInputsUpdatedMessage("Triage");
+
+    expect(content).toBe('Updated by a handoff from "Triage".');
+    expect(parseRunStartedMessage(content)).toBeNull();
   });
 });
 
