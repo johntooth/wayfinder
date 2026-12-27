@@ -86,6 +86,7 @@ export * from "./mcp-call-queue";
 export * from "./document-generation-job-queue";
 export * from "./extraction-run-repository";
 export * from "./stage-receipt-repository";
+export * from "./finding-repository";
 export * from "./extraction-draft-repository";
 export * from "./archive-extractor";
 export * from "./flow-observation-repository";

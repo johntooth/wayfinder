@@ -11,6 +11,7 @@ import {
   type AnalyseNodeConfig,
 } from "./analyse-node";
 import type { ExtractionFieldResult } from "./extraction-record";
+import { findingsOf } from "./analyse-node";
 
 const config = (overrides: Partial<AnalyseNodeConfig> = {}): AnalyseNodeConfig => ({
   fields: [
@@ -21,7 +22,13 @@ const config = (overrides: Partial<AnalyseNodeConfig> = {}): AnalyseNodeConfig =
       doneWhen: null,
     },
   ],
-  rules: [{ id: "has_insurance", description: "The supplier holds public liability insurance.", severity: "high" }],
+  rules: [
+    {
+      id: "has_insurance",
+      description: "The supplier holds public liability insurance.",
+      severity: "high",
+    },
+  ],
   ...overrides,
 });
 
@@ -55,7 +62,11 @@ describe("parseVerdict", () => {
 
 describe("verdictFieldFor", () => {
   it("describes a rule as a verdict field keyed by the rule id", () => {
-    const field = verdictFieldFor({ id: "has_insurance", description: "Holds insurance.", severity: "high" });
+    const field = verdictFieldFor({
+      id: "has_insurance",
+      description: "Holds insurance.",
+      severity: "high",
+    });
     expect(field).toMatchObject({
       key: "has_insurance",
       label: "Holds insurance.",
@@ -114,16 +125,24 @@ describe("analyseExtractionSchema", () => {
 
   it("refuses a rule id that is not a lowercase key and a rule with no description", () => {
     expect(
-      analyseExtractionSchema(config({ rules: [{ id: "Has Insurance", description: "x", severity: "low" }] })).error?.code,
+      analyseExtractionSchema(
+        config({ rules: [{ id: "Has Insurance", description: "x", severity: "low" }] }),
+      ).error?.code,
     ).toBe("VALIDATION_FAILED");
     expect(
-      analyseExtractionSchema(config({ rules: [{ id: "ok_rule", description: "  ", severity: "low" }] })).error?.code,
+      analyseExtractionSchema(
+        config({ rules: [{ id: "ok_rule", description: "  ", severity: "low" }] }),
+      ).error?.code,
     ).toBe("VALIDATION_FAILED");
   });
 
   it("refuses an extracted field the extraction parser refuses", () => {
     const result = analyseExtractionSchema(
-      config({ fields: [{ label: "Supplier", annotation: "Supplier (text)", instruction: "  ", doneWhen: null }] }),
+      config({
+        fields: [
+          { label: "Supplier", annotation: "Supplier (text)", instruction: "  ", doneWhen: null },
+        ],
+      }),
     );
     expect(result.error?.code).toBe("VALIDATION_FAILED");
   });
@@ -144,8 +163,15 @@ describe("needsReview", () => {
   });
 
   it("flags a failed or unchecked citation", () => {
-    expect(needsReview(result({ sourceRef: { documentId: "d1", locator: "p2", check: "fails" } }), 0.7)).toBe(true);
-    expect(needsReview(result({ sourceRef: { documentId: "d1", locator: "p2", check: "unchecked" } }), 0.7)).toBe(true);
+    expect(
+      needsReview(result({ sourceRef: { documentId: "d1", locator: "p2", check: "fails" } }), 0.7),
+    ).toBe(true);
+    expect(
+      needsReview(
+        result({ sourceRef: { documentId: "d1", locator: "p2", check: "unchecked" } }),
+        0.7,
+      ),
+    ).toBe(true);
   });
 
   it("flags a verdict with no evidence at all", () => {
@@ -162,7 +188,12 @@ describe("needsReview", () => {
   });
 
   it("does not list a verdict a person has set, whatever evidence it lost in the correction", () => {
-    expect(needsReview(result({ provenance: "human_corrected", confidence: 1, sourceRef: undefined }), 0.7)).toBe(false);
+    expect(
+      needsReview(
+        result({ provenance: "human_corrected", confidence: 1, sourceRef: undefined }),
+        0.7,
+      ),
+    ).toBe(false);
   });
 
   it("does not demand evidence for a not-applicable verdict", () => {
@@ -173,8 +204,15 @@ describe("needsReview", () => {
 describe("analyseOutputFields", () => {
   it("names the counts and one summary per rule, which later steps and approvals read", () => {
     const fields = analyseOutputFields(config());
-    expect(fields.map((field) => field.key)).toEqual(["documents_analysed", "needs_review", "has_insurance"]);
-    expect(fields[2]).toMatchObject({ label: "The supplier holds public liability insurance.", type: "text" });
+    expect(fields.map((field) => field.key)).toEqual([
+      "documents_analysed",
+      "needs_review",
+      "has_insurance",
+    ]);
+    expect(fields[2]).toMatchObject({
+      label: "The supplier holds public liability insurance.",
+      type: "text",
+    });
   });
 
   it("refuses a rule id that would shadow a count", () => {
@@ -182,5 +220,104 @@ describe("analyseOutputFields", () => {
       config({ rules: [{ id: "needs_review", description: "Clash.", severity: "low" }] }),
     );
     expect(result.error?.message).toContain("needs_review");
+  });
+});
+
+describe("findingsOf", () => {
+  it("is null for a step that looks for no findings", () => {
+    expect(findingsOf(config())).toBeNull();
+  });
+
+  it("is the findings config, however little of it is set", () => {
+    expect(findingsOf(config({ findings: {} }))).toEqual({});
+  });
+});
+
+describe("analyseExtractionSchema — findings", () => {
+  const withFindings = (findings: AnalyseNodeConfig["findings"]) =>
+    analyseExtractionSchema(config({ findings }));
+
+  it("accepts findings that name fields and rules the step has", () => {
+    const two = config({
+      fields: [
+        {
+          label: "Fee",
+          annotation: "Fee (number)",
+          instruction: "The annual fee.",
+          doneWhen: null,
+        },
+        {
+          label: "Period",
+          annotation: "Period (date)",
+          instruction: "The period.",
+          doneWhen: null,
+        },
+      ],
+      rules: [
+        { id: "has_cap", description: "Has a cap", severity: "low" },
+        { id: "has_insurance", description: "Has insurance", severity: "low" },
+      ],
+      findings: {
+        threshold: 0.6,
+        minimumDocuments: 4,
+        trends: [{ fieldKey: "fee", orderByKey: "period" }],
+        relationships: [{ firstRuleId: "has_cap", secondRuleId: "has_insurance" }],
+        outlierFieldKeys: ["fee"],
+      },
+    });
+
+    expect(analyseExtractionSchema(two).error).toBeUndefined();
+  });
+
+  it("accepts an empty findings config", () => {
+    expect(withFindings({}).error).toBeUndefined();
+  });
+
+  it("refuses a threshold outside 0 to 1", () => {
+    expect(withFindings({ threshold: 0 }).error?.message).toMatch(/threshold/i);
+    expect(withFindings({ threshold: 1.5 }).error?.message).toMatch(/threshold/i);
+  });
+
+  it("refuses fewer than two documents as the minimum", () => {
+    expect(withFindings({ minimumDocuments: 1 }).error?.message).toMatch(/at least two/i);
+    expect(withFindings({ minimumDocuments: 2.5 }).error?.message).toMatch(/at least two/i);
+  });
+
+  it("refuses a trend over a field the step does not extract", () => {
+    expect(
+      withFindings({ trends: [{ fieldKey: "price", orderByKey: "supplier" }] }).error?.message,
+    ).toMatch(/"price"/);
+    expect(
+      withFindings({ trends: [{ fieldKey: "supplier", orderByKey: "period" }] }).error?.message,
+    ).toMatch(/"period"/);
+  });
+
+  it("refuses a trend that orders a field by itself", () => {
+    expect(
+      withFindings({ trends: [{ fieldKey: "supplier", orderByKey: "supplier" }] }).error?.message,
+    ).toMatch(/itself/i);
+  });
+
+  it("refuses a relationship between rules the step does not have", () => {
+    expect(
+      withFindings({ relationships: [{ firstRuleId: "has_insurance", secondRuleId: "missing" }] })
+        .error?.message,
+    ).toMatch(/"missing"/);
+  });
+
+  it("refuses a relationship between a rule and itself", () => {
+    expect(
+      withFindings({
+        relationships: [{ firstRuleId: "has_insurance", secondRuleId: "has_insurance" }],
+      }).error?.message,
+    ).toMatch(/itself/i);
+  });
+
+  it("refuses an outlier check on a field the step does not extract", () => {
+    expect(withFindings({ outlierFieldKeys: ["fee"] }).error?.message).toMatch(/"fee"/);
+  });
+
+  it("leaves the extraction schema unchanged by findings, so a findings-only edit keeps the extract receipt", () => {
+    expect(withFindings({ threshold: 0.9 }).data).toEqual(analyseExtractionSchema(config()).data);
   });
 });

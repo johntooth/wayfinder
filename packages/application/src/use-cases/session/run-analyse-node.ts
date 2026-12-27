@@ -4,6 +4,7 @@ import {
   analyseRulesOf,
   domainError,
   err,
+  findingsOf,
   ok,
   selectUploadsForSteps,
   type AnalyseNodeConfig,
@@ -22,6 +23,7 @@ import {
 import { digestOf } from "../../services/digest";
 import { buildAdjudicationSystemPrompt } from "../extraction/build-adjudication-prompt";
 import { buildExtractionSystemPrompt } from "../extraction/build-extraction-prompt";
+import { FINDING_STATEMENT_SYSTEM } from "../extraction/run-findings-stage";
 import type { StartSessionRunInput } from "../extraction/start-session-run";
 import { updatePendingExecutions } from "./pending-executions";
 
@@ -48,7 +50,12 @@ interface RunStarter {
   execute(input: StartSessionRunInput): Promise<Result<ExtractionRun>>;
 }
 
-const ANALYSE_STAGES: RunStageName[] = ["extract", "adjudicate", "summary"];
+// The findings stage is declared only for a step that asks for findings, so a
+// step that does not pays for no stage it never uses (ADR-072 §6).
+const stagesFor = (config: AnalyseNodeConfig): RunStageName[] =>
+  findingsOf(config)
+    ? ["extract", "adjudicate", "findings", "summary"]
+    : ["extract", "adjudicate", "summary"];
 
 // Reaching an analyse step starts one session run over the step's documents and
 // parks the session on it (ADR-072 §1). The session never iterates documents
@@ -85,7 +92,7 @@ export class RunAnalyseNode {
       nodeId: input.node.id,
       userId: input.userId,
       documents: documents.data,
-      stages: ANALYSE_STAGES,
+      stages: stagesFor(config),
       model: await this.options.resolveModel(),
       stagePromptDigests: {
         extract: await digestOf(
@@ -96,8 +103,12 @@ export class RunAnalyseNode {
           }),
         ),
         adjudicate: await digestOf(
-          buildAdjudicationSystemPrompt({ rules: analyseRulesOf(config), guidance: config.instruction ?? "" }),
+          buildAdjudicationSystemPrompt({
+            rules: analyseRulesOf(config),
+            guidance: config.instruction ?? "",
+          }),
         ),
+        ...(findingsOf(config) ? { findings: await digestOf(FINDING_STATEMENT_SYSTEM) } : {}),
       },
     });
     if (started.error) return started;
@@ -127,9 +138,18 @@ export class RunAnalyseNode {
     const uploads = await this.sessionUploads.listBySession(input.session.id);
     if (uploads.error) return uploads;
 
-    const selected = selectUploadsForSteps(uploads.data, input.messages, analyseDocumentStepsOf(config));
+    const selected = selectUploadsForSteps(
+      uploads.data,
+      input.messages,
+      analyseDocumentStepsOf(config),
+    );
     if (selected.length === 0) {
-      return err(domainError("VALIDATION_FAILED", "There are no uploaded documents for this step to analyse."));
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          "There are no uploaded documents for this step to analyse.",
+        ),
+      );
     }
     return ok(
       selected.map((upload) => ({

@@ -3,6 +3,7 @@ import {
   AdvanceBatchRuns,
   analyseSessionRunSupport,
   GetAnalyseResult,
+  RunFindingsStage,
   OverrideVerdict,
   WriteEvidenceTable,
   RunAnalyseNode,
@@ -33,6 +34,7 @@ import {
   CsvWriter,
   DrizzleExtractionDraftRepository,
   DrizzleExtractionRunRepository,
+  DrizzleFindingRepository,
   DrizzleStageReceiptRepository,
   SniffingDocumentTypeDetector,
   XlsxWriter,
@@ -119,7 +121,8 @@ export const buildExtractionModule = ({
     { resolvePromptBudget },
     stageReceipts,
   );
-  const getAnalyseResult = new GetAnalyseResult(extractionRuns, flowVersions);
+  const findings = new DrizzleFindingRepository(db);
+  const getAnalyseResult = new GetAnalyseResult(extractionRuns, flowVersions, findings);
   const writeEvidenceTable = new WriteEvidenceTable(getAnalyseResult, spreadsheetWriter, objectStorage);
   const sessionRunSupport = analyseSessionRunSupport(
     new AdjudicateRun(
@@ -132,6 +135,7 @@ export const buildExtractionModule = ({
       { resolvePromptBudget },
     ),
     writeEvidenceTable,
+    new RunFindingsStage(extractionRuns, flowVersions, findings, languageModel),
   );
   const editRecordField = new EditRecordField(extractionRuns, auditLogger);
 

@@ -23,15 +23,70 @@ const verdict = (overrides: Partial<AnalyseVerdictView> = {}): AnalyseVerdictVie
   ...overrides,
 });
 
-const resultWith = (verdicts: AnalyseVerdictView[], excluded: AnalyseResult["excluded"] = []): AnalyseResult => ({
-  run: { id: "run-1", status: "complete", flowVersionId: "v1", stages: [], modelStamp: null, doneCount: 1, failedCount: 0, unreadableCount: 0 },
+const resultWith = (
+  verdicts: AnalyseVerdictView[],
+  excluded: AnalyseResult["excluded"] = [],
+  findings: AnalyseResult["findings"] = [],
+): AnalyseResult => ({
+  run: {
+    id: "run-1",
+    status: "complete",
+    flowVersionId: "v1",
+    stages: [],
+    modelStamp: null,
+    doneCount: 1,
+    failedCount: 0,
+    unreadableCount: 0,
+  },
   rules: [{ id: "has_insurance", description: "Holds insurance.", severity: "high" }],
   reviewThreshold: 0.7,
-  documents: [{ recordId: "rec-1", documentId: "doc-1", filename: "contract.pdf", extracted: [], verdicts }],
+  documents: [
+    { recordId: "rec-1", documentId: "doc-1", filename: "contract.pdf", extracted: [], verdicts },
+  ],
   excluded,
+  findings,
 });
 
 describe("evidenceTableSheets", () => {
+  it("lists each finding with the documents it spans and the numbers it was computed from", () => {
+    const sheets = evidenceTableSheets(
+      resultWith(
+        [verdict()],
+        [],
+        [
+          {
+            id: "f1",
+            runId: "run-1",
+            kind: "pattern",
+            statement: "1 of 1 documents fail Holds insurance.",
+            recordIds: ["rec-1"],
+            evidence: [],
+            computedBasis: { measure: "rule_failures", failing: 1, analysed: 1 },
+            coverage: { documentsAnalysed: 1, excluded: [], ranAfterFailed: false },
+            createdAt: new Date(2026, 0, 1),
+            updatedAt: new Date(2026, 0, 1),
+          },
+        ],
+      ),
+    );
+
+    expect(sheets.map((sheet) => sheet.name)).toEqual(["Evidence", "Findings"]);
+    expect(sheets[1]!.rows).toEqual([
+      {
+        kind: "pattern",
+        statement: "1 of 1 documents fail Holds insurance.",
+        documents: "contract.pdf",
+        basis: "measure: rule_failures; failing: 1; analysed: 1",
+      },
+    ]);
+  });
+
+  it("writes no findings sheet when there are none", () => {
+    expect(evidenceTableSheets(resultWith([verdict()])).map((sheet) => sheet.name)).toEqual([
+      "Evidence",
+    ]);
+  });
+
   it("writes one row per rule per document with its evidence and check label", () => {
     const [evidence] = evidenceTableSheets(resultWith([verdict()]));
 
@@ -54,9 +109,16 @@ describe("evidenceTableSheets", () => {
   });
 
   it("labels a verdict with no passage as unchecked", () => {
-    const [evidence] = evidenceTableSheets(resultWith([verdict({ sourceRef: undefined, verdict: "na" })]));
+    const [evidence] = evidenceTableSheets(
+      resultWith([verdict({ sourceRef: undefined, verdict: "na" })]),
+    );
 
-    expect(evidence!.rows[0]).toMatchObject({ evidence: "", location: "", check: "unchecked", verdict: "na" });
+    expect(evidence!.rows[0]).toMatchObject({
+      evidence: "",
+      location: "",
+      check: "unchecked",
+      verdict: "na",
+    });
   });
 
   it("shows the AI's original verdict beside a corrected one", () => {
@@ -64,7 +126,11 @@ describe("evidenceTableSheets", () => {
       resultWith([verdict({ verdict: "fail", humanCorrected: true, previous: { value: "pass" } })]),
     );
 
-    expect(evidence!.rows[0]).toMatchObject({ verdict: "fail", corrected: "yes", original: "pass" });
+    expect(evidence!.rows[0]).toMatchObject({
+      verdict: "fail",
+      corrected: "yes",
+      original: "pass",
+    });
   });
 
   it("flags a verdict that needs review", () => {
@@ -81,7 +147,17 @@ describe("evidenceTableSheets", () => {
 
   it("lists documents that were not analysed on their own sheet", () => {
     const sheets = evidenceTableSheets(
-      resultWith([verdict()], [{ documentId: "doc-2", filename: "scan.pdf", status: "unreadable", error: "No text found." }]),
+      resultWith(
+        [verdict()],
+        [
+          {
+            documentId: "doc-2",
+            filename: "scan.pdf",
+            status: "unreadable",
+            error: "No text found.",
+          },
+        ],
+      ),
     );
 
     expect(sheets[1]).toMatchObject({
