@@ -17,6 +17,7 @@ import { tooManyRequestsResponse } from "@/lib/rate-limit";
 import { JSON_BODY_LIMIT_BYTES, payloadTooLargeResponse, readJsonWithinLimit } from "@/lib/request-body-limit";
 import { executeTurn, type PreparedTurn } from "./execute-turn";
 import { toModelMessages } from "./model-messages";
+import { settleDocumentSearch } from "./document-search-notice";
 import { UiMessageStreamTurnWriter } from "./turn-stream-writer";
 import type { ChatUiMessage } from "@/lib/chat/ui-messages";
 import {
@@ -187,7 +188,16 @@ async function handlePOST(
     userResult.error || !userResult.data
       ? null
       : { name: userResult.data.name, role: userResult.data.role, team: userResult.data.team };
-  const retrievedChunks = retrievalResult.error ? [] : retrievalResult.data;
+  const { retrievedChunks, shouldNotify: shouldNotifySearchFailed } = await settleDocumentSearch({
+    container,
+    result: retrievalResult,
+    flow,
+    hasUploads: !uploadsResult.error && uploadsResult.data.length > 0,
+    sessionId,
+    stepNodeId: session.currentNodeId,
+    userId: principal.userId,
+    recentMessages: dbMessages,
+  });
 
   const skillsResult = await container.useCases.resolveStepSkills.execute(nodeConfig);
   const resolvedSkills = skillsResult.error ? [] : skillsResult.data;
@@ -245,6 +255,7 @@ async function handlePOST(
     if (systemPromptResult.error) throw new Error(`Failed to build prompt: ${systemPromptResult.error.message}`);
     return {
       systemPrompt: systemPromptResult.data,
+      shouldNotifySearchFailed,
       numberedCitations: toolPrepass.numberedCitations,
       recordToolAudit: toolPrepass.recordAudit,
     };

@@ -74,6 +74,28 @@ export const createTransformersExtractorFactory = (
   };
 };
 
+// Who is waiting on the vector: a person (search) or a document being stored.
+export type EmbeddingPurpose = "search" | "storage";
+
+export type ModelLoadLimits = Readonly<Record<EmbeddingPurpose, number>>;
+
+// The first load may download the model, which can take minutes. Someone waiting
+// on a reply is better served by one without excerpts; indexing waits longer
+// because a document that misses it stays unsearchable until re-indexed.
+const DEFAULT_LOAD_LIMITS_MS: ModelLoadLimits = { search: 10_000, storage: 60_000 };
+
+const settleWithin = async <T>(work: Promise<T>, limitMs: number): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timed out after ${limitMs}ms`)), limitMs);
+  });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 // In-process embeddings (ADR-017) — no external API, works air-gapped. The
 // pipeline is built once on first use and reused.
 export class LocalEmbeddingsAdapter {
@@ -82,20 +104,34 @@ export class LocalEmbeddingsAdapter {
   constructor(
     private readonly model: string,
     private readonly createExtractor: FeatureExtractorFactory,
+    private readonly loadLimitsMs: ModelLoadLimits = DEFAULT_LOAD_LIMITS_MS,
   ) {}
 
+  // A failed load must not poison the singleton, so the next call retries. The
+  // failure is handled here rather than by the caller because a load can outlive
+  // every caller that waited on it, and would then reject with nobody listening.
   private loadExtractor(): Promise<FeatureExtractor> {
-    if (!this.extractor) this.extractor = this.createExtractor(this.model);
-    return this.extractor;
+    if (this.extractor) return this.extractor;
+    const loading = this.createExtractor(this.model);
+    this.extractor = loading;
+    loading.catch(() => {
+      this.extractor = null;
+    });
+    return loading;
   }
 
-  async embed(text: string): Promise<Result<number[]>> {
+  async embed(text: string, purpose: EmbeddingPurpose = "search"): Promise<Result<number[]>> {
+    let extractor: FeatureExtractor;
     try {
-      const extractor = await this.loadExtractor();
+      extractor = await settleWithin(this.loadExtractor(), this.loadLimitsMs[purpose]);
+    } catch (cause) {
+      return err(domainError("AI_PROVIDER_FAILED", "The local embedding model could not be loaded.", cause));
+    }
+
+    try {
       const output = await extractor(text, { pooling: "mean", normalize: true });
       return ok(Array.from(output.data));
     } catch (cause) {
-      // A failed model load must not poison the singleton — let the next call retry.
       this.extractor = null;
       return err(domainError("AI_PROVIDER_FAILED", "Local embedding generation failed.", cause));
     }

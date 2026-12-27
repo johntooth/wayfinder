@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // secret"); a route handler owns that check, so it is tested here rather than
 // through a browser.
 
-const { container, execute, resumeStalled, pollWatches, processDocumentJobs, setSecret, setFireResult } = vi.hoisted(() => {
+const { container, execute, resumeStalled, pollWatches, pollA2aTasks, processDocumentJobs, setSecret, setFireResult } = vi.hoisted(() => {
   let tickSecret: string | undefined = "correct-horse";
   let fireResult: { data: unknown } | { error: { code: string; message: string; cause?: unknown } } = {
     data: { fired: 0, recurred: 0, completed: 0 },
@@ -16,6 +16,7 @@ const { container, execute, resumeStalled, pollWatches, processDocumentJobs, set
     execute: executeFn,
     resumeStalled: vi.fn(async () => ({ data: { resumed: 0 } })),
     pollWatches: vi.fn(async () => ({ data: { polled: 0, started: 0, paused: 0, failed: 0 } })),
+    pollA2aTasks: vi.fn(async () => ({ data: { checked: 0, finished: 0, unreachable: 0 } })),
     processDocumentJobs: vi.fn(
       async (): Promise<{ data: unknown } | { error: { code: string; message: string } }> => ({
         data: { ran: 0, exhausted: 0 },
@@ -29,7 +30,7 @@ const { container, execute, resumeStalled, pollWatches, processDocumentJobs, set
         SCHEDULER_BATCH_SIZE: 50,
       },
       repos: { schedules: {}, scheduleRuns: {}, unattendedRuns: {} },
-      services: { errorLogger: { log: vi.fn(async () => {}) } },
+      services: { errorLogger: { log: vi.fn(async () => {}) }, a2aTaskClient: {} },
       useCases: { isFeatureEnabled: { execute: vi.fn(async () => ({ data: true })) } },
     },
     setSecret: (value: string | undefined): void => {
@@ -49,7 +50,11 @@ vi.mock("@wayfinder/application", () => ({
   ResumeStalledRuns: class {
     execute = resumeStalled;
   },
+  PollA2aTasks: class {
+    execute = pollA2aTasks;
+  },
 }));
+vi.mock("@/lib/automation/agent-step-result", () => ({ applyAgentStepResult: vi.fn() }));
 vi.mock("@/lib/automation/unattended-runs", () => ({ kickUnattendedRun: vi.fn() }));
 vi.mock("@/lib/automation/event-watches", () => ({ buildPollDueWatches: () => ({ execute: pollWatches }) }));
 vi.mock("@/lib/chat/document-generation-jobs", () => ({
@@ -173,5 +178,13 @@ describe("/api/internal/scheduler/tick", () => {
     expect(response.status).toBe(500);
     expect(container.services.errorLogger.log).toHaveBeenCalledTimes(1);
     await expect(response.json()).resolves.toEqual({ error: "db unavailable" });
+  });
+
+  it("polls agent steps' tasks even with no agents listed, so those waiting on a removed agent fail", async () => {
+    pollA2aTasks.mockClear();
+
+    await POST(tickRequest("correct-horse"));
+
+    expect(pollA2aTasks).toHaveBeenCalledTimes(1);
   });
 });

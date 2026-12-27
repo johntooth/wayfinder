@@ -7,6 +7,7 @@ import type {
   TurnStreamWriter,
 } from "@wayfinder/domain";
 import { buildCrossCheckGapNote, CROSS_CHECK_PASS_NOTE } from "./turn-helpers";
+import { DOCUMENT_SEARCH_FAILED_NOTE } from "./document-search-notice";
 import { executeTurn, type ExecuteTurnInput, type PreparedTurn } from "./execute-turn";
 
 const okUsage: TokenUsage = {
@@ -99,6 +100,7 @@ const buildScenario = (options: {
   quotaBlocked?: boolean;
   reply?: string;
   numberedCitations?: PreparedTurn["numberedCitations"];
+  shouldNotifySearchFailed?: boolean;
 } = {}) => {
   const confidence = options.confidence ?? 95;
   const session = {
@@ -187,6 +189,7 @@ const buildScenario = (options: {
     messagesWithNew: [{ role: "user", content: "hi" }],
     prepareTurn: async (): Promise<PreparedTurn> => ({
       systemPrompt: "system",
+      shouldNotifySearchFailed: options.shouldNotifySearchFailed ?? false,
       numberedCitations: options.numberedCitations ?? [],
       recordToolAudit: async () => {},
     }),
@@ -238,6 +241,7 @@ describe("executeTurn", () => {
         onToolActivity(null);
         return {
           systemPrompt: "system with tool results",
+          shouldNotifySearchFailed: false,
           numberedCitations: [],
           recordToolAudit: async () => {
             order.push("tool note");
@@ -377,5 +381,39 @@ describe("executeTurn", () => {
     await executeTurn(scenario.input);
 
     expect(scenario.texts).toContain(buildCrossCheckGapNote([]));
+  });
+
+  // Saved ahead of the reply, the extra row would hide the reply while it streams
+  // (see apps/web streaming-tail.ts).
+  it("answers first, then says the reference documents could not be searched", async () => {
+    const scenario = buildScenario({ confidence: 40, evaluation: null, shouldNotifySearchFailed: true });
+
+    await executeTurn(scenario.input);
+
+    expect(scenario.texts).toEqual(["Here is the plan.", DOCUMENT_SEARCH_FAILED_NOTE]);
+    expect(scenario.create).toHaveBeenCalledWith({
+      sessionId: "sess-1",
+      role: "system",
+      content: DOCUMENT_SEARCH_FAILED_NOTE,
+      stepNodeId: "node-1",
+    });
+    expect(scenario.persistAssistantTurn.mock.invocationCallOrder[0]).toBeLessThan(
+      scenario.create.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("on a cross-check HOLD, keeps the search notice directly after the overruled reply", async () => {
+    const scenario = buildScenario({
+      confidence: 95,
+      evaluation: { ...passEvaluation, passed: false, missingInformation: ["the end date"] },
+      shouldNotifySearchFailed: true,
+    });
+
+    await executeTurn(scenario.input);
+
+    expect(scenario.create.mock.calls.slice(0, 2).map((call) => call[0].content)).toEqual([
+      "Here is the plan.",
+      DOCUMENT_SEARCH_FAILED_NOTE,
+    ]);
   });
 });
