@@ -1,7 +1,7 @@
 # Phase — H8 Governance: Distinct Approvers Within a Case and Re-checks Through Lineage
 
-- **Status**: Awaiting review
-- **Version**: assigned when merged (MINOR — new capability; **no migration**)
+- **Status**: Implemented
+- **Version**: 0.50.0 (MINOR — new capability; **no migration**)
 - **PRD**: `docs/development/prd/approval-governance.prd.md`
 - **ADRs**: ADR-078 §1–§3, ADR-076, ADR-077
 - **Sequence**: thread H8 of `_delivery-plan-analyse-then-handoffs.md`; after A7 and H3; last thread

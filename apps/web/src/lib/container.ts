@@ -602,7 +602,7 @@ const build = () => {
     sessionParticipants,
     sessionMessages,
     sessionStepOutputs,
-    flowNodes, flowEdges, flowVersions,
+    flowNodes, flowEdges, flowVersions, flows,
     users,
     auditLogger,
     languageModel: llm,

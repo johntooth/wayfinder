@@ -15,6 +15,7 @@ import {
 } from "@wayfinder/domain";
 import { resolveSessionGraph, type SessionGraphDependencies } from "../../services/resolve-session-graph";
 import type { EvidenceCheckChange, ReverifyRunEvidence } from "../extraction/reverify-run-evidence";
+import type { LoadDecisionLineage } from "./load-decision-lineage";
 import { SeparationOfDutiesCheck, type SeparationCheckResult } from "./separation-of-duties-check";
 
 // What a decision found when it looked at the evidence behind an analyse step's
@@ -28,11 +29,24 @@ export interface EvidenceRecheck {
   unreadableDocumentIds: string[];
 }
 
+// The same, for an analyse run in another session of the case, reached through
+// the decision's lineage (ADR-078 §3).
+export interface LineageEvidenceRecheck extends Omit<EvidenceRecheck, "runId"> {
+  sessionId: string;
+  flowName: string;
+  runId: string;
+}
+
 // The subject step is looked up in the graph the session runs on, so a draft that
 // retypes or deletes it never skips the re-check for a pinned session (ADR-015).
 export interface EvidenceRecheckDeps extends SessionGraphDependencies {
   sessions: Pick<ISessionRepository, "findById">;
   runs: Pick<IExtractionRunRepository, "findSessionRun">;
+  reverify: Pick<ReverifyRunEvidence, "execute">;
+}
+
+export interface LineageEvidenceDeps {
+  lineage: Pick<LoadDecisionLineage, "execute">;
   reverify: Pick<ReverifyRunEvidence, "execute">;
 }
 
@@ -64,6 +78,7 @@ export class DecisionGovernance {
     private readonly auditLogger: IAuditLogger,
     private readonly evidence?: EvidenceRecheckDeps,
     private readonly recentSignIn?: RecentSignInDeps,
+    private readonly lineageEvidence?: LineageEvidenceDeps,
   ) {}
 
   // Whether the approver's sign-in satisfies the step's window (ADR-078 §4).
@@ -180,5 +195,42 @@ export class DecisionGovernance {
       nowFailing: result.data.changes.filter((change) => change.to === "fails"),
       unreadableDocumentIds: result.data.unreadableDocumentIds,
     };
+  }
+
+  // The analyse runs the decision reaches through its lineage, each re-checked,
+  // except those in `alreadyChecked`. Like `recheckEvidence`, it never blocks a
+  // decision: a lineage that cannot be read, or a run that cannot be re-checked,
+  // is left out, and what is found is shown to the approver and kept in the audit
+  // event.
+  async recheckLineage(
+    approval: Approval,
+    actorId: string,
+    alreadyChecked: readonly string[],
+  ): Promise<LineageEvidenceRecheck[]> {
+    if (!this.lineageEvidence) return [];
+    const lineage = await this.lineageEvidence.lineage.execute({
+      approval,
+      decision: "approved",
+      decidedByUserId: actorId,
+      decidedAt: new Date(),
+      signatureMethod: null,
+    });
+    if (lineage.error || !lineage.data) return [];
+
+    const rechecks: LineageEvidenceRecheck[] = [];
+    for (const run of lineage.data.analyseRuns) {
+      if (alreadyChecked.includes(run.id)) continue;
+      const result = await this.lineageEvidence.reverify.execute({ runId: run.id, actorId });
+      if (result.error) continue;
+      rechecks.push({
+        sessionId: run.sessionId,
+        flowName: lineage.data.sessions.find((session) => session.id === run.sessionId)?.flowName ?? "",
+        runId: run.id,
+        checked: result.data.checked,
+        nowFailing: result.data.changes.filter((change) => change.to === "fails"),
+        unreadableDocumentIds: result.data.unreadableDocumentIds,
+      });
+    }
+    return rechecks;
   }
 }

@@ -19,7 +19,7 @@ import {
   unversioned,
 } from "./__fixtures__/approval-doubles";
 
-const seed = async (options: { barred?: string[]; failing?: boolean; assignedEmail?: string; window?: number; signedInMinutesAgo?: number } = {}) => {
+const seed = async (options: { barred?: string[]; failing?: boolean; assignedEmail?: string; window?: number; signedInMinutesAgo?: number; lineageFailing?: boolean } = {}) => {
   const approvals = new InMemoryApprovals();
   const nodes = new InMemoryFlowNodes();
   nodes.add(approvalNode({ id: "node-appr", config: { approverSource: "first_level_supervisor", approvalSubject: { kind: "step", nodeId: "node-analyse" }, ...(options.window ? { requireRecentSignIn: options.window } : {}) } }));
@@ -51,6 +51,22 @@ const seed = async (options: { barred?: string[]; failing?: boolean; assignedEma
       flowVersions: unversioned,
       now: () => now,
       reader: { authenticatedAt: async () => ok(new Date(now.getTime() - (options.signedInMinutesAgo ?? 1) * 60_000)) },
+    },
+    {
+      lineage: {
+        execute: async () =>
+          ok({
+            sessions: [{ id: "session-legal", flowName: "Legal review" }],
+            analyseRuns: [
+              { id: "run-1", sessionId: "session-1", nodeId: "node-analyse", model: null },
+              { id: "run-legal", sessionId: "session-legal", nodeId: "node-analyse", model: null },
+            ],
+          } as never),
+      },
+      reverify: {
+        execute: async (input: { runId: string }) =>
+          ok({ checked: 3, changes: input.runId === "run-legal" && options.lineageFailing ? [failing] : [], unreadableDocumentIds: [] } as never),
+      },
     },
   );
   const created = await approvals.create({
@@ -93,6 +109,23 @@ describe("GetDecisionChecks — recent sign-in", () => {
     const result = await sut.execute({ approvalId, viewerUserId: "approver", authSessionId: "auth-1" });
 
     expect(result.data!.signIn.windowMinutes).toBeNull();
+  });
+});
+
+describe("GetDecisionChecks — lineage", () => {
+  it("lists each contributing session's re-checked evidence, leaving out the subject's own run", async () => {
+    const { sut, approvalId } = await seed({ lineageFailing: true });
+
+    const result = await sut.execute({ approvalId, viewerUserId: "approver" });
+
+    expect(result.data!.lineageEvidence).toEqual([
+      expect.objectContaining({
+        sessionId: "session-legal",
+        flowName: "Legal review",
+        runId: "run-legal",
+        nowFailing: [expect.objectContaining({ fieldKey: "has_abn" })],
+      }),
+    ]);
   });
 });
 

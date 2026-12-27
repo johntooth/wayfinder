@@ -6,6 +6,7 @@ const checks = (overrides: Partial<DecisionChecks> = {}): DecisionChecks => ({
   separation: { rules: [], violations: [], skippedForTestRun: false },
   signIn: { windowMinutes: null, recent: true, skippedForTestRun: false },
   evidence: null,
+  lineageEvidence: [],
   ...overrides,
 });
 
@@ -94,6 +95,43 @@ describe("decisionChecksNotice", () => {
 
     expect(notice.notes).toEqual([
       "Evidence re-checked just now: all 4 quoted passages still match their documents.",
+    ]);
+  });
+});
+
+describe("decisionChecksNotice — evidence from the case's other sessions", () => {
+  const legal = { sessionId: "s-legal", flowName: "Legal review", runId: "run-legal", checked: 4, nowFailing: [], unreadableDocumentIds: [] };
+
+  it("notes, per contributing session, that its evidence still holds", () => {
+    const notice = decisionChecksNotice(checks({ lineageEvidence: [legal] }));
+
+    expect(notice.notes).toEqual([
+      "Legal review: evidence re-checked just now, all 4 quoted passages still match their documents.",
+    ]);
+    expect(notice.warnings).toEqual([]);
+  });
+
+  it("warns, naming the session, about quotes that no longer match, without blocking", () => {
+    const notice = decisionChecksNotice(
+      checks({
+        lineageEvidence: [{ ...legal, nowFailing: [failing, { ...failing, recordId: "r2" }] }, { ...legal, sessionId: "s-fin", flowName: "Finance review" }],
+      }),
+    );
+
+    expect(notice.warnings).toEqual([
+      "Legal review: 2 of 4 quoted passages no longer match their documents. Review them before approving.",
+    ]);
+    expect(notice.notes).toEqual([
+      "Finance review: evidence re-checked just now, all 4 quoted passages still match their documents.",
+    ]);
+    expect(notice.blocked).toEqual([]);
+  });
+
+  it("warns about documents in a contributing session that could not be read again", () => {
+    const notice = decisionChecksNotice(checks({ lineageEvidence: [{ ...legal, unreadableDocumentIds: ["d1"] }] }));
+
+    expect(notice.warnings).toEqual([
+      "Legal review: 1 document could not be read again, so its quotes were not re-checked.",
     ]);
   });
 });

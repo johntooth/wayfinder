@@ -1,6 +1,6 @@
 # Delivery Plan — Analyse, then Handoffs
 
-- **Status**: Proposed 2026-12-17
+- **Status**: Delivered
 - **PRDs**: `analyse-node.prd.md`, `flow-handoffs-and-decision-lineage.prd.md`, `approval-governance.prd.md`
 - **ADRs**: 071–078
 - **Base branch**: `main` (release line `alpha-4`)
@@ -35,7 +35,7 @@ merge in the order below, and each is opened once the one before it has merged.
 | Handoffs between flows | H1 | H1 |
 | Carried documents and decision lineage | H2, H3 | H2 |
 | Contributions, joins and rework | H4, H5 | H4 |
-| Case-wide analysis, cross-organisation handoffs, case approval rules | H6, H7, H8 | H7 |
+| Case-wide analysis, cross-organisation handoffs, case approval rules | H6, H7, H8 | none |
 
 ## 3. Versions
 
@@ -65,13 +65,13 @@ Each pull request takes the next MINOR on `main` when it merges, and its docs go
 | H4 | `handoffs-04-joins-and-wait-mode.phase.md` | H1 | yes | none |
 | H5 | `handoffs-05-join-deadlines-and-contribution-changes.phase.md` | H3, H4 | none | none |
 | H6 | `handoffs-06-case-wide-analysis.phase.md` | A6, H4 | none | none |
-| H7 | `handoffs-07-cross-organisation.phase.md` | H3, H4 | yes | group 4 |
+| H7 | `handoffs-07-cross-organisation.phase.md` | H3, H4 | none | group 4 |
 | H8 | `handoffs-08-governance-case-rules.phase.md` | A7, H3 | none | none |
 
 ## 6. Merges
 
-Nine merges to `main`, in the order in §2. Six carry a migration, so they merge strictly in
-sequence.
+Nine merges to `main`, in the order in §2. Five carry a migration, so they merge strictly in
+sequence. H7 was planned with a back-fill migration and shipped without one (see its summary).
 
 ## 7. Issues resolved while planning
 
