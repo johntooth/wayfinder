@@ -5,3 +5,4 @@ export * from "./app";
 export * from "./job";
 export * from "./wayfinder";
 export * from "./kb";
+export * from "./analyse";

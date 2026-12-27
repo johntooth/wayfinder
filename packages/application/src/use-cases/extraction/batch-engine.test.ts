@@ -117,6 +117,10 @@ class InMemoryExtractionRunRepository implements IExtractionRunRepository {
     return ok(undefined);
   }
 
+  async recordStages(): Promise<Result<void>> {
+    return ok(undefined);
+  }
+
   async continuePastPreview(runId: string): Promise<Result<void>> {
     const run = this.runs.get(runId);
     if (!run) return err(domainError("NOT_FOUND", "run not found"));

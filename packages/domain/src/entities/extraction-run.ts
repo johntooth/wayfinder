@@ -1,3 +1,5 @@
+import type { ModelStamp, RunStage } from "./run-stage";
+
 // A run is a synchronous sample (Phase 1), a durable full batch (Phase 2), or an
 // Auto Analyse pass that drafts the field set before either can exist
 // (ADR-060). The mode is fixed at creation and decides how the batch worker
@@ -39,6 +41,15 @@ export interface ExtractionRun {
   failedCount: number;
   unreadableCount: number;
   costUsd: number;
+  // A session run belongs to a guided session's analyse node and is pinned to
+  // that flow's version (ADR-072 §1). Optional so every standalone run, and every
+  // fixture written before this existed, reads as one without a session.
+  sessionId?: string | null;
+  nodeId?: string | null;
+  // Declared stages with their status (ADR-072 §3). Empty for a standalone run.
+  stages?: RunStage[];
+  // The model and per-stage prompt digests that produced the run (ADR-072 §5).
+  modelStamp?: ModelStamp | null;
 }
 
 // A run is done for good in exactly these three states; nothing re-opens it.
@@ -60,6 +71,12 @@ export const isRunActive = (run: ExtractionRun): boolean => run.status === "runn
 // document rows, so the document-claim path would settle it complete having done
 // nothing (ADR-060 §4).
 export const isAnalysisRun = (run: ExtractionRun): boolean => run.mode === "analyse";
+
+// A session run is advanced against its analyse node's config rather than an
+// extraction flow's schema. A deleted session sets the link null, which hands
+// the run back to the standalone retention policy (ADR-072 §7).
+export const isSessionRun = (run: ExtractionRun): boolean =>
+  run.sessionId != null && run.nodeId != null;
 
 // Every document ends in exactly one of these buckets, so their sum is how many
 // of the total have been resolved.

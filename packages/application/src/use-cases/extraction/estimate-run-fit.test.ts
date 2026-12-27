@@ -147,3 +147,36 @@ describe("estimateRunFit", () => {
     expect(estimate.summaryCoverage).toBeNull();
   });
 });
+
+describe("estimateRunFit per-stage calls", () => {
+  it("counts the extract calls, one per document plus the extra parts of a split document", () => {
+    const fit = estimateRunFit({
+      schema: schema(),
+      documents: [draft("a", 100), draft("b", 100)],
+      budget,
+      summaryRecordCap: 50,
+      stages: ["extract"],
+    });
+
+    expect(fit.callsByStage).toEqual({ extract: 2 });
+  });
+
+  it("covers the summary stage and any other declared stage through its own estimator", () => {
+    const fit = estimateRunFit({
+      schema: schema(),
+      documents: [draft("a", 100), draft("b", 100), draft("c", 100)],
+      budget,
+      summaryRecordCap: 50,
+      stages: ["extract", "adjudicate", "summary"],
+      otherStageCalls: { adjudicate: (documentCount) => documentCount * 4 },
+    });
+
+    expect(fit.callsByStage).toEqual({ extract: 3, adjudicate: 12, summary: 1 });
+  });
+
+  it("reports no per-stage figures for a standalone estimate", () => {
+    const fit = estimateRunFit({ schema: schema(), documents: [draft("a", 100)], budget, summaryRecordCap: 50 });
+
+    expect(fit.callsByStage).toBeUndefined();
+  });
+});

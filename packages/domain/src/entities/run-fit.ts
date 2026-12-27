@@ -1,3 +1,5 @@
+import type { RunStageName } from "./run-stage";
+
 // The pre-run size check shown before a Synthesise run starts (issue #335).
 // Only `blocking` stops a run; everything else is a heads-up the author can act
 // on or ignore, because an oversized document is now read in parts, not failed.
@@ -19,4 +21,7 @@ export interface RunFitEstimate {
   contextTruncated: boolean;
   // Set only when a summary is configured and will not read every record.
   summaryCoverage: { read: number; total: number } | null;
+  // Model calls each declared stage of a session run will make (ADR-072 §6).
+  // Absent for a standalone run, which has no declared stages.
+  callsByStage?: Partial<Record<RunStageName, number>>;
 }
