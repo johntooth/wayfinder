@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/dialog";
 import { ApproverPicker } from "@/components/chat/approver-picker";
 import { SignaturePad } from "@/components/signatures/signature-pad";
+import { approvalReturnPath } from "@/lib/reauth-return";
+import { reauthenticate } from "@/lib/reauthenticate";
 import { trpc } from "@/trpc/client";
 import { DecisionChecksNotice } from "./decision-checks-notice";
 import { decisionChecksNotice } from "./decision-checks-model";
@@ -99,13 +101,19 @@ export function DecisionModal({
     { approvalId: approval.approval.id },
     { enabled: decision === "approved" },
   );
-  const notice = checks.data ? decisionChecksNotice(checks.data) : null;
-  const barred = (notice?.blocked.length ?? 0) > 0;
   const needsDrawing = decision === "approved" && signing.data?.needsDrawing === true;
   // A certificate step is approved by signing it at the approver's provider;
   // the decision is recorded when they return with a valid signature.
   const signsWithCertificate =
     decision === "approved" && signing.data?.method === "certificate" && signing.data.signs;
+  const notice = checks.data
+    ? decisionChecksNotice(checks.data, { signedWithCertificate: signsWithCertificate })
+    : null;
+  const barred = (notice?.blocked.length ?? 0) > 0;
+  const needsRecentSignIn = notice?.reauthMinutes != null;
+  // The server is the judge of how recent a sign-in is, so a refusal on submit
+  // also leads to signing in again, not only the notice shown beforehand.
+  const signInAgain = () => void reauthenticate(approvalReturnPath(approval.approval.id));
   const startSigning = trpc.approval.startCertificateSigning.useMutation({
     onSuccess: ({ redirectUrl }) => window.location.assign(redirectUrl),
     onError: (error) => toast.error(error.message ?? "Could not start signing"),
@@ -133,7 +141,14 @@ export function DecisionModal({
       // is only refreshed when the approver closes.
       setManualNotify(true);
     },
-    onError: (error) => toast.error(error.message ?? "Could not record the decision"),
+    onError: (error) => {
+      if (error.data?.domainCode === "REAUTH_REQUIRED") {
+        toast.error(error.message);
+        signInAgain();
+        return;
+      }
+      toast.error(error.message ?? "Could not record the decision");
+    },
   });
 
   const submit = (routeBack?: boolean) =>
@@ -332,6 +347,10 @@ export function DecisionModal({
                 Route back to user
               </Button>
             </>
+          ) : needsRecentSignIn ? (
+            <Button size="sm" data-testid="sign-in-again" onClick={signInAgain}>
+              Sign in again
+            </Button>
           ) : signsWithCertificate ? (
             <Button
               size="sm"

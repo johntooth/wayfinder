@@ -11,7 +11,7 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const body = (await req.json()) as { email?: string; tour?: "pending" | "completed" };
+  const body = (await req.json()) as { email?: string; tour?: "pending" | "completed"; signedInMinutesAgo?: number };
   const email = body.email?.trim();
 
   if (!email) {
@@ -46,12 +46,16 @@ export async function POST(req: Request): Promise<Response> {
 
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  // Lets a spec hold a session whose sign-in is already old, which a step that
+  // requires a recent sign-in then refuses.
+  const createdAt = new Date(Date.now() - (body.signedInMinutesAgo ?? 0) * 60 * 1000);
 
   try {
     await db.insert(schema.core_sessions).values({
       user_id: user.id,
       token,
       expires_at: expiresAt,
+      created_at: createdAt,
     });
   } catch {
     return NextResponse.json({ error: "Failed to create session." }, { status: 500 });

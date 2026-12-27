@@ -38,6 +38,14 @@ export const offSystemApprovalAllowed = (config: ApprovalNodeConfig): boolean =>
 export const separationOfDutiesOf = (config: ApprovalNodeConfig): SeparationOfDutiesConfig | null =>
   config.separationOfDuties ?? null;
 
+// How recently the approver must have signed in to decide this step, in minutes
+// (ADR-078 §4). Null means no requirement; anything that is not a positive whole
+// number of minutes is read as none rather than as an impossible window.
+export const recentSignInWindowOf = (config: ApprovalNodeConfig): number | null => {
+  const window = config.requireRecentSignIn;
+  return typeof window === "number" && Number.isInteger(window) && window > 0 ? window : null;
+};
+
 // Step keys for a flow's approval nodes, in author order. Two steps sharing a
 // label would collide in the flat record, so the second and later get a numeric
 // suffix — resolved when the flow is saved rather than at decision time, because

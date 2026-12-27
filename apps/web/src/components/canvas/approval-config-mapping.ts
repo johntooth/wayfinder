@@ -1,4 +1,5 @@
 import {
+  recentSignInWindowOf,
   separationOfDutiesOf,
   type ApprovalNodeConfig,
   type ApprovalSubject,
@@ -29,6 +30,15 @@ const separationFromValues = (values: NodeConfigValues): SeparationOfDutiesConfi
   return Object.keys(rules).length > 0 ? rules : null;
 };
 
+// Typed text, so anything that is not a whole number of minutes is dropped
+// rather than stored as a window nobody can satisfy.
+const recentSignInFromValues = (values: NodeConfigValues): number | null => {
+  const typed = values.requireRecentSignInMinutes.trim();
+  if (!/^\d+$/.test(typed)) return null;
+  const minutes = Number(typed);
+  return minutes > 0 ? minutes : null;
+};
+
 export const approvalConfigFromValues = (values: NodeConfigValues): Record<string, unknown> => {
   const approvalSubject = decodeApprovalSubject({
     kind: values.approvalSubjectKind,
@@ -38,6 +48,7 @@ export const approvalConfigFromValues = (values: NodeConfigValues): Record<strin
   const changesRequestedTarget = decodeChangesRequestedTarget(values.changesRequestedTargetNodeId);
 
   const separationOfDuties = separationFromValues(values);
+  const requireRecentSignIn = recentSignInFromValues(values);
 
   return {
     approverSource: values.approverSource,
@@ -55,6 +66,8 @@ export const approvalConfigFromValues = (values: NodeConfigValues): Record<strin
     ...(values.convertToPdfOnSigning ? { convertToPdfOnSigning: true } : {}),
     // Written only when a rule is on: absent means every rule is off.
     ...(separationOfDuties ? { separationOfDuties } : {}),
+    // Written only when a window is set: absent means no sign-in age is required.
+    ...(requireRecentSignIn ? { requireRecentSignIn } : {}),
     notifyOnComplete: values.notifyOnComplete,
   };
 };
@@ -73,6 +86,7 @@ export const approvalValuesFromConfig = (
   | "separationNotRequester"
   | "separationNotParticipant"
   | "separationDistinctFromNodeIds"
+  | "requireRecentSignInMinutes"
 > => {
   const subject = encodeApprovalSubject(config.approvalSubject as ApprovalSubject | undefined);
   const separation = separationOfDutiesOf(config as unknown as ApprovalNodeConfig);
@@ -92,5 +106,6 @@ export const approvalValuesFromConfig = (
     separationNotRequester: separation?.notRequester === true,
     separationNotParticipant: separation?.notParticipant === true,
     separationDistinctFromNodeIds: separation?.distinctFromNodes ?? [],
+    requireRecentSignInMinutes: String(recentSignInWindowOf(config as unknown as ApprovalNodeConfig) ?? ""),
   };
 };

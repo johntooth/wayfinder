@@ -98,6 +98,7 @@ export interface NodeConfigValues {
   separationNotRequester: boolean;
   separationNotParticipant: boolean;
   separationDistinctFromNodeIds: string[];
+  requireRecentSignInMinutes: string;
   notifyOnComplete: boolean;
 }
 
@@ -156,5 +157,6 @@ export const DEFAULT_VALUES: NodeConfigValues = {
   separationNotRequester: false,
   separationNotParticipant: false,
   separationDistinctFromNodeIds: [],
+  requireRecentSignInMinutes: "",
   notifyOnComplete: false,
 };

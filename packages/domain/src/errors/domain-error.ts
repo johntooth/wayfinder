@@ -7,6 +7,9 @@ export type DomainErrorCode =
   // The approver is barred by a rule the flow designer set on the approval
   // step: not the requester, not a participant, not an earlier approver (ADR-078).
   | "SEPARATION_OF_DUTIES"
+  // The approval step requires a recent sign-in and the approver's is older
+  // (ADR-078 §4). The client answers it by sending the approver to sign in again.
+  | "REAUTH_REQUIRED"
   // A conditional write found no matching row: the optimistic-version guard lost
   // to a concurrent writer, or a turn lease is already held (scaling wall #3).
   | "CONFLICT"

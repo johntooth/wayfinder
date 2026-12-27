@@ -53,6 +53,10 @@ export interface ApprovalNodeConfig {
   // authored before the setting existed are unchanged. Read through
   // `separationOfDutiesOf`, never directly.
   separationOfDuties?: SeparationOfDutiesConfig;
+  // Minutes within which the approver must have signed in for a decision to be
+  // accepted (ADR-078 §4). Absent means no requirement. Read through
+  // `recentSignInWindowOf`, never directly.
+  requireRecentSignIn?: number;
 }
 
 export interface ConversationalNodeConfig {

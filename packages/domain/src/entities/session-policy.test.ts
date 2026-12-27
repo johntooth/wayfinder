@@ -4,6 +4,7 @@ import {
   LAST_ACTIVE_REFRESH_INTERVAL_MS,
   isSessionTimedOut,
   planSessionAdmission,
+  signInIsRecent,
   sessionPolicyViolations,
   shouldRefreshLastActive,
 } from "./session-policy";
@@ -217,5 +218,24 @@ describe("shouldRefreshLastActive", () => {
     const lastActiveAt = new Date(now.getTime() - LAST_ACTIVE_REFRESH_INTERVAL_MS - 1000);
 
     expect(shouldRefreshLastActive(lastActiveAt, now)).toBe(true);
+  });
+});
+
+describe("signInIsRecent", () => {
+  it("holds a sign-in within the window as recent", () => {
+    expect(signInIsRecent(15, minutesAgo(now, 14), now)).toBe(true);
+  });
+
+  it("holds a sign-in exactly at the window as recent, and one past it as not", () => {
+    expect(signInIsRecent(15, minutesAgo(now, 15), now)).toBe(true);
+    expect(signInIsRecent(15, minutesAgo(now, 15.1), now)).toBe(false);
+  });
+
+  it("cannot vouch for a sign-in whose time is not known", () => {
+    expect(signInIsRecent(15, null, now)).toBe(false);
+  });
+
+  it("does not count a sign-in dated in the future as stale", () => {
+    expect(signInIsRecent(15, new Date(now.getTime() + 60_000), now)).toBe(true);
   });
 });
