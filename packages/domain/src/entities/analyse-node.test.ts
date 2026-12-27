@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  analyseContributionsOf,
   analyseExtractionSchema,
+  contributionKindsOf,
   analyseOutputFields,
   analyseRulesOf,
   DEFAULT_REVIEW_THRESHOLD,
@@ -319,5 +321,35 @@ describe("analyseExtractionSchema — findings", () => {
 
   it("leaves the extraction schema unchanged by findings, so a findings-only edit keeps the extract receipt", () => {
     expect(withFindings({ threshold: 0.9 }).data).toEqual(analyseExtractionSchema(config()).data);
+  });
+});
+
+describe("contribution documents", () => {
+  it("reads no contributions from a step that names none", () => {
+    expect(analyseContributionsOf(config())).toEqual([]);
+  });
+
+  it("reads uploads and generated documents unless the step narrows it", () => {
+    expect(contributionKindsOf({ slot: "legal" })).toEqual(["upload", "generated"]);
+    expect(contributionKindsOf({ slot: "legal", kinds: ["upload"] })).toEqual(["upload"]);
+    expect(contributionKindsOf({ slot: "legal", kinds: [] })).toEqual(["upload", "generated"]);
+  });
+
+  it("refuses a slot named twice", () => {
+    const result = analyseExtractionSchema(config({ contributions: [{ slot: "legal" }, { slot: "legal" }] }));
+
+    expect(result.error?.message).toContain('The "legal" slot is named more than once');
+  });
+
+  it("refuses a contribution with no slot", () => {
+    const result = analyseExtractionSchema(config({ contributions: [{ slot: " " }] }));
+
+    expect(result.error?.message).toContain("needs a slot");
+  });
+
+  it("accepts distinct slots", () => {
+    const result = analyseExtractionSchema(config({ contributions: [{ slot: "legal" }, { slot: "finance", kinds: ["upload"] }] }));
+
+    expect(result.error).toBeUndefined();
   });
 });

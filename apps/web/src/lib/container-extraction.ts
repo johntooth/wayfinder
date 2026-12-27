@@ -17,6 +17,8 @@ import {
   GenerateRunDocuments,
   GetExtractionRunReport,
   GetExtractionSchema,
+  LoadSlotStatuses,
+  ResolveContributionDocuments,
   ListDraftDocuments,
   ListExtractionFlows,
   ListExtractionFlowsForUser,
@@ -36,6 +38,7 @@ import {
   DrizzleExtractionDraftRepository,
   DrizzleExtractionRunRepository,
   DrizzleFindingRepository,
+  DrizzleSessionHandoffRepository,
   DrizzleStageReceiptRepository,
   SniffingDocumentTypeDetector,
   XlsxWriter,
@@ -45,12 +48,15 @@ import {
 import type {
   ExtractionPromptBudget,
   IAuditLogger,
+  IClock,
   IDocumentExtractor,
   IDocumentGenerator,
   IFlowRepository,
   IFlowVersionRepository,
   ILanguageModel,
   IObjectStorage,
+  IScheduleRepository,
+  ISessionMessageRepository,
   ISessionRepository,
   ISessionStepOutputRepository,
   ISessionUploadRepository,
@@ -75,6 +81,9 @@ interface ExtractionDependencies {
   // For the analyse step, which starts runs on behalf of a session (ADR-072).
   sessions: ISessionRepository;
   sessionUploads: ISessionUploadRepository;
+  sessionMessages: ISessionMessageRepository;
+  schedules: IScheduleRepository;
+  clock: IClock;
   sessionStepOutputs: ISessionStepOutputRepository;
   resolveModelName: () => Promise<string>;
 }
@@ -95,6 +104,9 @@ export const buildExtractionModule = ({
   resolvePromptBudget,
   sessions,
   sessionUploads,
+  sessionMessages,
+  schedules,
+  clock,
   sessionStepOutputs,
   resolveModelName,
 }: ExtractionDependencies) => {
@@ -123,7 +135,13 @@ export const buildExtractionModule = ({
     stageReceipts,
   );
   const findings = new DrizzleFindingRepository(db);
-  const getAnalyseResult = new GetAnalyseResult(extractionRuns, flowVersions, findings);
+  const sessionHandoffs = new DrizzleSessionHandoffRepository(db);
+  const getAnalyseResult = new GetAnalyseResult(
+    extractionRuns,
+    flowVersions,
+    findings,
+    new LoadSlotStatuses({ sessions, flowVersions, handoffs: sessionHandoffs, schedules, clock }),
+  );
   const writeEvidenceTable = new WriteEvidenceTable(getAnalyseResult, spreadsheetWriter, objectStorage);
   const sessionRunSupport = analyseSessionRunSupport(
     new AdjudicateRun(
@@ -204,6 +222,7 @@ export const buildExtractionModule = ({
         new StartSessionRun(extractionRuns, flowVersions, sessionRunSupport, { resolvePromptBudget }),
         extractionRuns,
         { resolveModel: resolveModelName, now: () => new Date() },
+        new ResolveContributionDocuments({ handoffs: sessionHandoffs, sessionUploads, sessionMessages }),
       ),
       getAnalyseResult,
       reverifyRunEvidence: new ReverifyRunEvidence(extractionRuns, objectStorage, documentExtractor, auditLogger),

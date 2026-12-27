@@ -250,6 +250,11 @@ A contribution slot can carry a **deadline**: how long the receiving session wai
 
 _Why it matters:_ A join that can wait forever is a stalled process. A deadline turns "nobody answered" into something the flow can route on, and sending changes back to the team that produced the work, instead of to the approver's own steps, keeps the correction with the people who can make it without losing what the decision first rested on.
 
+### Analysing a Case's Contributions
+An analyse step in a flow that receives contributions can read the documents of the sessions that filled its slots, uploads, generated documents or both, alongside or instead of its own. The run reads them without giving the people on the receiving session access to the contributing sessions. Coverage reports each contribution separately: which documents it supplied and which were analysed, and a slot that supplied nothing is listed as missing instead of being left out. Findings can span contributions, and each names the contributions it drew on; the evidence table shows which contribution and session each document came from.
+
+_Why it matters:_ The endpoint of a multi-team process is where the whole case is judged, so the analysis has to cover what every team supplied, and say clearly when part of the case never arrived rather than reporting a pattern as if it were complete.
+
 ### Microsoft 365 Email Provider
 Admins can configure Microsoft 365/Exchange as the outbound email provider for notifications, alongside SMTP, and control which events (session complete, flow shared) trigger an email.
 
