@@ -10,11 +10,13 @@ const SOURCE = "11111111-1111-4111-8111-111111111111";
 const TARGET = "33333333-3333-4333-8333-333333333333";
 const HIDDEN = "44444444-4444-4444-8444-444444444444";
 const OWNER = "22222222-2222-4222-8222-222222222222";
+const ABROAD = "55555555-5555-4555-8555-555555555555";
+const ABROAD_OWNER = "66666666-6666-4666-8666-666666666666";
 
-const flowRow = (id: string, name: string, accepts: string[] = []) => ({
+const flowRow = (id: string, name: string, accepts: unknown[] = [], ownerUserId = OWNER) => ({
   id,
   name,
-  ownerUserId: OWNER,
+  ownerUserId,
   status: "published",
   flowType: "guided",
   visibility: { kind: "global" },
@@ -35,7 +37,11 @@ const REVIEW_SLOT = {
 const makeContainer = () => {
   const setHandoffAcceptance = { execute: vi.fn(async () => ({ data: { acceptsHandoffsFrom: [SOURCE] } })) };
   const setContributionSlots = { execute: vi.fn(async () => ({ data: { contributionSlots: [REVIEW_SLOT] } })) };
-  const flows = [flowRow(SOURCE, "Triage"), flowRow(TARGET, "Executive sign-off", [SOURCE])];
+  const flows = [
+    flowRow(SOURCE, "Triage"),
+    flowRow(TARGET, "Executive sign-off", [SOURCE]),
+    flowRow(ABROAD, "Partner review", [{ flowId: SOURCE, allowCaseAnalysis: true }], ABROAD_OWNER),
+  ];
   const container = {
     services: { errorLogger: { log: async () => undefined } },
     repos: {
@@ -55,7 +61,11 @@ const makeContainer = () => {
               : null,
         }),
       },
-      users: { findByIds: async () => ({ data: [] }) },
+      users: {
+        findByIds: async (ids: string[]) => ({
+          data: ids.map((id) => ({ id, organisationId: id === ABROAD_OWNER ? "org-2" : "org-1" })),
+        }),
+      },
     },
     useCases: {
       getFlowCanvas: {
@@ -101,7 +111,7 @@ describe("handoff router — Hand off between flows", () => {
 
     const targets = await caller.handoff.candidateTargets({ flowId: SOURCE });
 
-    expect(targets).toEqual([{ id: TARGET, name: "Executive sign-off", acceptsThisFlow: true }]);
+    expect(targets).toEqual([{ id: TARGET, name: "Executive sign-off", acceptsThisFlow: true, otherOrganisation: false }]);
   });
 
   it("returns a visible target's declared inputs from its published version", async () => {
@@ -153,6 +163,7 @@ describe("handoff router — Hand off between flows", () => {
     expect(saved).toEqual({ slots: [REVIEW_SLOT] });
     expect((await caller.handoff.contributionSlots({ flowId: SOURCE })).candidates).toEqual([
       { id: TARGET, name: "Executive sign-off" },
+      { id: ABROAD, name: "Partner review" },
     ]);
   });
 
@@ -165,5 +176,73 @@ describe("handoff router — Hand off between flows", () => {
       code: "FORBIDDEN",
     });
     expect(setContributionSlots.execute).not.toHaveBeenCalled();
+  });
+
+  describe("across organisations", () => {
+    it("hides another organisation's flows from the target picker without flow:handoff_cross_org", async () => {
+      const { container } = makeContainer();
+      const caller = ownerWith(container, ["flow:handoff"]);
+
+      const targets = await caller.handoff.candidateTargets({ flowId: SOURCE });
+
+      expect(targets.map((target) => target.id)).toEqual([TARGET]);
+    });
+
+    it("shows them, marked, to a caller who holds it", async () => {
+      const { container } = makeContainer();
+      const caller = ownerWith(container, ["flow:handoff", "flow:handoff_cross_org"]);
+
+      const targets = await caller.handoff.candidateTargets({ flowId: SOURCE });
+
+      expect(targets.map((target) => [target.id, target.otherOrganisation])).toEqual([
+        [TARGET, false],
+        [ABROAD, true],
+      ]);
+    });
+
+    it("lists only same-organisation sources to accept without the permission", async () => {
+      const { container } = makeContainer();
+      const caller = ownerWith(container, ["flow:handoff"]);
+
+      const acceptance = await caller.handoff.acceptance({ flowId: SOURCE });
+
+      expect(acceptance.candidates.map((candidate) => candidate.id)).toEqual([TARGET]);
+    });
+
+    it("reads which accepted sources allow case analysis", async () => {
+      const { container } = makeContainer();
+      const caller = ownerWith(container, ["flow:handoff", "flow:handoff_cross_org"]);
+
+      const acceptance = await caller.handoff.acceptance({ flowId: ABROAD });
+
+      expect(acceptance).toMatchObject({ sourceFlowIds: [SOURCE], caseAnalysisFlowIds: [SOURCE] });
+      expect(acceptance.candidates.map((candidate) => [candidate.id, candidate.otherOrganisation])).toEqual([
+        [SOURCE, true],
+        [TARGET, true],
+      ]);
+    });
+
+    it("refuses to accept a flow in another organisation without the permission, and saves nothing", async () => {
+      const { container, setHandoffAcceptance } = makeContainer();
+      const caller = ownerWith(container, ["flow:handoff"]);
+
+      await expect(caller.handoff.setAcceptance({ flowId: SOURCE, sourceFlowIds: [ABROAD] })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      expect(setHandoffAcceptance.execute).not.toHaveBeenCalled();
+    });
+
+    it("saves an acceptance that names another organisation's flow, with the analysis choice, for a holder", async () => {
+      const { container, setHandoffAcceptance } = makeContainer();
+      const caller = ownerWith(container, ["flow:handoff", "flow:handoff_cross_org"]);
+
+      await caller.handoff.setAcceptance({ flowId: SOURCE, sourceFlowIds: [ABROAD], caseAnalysisFlowIds: [ABROAD] });
+
+      expect(setHandoffAcceptance.execute).toHaveBeenCalledWith({
+        flowId: SOURCE,
+        sourceFlowIds: [ABROAD],
+        caseAnalysisFlowIds: [ABROAD],
+      });
+    });
   });
 });

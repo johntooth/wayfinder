@@ -1,12 +1,13 @@
+import { acceptedSourceFlowIds, type AcceptedHandoffSource } from "./handoff-acceptance";
 import { selectUploadsForSteps, type StepMessageStamp, type UploadStamp } from "./analyse-uploads";
 import type { HandoffNodeConfig, HandoffTarget } from "./flow-node";
 
 // Whether a target flow's published version accepts handoffs from the source
 // (ADR-075 §3). Absent means it accepts none.
 export const acceptsHandoffFrom = (
-  accepted: readonly string[] | undefined,
+  accepted: readonly AcceptedHandoffSource[] | undefined,
   sourceFlowId: string,
-): boolean => (accepted ?? []).includes(sourceFlowId);
+): boolean => acceptedSourceFlowIds(accepted).includes(sourceFlowId);
 
 export interface HandoffAuthoringContext {
   isAdmin: boolean;

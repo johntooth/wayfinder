@@ -2,6 +2,7 @@ import {
   contributionKindsOf,
   contributionTreePath,
   err,
+  latestContributionTo,
   ok,
   type ContributionDocumentSource,
   type ISessionHandoffRepository,
@@ -11,11 +12,13 @@ import {
   type Result,
   type Session,
 } from "@wayfinder/domain";
+import type { WithholdCrossOrganisationContributions } from "./withhold-cross-organisation-contributions";
 
 export interface ResolveContributionDocumentsDependencies {
   handoffs: Pick<ISessionHandoffRepository, "listByCase">;
   sessionUploads: Pick<ISessionUploadRepository, "listBySession">;
   sessionMessages: Pick<ISessionMessageRepository, "listBySession">;
+  withholding: Pick<WithholdCrossOrganisationContributions, "withheldSlots">;
 }
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -33,7 +36,8 @@ const mimeTypeOf = (filename: string): string =>
 // (ADR-076, ADR-072 consequences): their uploads, the documents they generated,
 // and any carried copies whose original the contributor no longer holds. Each is
 // read by the run only; nothing here grants the analysing session's users access
-// to the contributing session. A slot nobody filled, or whose contribution a
+// to the contributing session. A contribution from another organisation is read
+// only when the analysing flow's acceptance allows it. A slot nobody filled, or whose contribution a
 // change request replaced, supplies nothing and so shows up in coverage as missing.
 export class ResolveContributionDocuments {
   constructor(private readonly dependencies: ResolveContributionDocumentsDependencies) {}
@@ -46,17 +50,16 @@ export class ResolveContributionDocuments {
     const rows = await this.dependencies.handoffs.listByCase(input.session.caseId);
     if (rows.error) return err(rows.error);
 
+    const withheld = await this.dependencies.withholding.withheldSlots({
+      sessionId: input.session.id,
+      slots: input.sources.map((source) => source.slot),
+    });
+    if (withheld.error) return err(withheld.error);
+
     const documents: NewExtractionDocument[] = [];
     for (const source of input.sources) {
-      const contribution = rows.data
-        .filter(
-          (handoff) =>
-            handoff.toSessionId === input.session.id &&
-            handoff.slot === source.slot &&
-            handoff.status !== "superseded" &&
-            handoff.status !== "failed",
-        )
-        .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())[0];
+      if (withheld.data.has(source.slot)) continue;
+      const contribution = latestContributionTo(rows.data, input.session.id, source.slot);
       if (!contribution) continue;
 
       const supplied = await this.suppliedBy(input.session, contribution, source);

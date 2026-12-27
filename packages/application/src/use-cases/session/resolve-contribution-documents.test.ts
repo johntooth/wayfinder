@@ -28,8 +28,14 @@ const row = (slot: string, fromSessionId: string, overrides: Partial<SessionHand
 const generated = (filename: string): SessionMessage =>
   ({ document: { filename, storagePath: `docs/${filename}`, summary: null, generatedAt: "x" } }) as SessionMessage;
 
-const build = (options: { rows: SessionHandoff[]; uploads?: Record<string, SessionUpload[]>; messages?: Record<string, SessionMessage[]> }) =>
+const build = (options: {
+  rows: SessionHandoff[];
+  uploads?: Record<string, SessionUpload[]>;
+  messages?: Record<string, SessionMessage[]>;
+  withheld?: string[];
+}) =>
   new ResolveContributionDocuments({
+    withholding: { withheldSlots: async () => ok(new Set(options.withheld ?? [])) },
     handoffs: { listByCase: async () => ok(options.rows) },
     sessionUploads: { listBySession: async (id: string) => ok(options.uploads?.[id] ?? []) },
     sessionMessages: { listBySession: async (id: string) => ok(options.messages?.[id] ?? []) },
@@ -111,5 +117,17 @@ describe("ResolveContributionDocuments", () => {
     const result = await build({ rows: [] }).execute({ session: { id: "endpoint", caseId: null } as never, sources: [{ slot: "legal" }] });
 
     expect(result.data).toEqual([]);
+  });
+
+  it("reads nothing from a slot whose contribution is withheld, and still reads the others", async () => {
+    const resolver = build({
+      rows: [row("legal", "s-legal"), row("finance", "s-finance")],
+      uploads: { "s-legal": [upload("contract", "s-legal")], "s-finance": [upload("budget", "s-finance")] },
+      withheld: ["legal"],
+    });
+
+    const result = await resolver.execute({ session: endpoint, sources: [{ slot: "legal" }, { slot: "finance" }] });
+
+    expect(result.data?.map((document) => document.filename)).toEqual(["budget.pdf"]);
   });
 });

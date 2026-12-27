@@ -145,3 +145,24 @@ export const handoffConfigFromForm = (
   };
   return { config, problems: validateHandoffNodeConfig(config as unknown as Record<string, unknown>) };
 };
+
+export interface TargetCandidate {
+  id: string;
+  name: string;
+  acceptsThisFlow: boolean;
+  otherOrganisation: boolean;
+}
+
+export const candidateLabel = (candidate: Pick<TargetCandidate, "name" | "otherOrganisation">): string =>
+  candidate.otherOrganisation ? `${candidate.name} (another organisation)` : candidate.name;
+
+// Across organisations the session is owned by someone in the target's, so an
+// assignee found through the source's own people cannot be used (ADR-075 §6).
+export const crossOrganisationWarning = (
+  candidate: Pick<TargetCandidate, "name" | "otherOrganisation"> | undefined,
+  assignee: HandoffAssignee,
+): string | null => {
+  if (!candidate?.otherOrganisation) return null;
+  if (assignee.mode === "named_user" || assignee.mode === "dynamic") return null;
+  return `${candidate.name} is in another organisation, so its session must be assigned to a named person or position there. The handoff will be refused otherwise.`;
+};

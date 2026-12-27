@@ -196,6 +196,7 @@ describe("ListRoles", () => {
         "extraction:run",
         "flow:advanced_config",
         "flow:handoff",
+        "flow:handoff_cross_org",
         "flow:webhook_trigger",
         "group:manage_own",
         "knowledge:curate",

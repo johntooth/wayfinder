@@ -13,12 +13,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { trpc } from "@/trpc/client";
+import {
+  acceptanceCandidateLabel,
+  toggleAcceptedSource,
+  toggleCaseAnalysis,
+  type AcceptanceChoice,
+} from "./handoff-acceptance-model";
 
 // Which flows may hand off to this one (ADR-075 §2). A flow starts from handoffs
 // only when it names the flows it accepts them from.
 export function HandoffAcceptanceButton({ flowId }: { flowId: string }) {
   const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<AcceptanceChoice>({ sourceFlowIds: [], caseAnalysisFlowIds: [] });
   const utils = trpc.useUtils();
   const acceptance = trpc.handoff.acceptance.useQuery({ flowId }, { enabled: open });
   const save = trpc.handoff.setAcceptance.useMutation({
@@ -31,15 +37,13 @@ export function HandoffAcceptanceButton({ flowId }: { flowId: string }) {
   });
 
   useEffect(() => {
-    if (acceptance.data) setSelected(acceptance.data.sourceFlowIds);
+    if (acceptance.data) {
+      setSelected({
+        sourceFlowIds: acceptance.data.sourceFlowIds,
+        caseAnalysisFlowIds: acceptance.data.caseAnalysisFlowIds,
+      });
+    }
   }, [acceptance.data]);
-
-  const toggle = (sourceFlowId: string) =>
-    setSelected((current) =>
-      current.includes(sourceFlowId)
-        ? current.filter((candidate) => candidate !== sourceFlowId)
-        : [...current, sourceFlowId],
-    );
 
   return (
     <>
@@ -63,15 +67,25 @@ export function HandoffAcceptanceButton({ flowId }: { flowId: string }) {
             ) : (
               <ul className="space-y-1.5">
                 {acceptance.data.candidates.map((candidate) => (
-                  <li key={candidate.id}>
+                  <li key={candidate.id} className="space-y-1">
                     <label className="flex items-center gap-2 text-[13px]">
                       <input
                         type="checkbox"
-                        checked={selected.includes(candidate.id)}
-                        onChange={() => toggle(candidate.id)}
+                        checked={selected.sourceFlowIds.includes(candidate.id)}
+                        onChange={() => setSelected(toggleAcceptedSource(selected, candidate.id))}
                       />
-                      {candidate.name}
+                      {acceptanceCandidateLabel(candidate)}
                     </label>
+                    {candidate.otherOrganisation && selected.sourceFlowIds.includes(candidate.id) && (
+                      <label className="ml-6 flex items-center gap-2 text-[12px] text-[#736d5f]">
+                        <input
+                          type="checkbox"
+                          checked={selected.caseAnalysisFlowIds.includes(candidate.id)}
+                          onChange={() => setSelected(toggleCaseAnalysis(selected, candidate.id))}
+                        />
+                        Let an analyse step here read its contribution documents
+                      </label>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -81,7 +95,7 @@ export function HandoffAcceptanceButton({ flowId }: { flowId: string }) {
             <Button variant="outline" size="sm" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button size="sm" disabled={!acceptance.data || save.isPending} onClick={() => save.mutate({ flowId, sourceFlowIds: selected })}>
+            <Button size="sm" disabled={!acceptance.data || save.isPending} onClick={() => save.mutate({ flowId, ...selected })}>
               Save
             </Button>
           </DialogFooter>

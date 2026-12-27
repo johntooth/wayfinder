@@ -9,6 +9,7 @@ import { seedSigningSession } from "./e2e-fixtures-signing";
 import { seedAutomationFlow } from "./e2e-fixtures-automation";
 import { seedStructuredSession } from "./e2e-fixtures-structured";
 import { seedAnalyseSession } from "./e2e-fixtures-analyse";
+import { seedCrossOrganisationLineage } from "./e2e-fixtures-cross-organisation";
 import { seedHandoffSession } from "./e2e-fixtures-handoff";
 import { seedExtractionRun } from "./e2e-fixtures-extraction";
 
@@ -85,6 +86,8 @@ export interface SeedResult {
   // A pending approval whose step needs the approver to have signed in within
   // the last five minutes.
   recentSignInApprovalId: string;
+  // A decided approval whose lineage includes a session held in another organisation.
+  crossOrganisationApprovalId: string;
   // `conversational → approval (pending)`, raised by the seed user so they are
   // the originator who may withdraw it. Its own session because withdrawing
   // moves the session off the approval node.
@@ -517,6 +520,7 @@ export const seedE2EFixtures = async (container: Container): Promise<SeedResult>
   const analyse = await seedAnalyseSession(container, ownerUserId);
   const handoff = await seedHandoffSession(container, ownerUserId);
   const recentSignIn = await seedRecentSignInApproval(container, ownerUserId);
+  const crossOrganisation = await seedCrossOrganisationLineage(container, ownerUserId);
 
   return {
     flowId: flow.id,
@@ -541,6 +545,7 @@ export const seedE2EFixtures = async (container: Container): Promise<SeedResult>
     analyseSessionId: analyse.sessionId,
     handoffTargetSessionId: handoff.sessionId,
     recentSignInApprovalId: recentSignIn.approvalId,
+    crossOrganisationApprovalId: crossOrganisation.approvalId,
   };
 };
 
@@ -594,6 +599,9 @@ export const teardownE2EFixtures = async (container: Container): Promise<void> =
   }
 
   if (flowIds.length > 0) {
+    // A seeded session held by another user sits on one of these flows, and a
+    // session's flow is ON DELETE RESTRICT.
+    await db.delete(schema.app_sessions).where(inArray(schema.app_sessions.flow_id, flowIds));
     // Before the flows themselves. `app_extraction_runs.flow_id` cascades from
     // the flow, but its `flow_version_id` is ON DELETE RESTRICT against
     // `app_flow_versions`, which cascades from the same flow — so deleting the

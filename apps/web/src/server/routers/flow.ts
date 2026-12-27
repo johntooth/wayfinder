@@ -14,6 +14,7 @@ import {
 import { automationStepRejection } from "./automation-step-guard";
 import { handoffStepRejection } from "./handoff-step-guard";
 import { discoverablePublishedFlows } from "../discoverable-flows";
+import { flowsInAnotherOrganisation } from "../flow-organisations";
 import { toTrpcError } from "../trpc-errors";
 import { requireFeatureForCaller } from "../feature-gates";
 
@@ -59,6 +60,7 @@ const assertAutomationStepAllowed = async (
 // not say what type the node is, so it is read from the node.
 const assertHandoffStepAllowed = async (
   ctx: TrpcContext & { userId: string },
+  flowId: string,
   nodeId: string | undefined,
   type: string | undefined,
   config: Record<string, unknown> | undefined,
@@ -71,8 +73,13 @@ const assertHandoffStepAllowed = async (
   const rejection = await handoffStepRejection(
     {
       discoverableFlowIds: async () => new Set((await discoverablePublishedFlows(ctx)).map((flow) => flow.id)),
+      otherOrganisationFlowIds: (targetFlowIds) => flowsInAnotherOrganisation(ctx.container, flowId, targetFlowIds),
     },
-    { isAdmin: ctx.isAdmin, holdsPermission: ctx.permissions.has("flow:handoff") },
+    {
+      isAdmin: ctx.isAdmin,
+      holdsPermission: ctx.permissions.has("flow:handoff"),
+      holdsCrossOrganisationPermission: ctx.permissions.has("flow:handoff_cross_org"),
+    },
     effectiveType,
     config,
   );
@@ -200,7 +207,7 @@ const nodeRouter = router({
       }
       assertValidStructuredConfig(input.config);
       await assertAutomationStepAllowed(ctx, input.type, input.config);
-      await assertHandoffStepAllowed(ctx, undefined, input.type, input.config);
+      await assertHandoffStepAllowed(ctx, input.flowId, undefined, input.type, input.config);
       const result = await ctx.container.useCases.createFlowNode.execute({
         flowId: input.flowId,
         type: input.type ?? "conversational",
@@ -233,7 +240,7 @@ const nodeRouter = router({
       }
       assertValidStructuredConfig(input.config);
       await assertAutomationStepAllowed(ctx, input.type, input.config);
-      await assertHandoffStepAllowed(ctx, input.nodeId, input.type, input.config);
+      await assertHandoffStepAllowed(ctx, input.flowId, input.nodeId, input.type, input.config);
       const result = await ctx.container.useCases.updateFlowNode.execute(input.nodeId, {
         name: input.name,
         colour: input.colour,

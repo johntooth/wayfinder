@@ -124,17 +124,26 @@ describe("contributionCoverageViews", () => {
         label: "Legal review",
         state: "approved",
         sessionId: "s-legal",
+        withheld: false,
         documents: [
           { documentId: "d1", filename: "contract.pdf", analysed: true },
           { documentId: "d2", filename: "scan.pdf", analysed: false },
         ],
       },
-      { slot: "finance", label: "Finance", state: "missing", sessionId: null, documents: [] },
+      { slot: "finance", label: "Finance", state: "missing", sessionId: null, withheld: false, documents: [] },
     ]);
 
     expect(views).toEqual([
       { slot: "legal", label: "Legal review", status: "Approved", summary: "1 of 2 documents analysed: contract.pdf. Not analysed: scan.pdf." },
       { slot: "finance", label: "Finance", status: "Missing", summary: "Nothing was supplied, so this contribution is not part of the analysis." },
     ]);
+  });
+
+  it("says a contribution was not read when it came from an organisation that has not allowed analysis", () => {
+    const [view] = contributionCoverageViews([
+      { slot: "legal", label: "Legal review", state: "approved", sessionId: null, withheld: true, documents: [] },
+    ]);
+
+    expect(view!.summary).toBe("Its documents were not read: it comes from another organisation that has not allowed case analysis.");
   });
 });
