@@ -50,6 +50,35 @@ describe("EditRecordField", () => {
     expect(saved[0]).toMatchObject({ key: "supplier", value: "Acme Ltd", confidence: 1 });
   });
 
+  it("saves the corrected field with the original value and evidence kept in previous", async () => {
+    const withEvidence: ExtractionRecord = {
+      ...record,
+      fields: [
+        {
+          key: "supplier",
+          value: "Acme",
+          confidence: 0.4,
+          rationale: "guessed",
+          sourceRef: { documentId: "doc-1", locator: "p1", quote: "Acme", check: "holds" },
+        },
+      ],
+    };
+    const deps = buildDeps(withEvidence);
+
+    await deps.useCase.execute({
+      recordId: "rec-1",
+      fieldKey: "supplier",
+      newValue: "Acme Ltd",
+      editorUserId: "user-1",
+      editorLabel: "Dana",
+    });
+
+    expect(deps.getSaved()![0]!.previous).toEqual({
+      value: "Acme",
+      sourceRef: { documentId: "doc-1", locator: "p1", quote: "Acme", check: "holds" },
+    });
+  });
+
   it("writes an audit event carrying the before/after values (no AI re-run)", async () => {
     const deps = buildDeps();
     await deps.useCase.execute({

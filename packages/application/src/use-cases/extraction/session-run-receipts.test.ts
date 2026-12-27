@@ -168,6 +168,30 @@ describe("ProcessExtractionTask on a session run", () => {
     expect(settled).toEqual(["doc-new"]);
   });
 
+  it("points carried-over evidence at this run's document, not the earlier one", async () => {
+    const receipt = {
+      id: "r1",
+      runId: "run-1",
+      documentId: "doc-old",
+      stage: "extract",
+      sourceSha256: await sha256Hex(BYTES),
+      stageConfigDigest: "cfg-1",
+      model: "model-a",
+      outputDigest: "o",
+      createdAt: new Date(),
+    } as StageReceipt;
+    const citedField: ExtractionFieldResult = {
+      ...priorField,
+      sourceRef: { documentId: "doc-old", locator: "p1", quote: "Acme Ltd", anchorLevel: "span", start: 4, end: 12, check: "holds" },
+    };
+    const priorRecord = { id: "record-old", label: "r", fields: [citedField], sourceDocumentIds: ["doc-old"] };
+    const { task, saved } = build({ receipt, priorRecord });
+
+    await task.processDocument({ document: document("doc-new", "record-new"), schema, sessionRun });
+
+    expect(saved[0]?.[0]?.sourceRef).toEqual({ ...citedField.sourceRef, documentId: "doc-new" });
+  });
+
   it("extracts normally when the matching receipt's earlier output is gone", async () => {
     const receipt = {
       id: "r1",

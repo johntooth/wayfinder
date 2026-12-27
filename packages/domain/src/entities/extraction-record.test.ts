@@ -384,6 +384,47 @@ describe("applyFieldEdit", () => {
     expect(fieldProvenance(edited)).toBe("human_corrected");
   });
 
+  it("keeps the original value, source reference and derivation in previous", () => {
+    const original = record([
+      fieldResult({
+        key: "total_ex_vat",
+        value: "1200",
+        confidence: 0.8,
+        provenance: "derived",
+        derivation: { method: "unit × quantity", sourceKeys: ["unit", "quantity"] },
+        sourceRef: { documentId: "doc-1", locator: "page 4", quote: "Total 1200", check: "holds" },
+      }),
+    ]);
+
+    const edited = applyFieldEdit(original, "total_ex_vat", "1350", "Dana Ops").data!.record.fields[0]!;
+
+    expect(edited.previous).toEqual({
+      value: "1200",
+      provenance: "derived",
+      derivation: { method: "unit × quantity", sourceKeys: ["unit", "quantity"] },
+      sourceRef: { documentId: "doc-1", locator: "page 4", quote: "Total 1200", check: "holds" },
+    });
+  });
+
+  it("keeps the original finding when a field is corrected a second time", () => {
+    const original = record([
+      fieldResult({ key: "price", value: "£10", sourceRef: { documentId: "doc-1", locator: "p1" } }),
+    ]);
+    const first = applyFieldEdit(original, "price", "£12", "Dana Ops").data!.record;
+    const second = applyFieldEdit(first, "price", "£13", "Sam Ops").data!.record.fields[0]!;
+
+    expect(second.value).toBe("£13");
+    expect(second.previous?.value).toBe("£10");
+    expect(second.previous?.sourceRef).toEqual({ documentId: "doc-1", locator: "p1" });
+  });
+
+  it("records no previous source reference when the original had none", () => {
+    const original = record([fieldResult({ key: "price", value: "£10" })]);
+    const edited = applyFieldEdit(original, "price", "£12", "Dana Ops").data!.record.fields[0]!;
+
+    expect(edited.previous).toEqual({ value: "£10" });
+  });
+
   it("returns the before/after change for the audit trail", () => {
     const original = record([fieldResult({ key: "price", value: "£10" })]);
     const result = applyFieldEdit(original, "price", "£12", "Dana Ops");
