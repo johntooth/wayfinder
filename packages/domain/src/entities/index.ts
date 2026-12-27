@@ -138,3 +138,4 @@ export * from "./template-field-value";
 export * from "./signature-config";
 export * from "./drawn-signature";
 export * from "./digital-signature";
+export * from "./contribution-slot";

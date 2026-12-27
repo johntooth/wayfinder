@@ -1,3 +1,4 @@
+import type { ContributionSlot } from "./contribution-slot";
 import { analyseDocumentStepsOf, analyseOutputFields, type AnalyseNodeConfig } from "./analyse-node";
 import { APPROVAL_PROJECTION_FIELDS } from "./approval-record";
 import type { FieldValueSource } from "./field-value-source";
@@ -13,7 +14,8 @@ export type ReferenceIssueCode =
   | "input_missing"
   | "input_out_of_order"
   | "input_unreachable"
-  | "target_input_missing";
+  | "target_input_missing"
+  | "target_slot_unknown";
 
 export interface ReferenceIssue {
   code: ReferenceIssueCode;
@@ -31,7 +33,7 @@ export interface ReferenceIssue {
 export interface UnresolvedReference {
   // The request field or input on the reading step that held the reference.
   location: string;
-  source: "step_field" | "trigger_input";
+  source: "step_field" | "trigger_input" | "contribution";
   // The step the reference named; absent for a trigger input.
   referencedNodeId?: string;
   detail: string;
@@ -48,6 +50,8 @@ export interface ReferenceCheckNode {
 export interface HandoffTargetMeta {
   name: string;
   triggerInputs: readonly TriggerInput[];
+  // Absent reads as none declared.
+  contributionSlots?: readonly ContributionSlot[];
 }
 
 export interface ReferenceCheckMeta {
@@ -161,6 +165,13 @@ export const checkHandoffTargets = (
     if (!meta) {
       report("input_missing", target.flowId, "hands off to a flow that is not published");
       continue;
+    }
+    if (target.slot && !(meta.contributionSlots ?? []).some((slot) => slot.key === target.slot)) {
+      report(
+        "target_slot_unknown",
+        `${meta.name}.${target.slot}`,
+        `hands off to ${meta.name} for a contribution slot "${target.slot}" it does not declare`,
+      );
     }
     for (const input of meta.triggerInputs) {
       const source = target.inputMapping?.[input.key];

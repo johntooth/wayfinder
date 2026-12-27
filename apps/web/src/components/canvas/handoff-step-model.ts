@@ -17,7 +17,12 @@ export interface HandoffTargetForm {
   assignee: HandoffAssignee;
   carryDocuments: CarryDocumentsChoice;
   carryFromSteps: string[];
+  join: JoinChoice;
 }
+
+// What the step does after handing off: carry on, wait for the target's result,
+// or fill one of the target's contribution slots (ADR-076).
+export type JoinChoice = "continue" | "wait" | `slot:${string}`;
 
 export type CarryDocumentsChoice = NonNullable<HandoffTarget["carryDocuments"]>;
 
@@ -31,7 +36,23 @@ export const emptyTargetForm = (): HandoffTargetForm => ({
   assignee: { mode: "source_owner" },
   carryDocuments: "none",
   carryFromSteps: [],
+  join: "continue",
 });
+
+export const joinOptions = (
+  slots: readonly { key: string; label: string }[],
+  current: JoinChoice = "continue",
+): { value: JoinChoice; label: string }[] => {
+  const options: { value: JoinChoice; label: string }[] = [
+    { value: "continue", label: "Carry on straight away" },
+    { value: "wait", label: "Wait for its result" },
+    ...slots.map((slot) => ({ value: `slot:${slot.key}` as JoinChoice, label: `Fill the "${slot.label}" slot` })),
+  ];
+  if (current.startsWith("slot:") && !options.some((option) => option.value === current)) {
+    options.push({ value: current, label: `Fill the "${current.slice("slot:".length)}" slot (no longer declared)` });
+  }
+  return options;
+};
 
 export const CARRY_OPTIONS: { value: CarryDocumentsChoice; label: string }[] = [
   { value: "none", label: "No documents" },
@@ -59,6 +80,11 @@ export const handoffSubtitle = (config: Record<string, unknown>): string => {
   return count === 1 ? "Hands off to 1 flow" : `Hands off to ${count} flows`;
 };
 
+const joinChoiceOf = (target: HandoffTarget): JoinChoice => {
+  if (target.mode === "wait") return "wait";
+  return target.slot ? `slot:${target.slot}` : "continue";
+};
+
 export const handoffFormFromConfig = (config: Record<string, unknown>): HandoffForm => {
   const targets = handoffTargetsOf(config).map((target) => ({
     flowId: target.flowId,
@@ -66,6 +92,7 @@ export const handoffFormFromConfig = (config: Record<string, unknown>): HandoffF
     assignee: target.assignee ?? { mode: "source_owner" as const },
     carryDocuments: target.carryDocuments ?? "none",
     carryFromSteps: target.carryFromSteps ?? [],
+    join: joinChoiceOf(target),
   }));
   return { targets: targets.length > 0 ? targets : [emptyTargetForm()] };
 };
@@ -105,7 +132,8 @@ export const handoffConfigFromForm = (
     targets: form.targets.map((target) => ({
       flowId: target.flowId,
       inputMapping: target.inputMapping,
-      mode: "continue",
+      mode: target.join === "wait" ? "wait" : "continue",
+      ...(target.join.startsWith("slot:") ? { slot: target.join.slice("slot:".length) } : {}),
       assignee: target.assignee,
       ...(target.carryDocuments === "none"
         ? {}

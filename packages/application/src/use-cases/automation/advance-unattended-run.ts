@@ -13,6 +13,7 @@ import {
 import { resolveSessionGraph, type SessionGraphDependencies } from "../../services/resolve-session-graph";
 import type { ISessionCompleteNotifier } from "../notifications/notify-on-session-complete";
 import type { IUnattendedIncidentNotifier } from "../notifications/notify-unattended-incident";
+import type { EvaluateJoin } from "./evaluate-join";
 import { runUnattendedStep, type StepOutcome, type UnattendedStepRunners } from "./unattended-step";
 
 export type { UnattendedStepRunners } from "./unattended-step";
@@ -24,6 +25,9 @@ export interface AdvanceUnattendedRunDependencies {
   sessionMessages: Pick<ISessionMessageRepository, "listBySession">;
   sessionStepOutputs: Pick<ISessionStepOutputRepository, "listBySession">;
   steps: UnattendedStepRunners;
+  // Holds a session another flow's handoff started until its contributions have
+  // arrived (ADR-076 §3). Absent in an install without joins.
+  join?: Pick<EvaluateJoin, "execute">;
   // Whether the step type's feature flag is on for the run owner (ADR-065 §6a).
   isStepEnabled: (userId: string, nodeType: FlowNodeType) => Promise<boolean>;
   incidents: IUnattendedIncidentNotifier;
@@ -106,6 +110,10 @@ export class AdvanceUnattendedRun {
       const node = graph.data.nodes.find((candidate) => candidate.id === session.currentNodeId);
       if (!node) return ok({ status: "stopped" });
       lastNode = node;
+
+      const held = await this.dependencies.join?.execute({ session, graph: graph.data });
+      if (held?.error) return held;
+      if (held?.data.held) return ok({ status: "waiting", nodeId: node.id });
 
       // A finished step parked at a fork is the person's to move on.
       if (session.awaitingConfirmationNodeId === node.id) return ok({ status: "waiting", nodeId: node.id });

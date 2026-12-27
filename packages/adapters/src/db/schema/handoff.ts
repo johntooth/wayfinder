@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { CarriedDocumentRecord } from "@wayfinder/domain";
 import { app_cases, app_flow_versions, app_flows, app_sessions } from "./wayfinder";
 
@@ -49,5 +49,10 @@ export const app_session_handoffs = pgTable(
     by_case: index("app_session_handoffs_case_id_idx").on(t.case_id),
     by_from_session: index("app_session_handoffs_from_session_id_idx").on(t.from_session_id),
     by_to_session: index("app_session_handoffs_to_session_id_idx").on(t.to_session_id),
+    // A slot holds one active contribution at a time; superseded and failed rows
+    // stay for the record (ADR-076 §2).
+    one_active_per_slot: uniqueIndex("app_session_handoffs_active_slot_uidx")
+      .on(t.case_id, t.to_flow_id, t.slot)
+      .where(sql`${t.slot} IS NOT NULL AND ${t.status} NOT IN ('superseded', 'failed')`),
   }),
 );
