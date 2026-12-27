@@ -1,0 +1,72 @@
+diff --git a/dist/transformers.node.cjs b/dist/transformers.node.cjs
+index 6cb09aecb7364f1b909fb6ceed8daff52bba345b..0174824d7a976a7e785a4f967b29c3395f4f34c7 100644
+--- a/dist/transformers.node.cjs
++++ b/dist/transformers.node.cjs
+@@ -23305,16 +23305,13 @@ async function getModelDataFiles(pretrained_model_name_or_path, fileName, suffix
+     for (const path3 of chunkNames) {
+       const fullPath = `${options.subfolder ?? ""}/${path3}`;
+       externalDataPromises.push(
+-        new Promise(async (resolve, reject) => {
+-          const data = await getModelFile(
+-            pretrained_model_name_or_path,
+-            fullPath,
+-            true,
+-            options,
+-            return_path
+-          );
+-          resolve(data instanceof Uint8Array ? { path: path3, data } : path3);
+-        })
++        getModelFile(
++          pretrained_model_name_or_path,
++          fullPath,
++          true,
++          options,
++          return_path
++        ).then((data) => data instanceof Uint8Array ? { path: path3, data } : path3)
+       );
+     }
+   } else if (session_options.externalData !== void 0) {
+@@ -23371,6 +23368,7 @@ async function getSession(pretrained_model_name_or_path, fileName, options, cach
+     );
+   }
+   const bufferOrPathPromise = getCoreModelFile(pretrained_model_name_or_path, fileName, options, suffix);
++  bufferOrPathPromise.catch(() => void 0);
+   const use_external_data_format = options.use_external_data_format ?? custom_config.use_external_data_format;
+   const externalData = await getModelDataFiles(
+     pretrained_model_name_or_path,
+diff --git a/dist/transformers.node.mjs b/dist/transformers.node.mjs
+index bacb354fe1b898d4c535a39f5ef1ba5c6a463d75..84713a2d8e014b8b44feeab7029a3a27c27f42c8 100644
+--- a/dist/transformers.node.mjs
++++ b/dist/transformers.node.mjs
+@@ -22345,16 +22345,13 @@ async function getModelDataFiles(pretrained_model_name_or_path, fileName, suffix
+     for (const path3 of chunkNames) {
+       const fullPath = `${options.subfolder ?? ""}/${path3}`;
+       externalDataPromises.push(
+-        new Promise(async (resolve, reject) => {
+-          const data = await getModelFile(
+-            pretrained_model_name_or_path,
+-            fullPath,
+-            true,
+-            options,
+-            return_path
+-          );
+-          resolve(data instanceof Uint8Array ? { path: path3, data } : path3);
+-        })
++        getModelFile(
++          pretrained_model_name_or_path,
++          fullPath,
++          true,
++          options,
++          return_path
++        ).then((data) => data instanceof Uint8Array ? { path: path3, data } : path3)
+       );
+     }
+   } else if (session_options.externalData !== void 0) {
+@@ -22411,6 +22408,7 @@ async function getSession(pretrained_model_name_or_path, fileName, options, cach
+     );
+   }
+   const bufferOrPathPromise = getCoreModelFile(pretrained_model_name_or_path, fileName, options, suffix);
++  bufferOrPathPromise.catch(() => void 0);
+   const use_external_data_format = options.use_external_data_format ?? custom_config.use_external_data_format;
+   const externalData = await getModelDataFiles(
+     pretrained_model_name_or_path,
