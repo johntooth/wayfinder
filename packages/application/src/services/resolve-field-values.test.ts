@@ -5,6 +5,7 @@ import type {
   ILanguageModel,
   SessionStepOutput,
   TemplateField,
+  UnresolvedReference,
 } from "@wayfinder/domain";
 import { resolveFieldValues } from "./resolve-field-values";
 
@@ -231,5 +232,72 @@ describe("resolveFieldValues", () => {
 
     expect(result.data).toEqual({});
     expect(model.generateObject).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveFieldValues unresolved references", () => {
+  it("reports a step_field whose step has produced no output, and still resolves blank", async () => {
+    const reported: UnresolvedReference[] = [];
+    const result = await resolveFieldValues(makeLanguageModel({}), {
+      ...baseInput,
+      fields: [field("vendor")],
+      valueSources: { vendor: { kind: "step_field", nodeId: "node-9", fieldKey: "vendor" } },
+      onUnresolvedReference: (reference) => reported.push(reference),
+    });
+
+    expect(result.data).toEqual({ vendor: "" });
+    expect(reported).toEqual([
+      expect.objectContaining({ source: "step_field", location: "vendor", referencedNodeId: "node-9" }),
+    ]);
+  });
+
+  it("reports a step_field the step's output does not carry", async () => {
+    const reported: UnresolvedReference[] = [];
+    await resolveFieldValues(makeLanguageModel({}), {
+      ...baseInput,
+      priorStepOutputs: [stepOutput("node-2", [{ key: "other", value: "x" }], new Date("2026-01-01"))],
+      fields: [field("vendor")],
+      valueSources: { vendor: { kind: "step_field", nodeId: "node-2", fieldKey: "vendor" } },
+      onUnresolvedReference: (reference) => reported.push(reference),
+    });
+
+    expect(reported).toHaveLength(1);
+  });
+
+  it("does not report a field that resolved to an empty value", async () => {
+    const reported: UnresolvedReference[] = [];
+    await resolveFieldValues(makeLanguageModel({}), {
+      ...baseInput,
+      priorStepOutputs: [stepOutput("node-2", [{ key: "vendor", value: "" }], new Date("2026-01-01"))],
+      fields: [field("vendor")],
+      valueSources: { vendor: { kind: "step_field", nodeId: "node-2", fieldKey: "vendor" } },
+      onUnresolvedReference: (reference) => reported.push(reference),
+    });
+
+    expect(reported).toEqual([]);
+  });
+
+  it("reports a trigger_input the trigger did not supply, but not in a hand-started session", async () => {
+    const reported: UnresolvedReference[] = [];
+    const valueSources = { hearing: { kind: "trigger_input" as const, inputKey: "hearing_id" } };
+
+    await resolveFieldValues(makeLanguageModel({}), {
+      ...baseInput,
+      fields: [field("hearing")],
+      valueSources,
+      onUnresolvedReference: (reference) => reported.push(reference),
+    });
+    expect(reported).toEqual([]);
+
+    await resolveFieldValues(makeLanguageModel({}), {
+      ...baseInput,
+      fields: [field("hearing")],
+      valueSources,
+      triggerInputs: {},
+      onUnresolvedReference: (reference) => reported.push(reference),
+    });
+    expect(reported).toEqual([
+      expect.objectContaining({ source: "trigger_input", location: "hearing" }),
+    ]);
   });
 });

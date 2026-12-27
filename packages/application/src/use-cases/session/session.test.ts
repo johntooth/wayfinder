@@ -543,6 +543,88 @@ describe("StartSession", () => {
   });
 });
 
+// ── StartSession reference check (ADR-071 §2) ────────────────────────────────
+
+describe("StartSession reference check", () => {
+  const danglingReader = (): FlowNode =>
+    makeNode({
+      id: "node-1",
+      name: "Send order",
+      type: "auto",
+      config: {
+        requestFieldValues: { total: { kind: "step_field", nodeId: "ghost", fieldKey: "total" } },
+      },
+    });
+
+  it("refuses a session on a pinned version whose references cannot resolve", async () => {
+    const flows = new FakeFlowRepository();
+    const flowVersions = new FakeFlowVersionRepository();
+    flows.flows.set("flow-1", makeFlow());
+    flowVersions.versions.set(
+      "version-1",
+      makeVersion({ id: "version-1", snapshot: buildFlowSnapshot(makeFlow(), [danglingReader()], []) }),
+    );
+    const useCase = new StartSession(
+      new FakeSessionRepository(),
+      flows,
+      new FakeFlowNodeRepository(),
+      new FakeFlowEdgeRepository(),
+      flowVersions,
+    );
+
+    const result = await useCase.execute({ flowId: "flow-1", userId: "user-1" });
+
+    expect(result.error?.code).toBe("VALIDATION_FAILED");
+    expect(result.error?.message).toContain("Send order");
+    expect(result.error?.message).toContain("input_missing");
+  });
+
+  it("reads trigger inputs from the pinned snapshot, not the live flow", async () => {
+    const flows = new FakeFlowRepository();
+    const flowVersions = new FakeFlowVersionRepository();
+    const declared = makeFlow({ triggerInputs: [{ key: "claim", label: "Claim", type: "text", required: true }] });
+    flows.flows.set("flow-1", makeFlow());
+    const reader = makeNode({
+      id: "node-1",
+      type: "auto",
+      config: { requestFieldValues: { total: { kind: "trigger_input", inputKey: "claim" } } },
+    });
+    flowVersions.versions.set(
+      "version-1",
+      makeVersion({ id: "version-1", snapshot: buildFlowSnapshot(declared, [reader], []) }),
+    );
+    const useCase = new StartSession(
+      new FakeSessionRepository(),
+      flows,
+      new FakeFlowNodeRepository(),
+      new FakeFlowEdgeRepository(),
+      flowVersions,
+    );
+
+    const result = await useCase.execute({ flowId: "flow-1", userId: "user-1" });
+
+    expect(result.error).toBeUndefined();
+  });
+
+  it("refuses a test run of a draft whose live steps hold an unresolved reference", async () => {
+    const flows = new FakeFlowRepository();
+    const nodes = new FakeFlowNodeRepository();
+    flows.flows.set("flow-1", makeFlow({ status: "draft" }));
+    nodes.nodes.set("node-1", danglingReader());
+    const useCase = new StartSession(
+      new FakeSessionRepository(),
+      flows,
+      nodes,
+      new FakeFlowEdgeRepository(),
+      new FakeFlowVersionRepository(),
+    );
+
+    const result = await useCase.execute({ flowId: "flow-1", userId: "user-1", mode: "test" });
+
+    expect(result.error?.code).toBe("VALIDATION_FAILED");
+  });
+});
+
 // ── StartSession under mode: "test" (ADR-048) ────────────────────────────────
 
 describe("StartSession in test mode", () => {

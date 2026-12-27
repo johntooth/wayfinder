@@ -57,6 +57,7 @@ export * from "./template-draft";
 export * from "./parse-flexible-date";
 export * from "./flow-edge";
 export * from "./flow-graph";
+export * from "./flow-references";
 export * from "./fork-rewind";
 export * from "./branch-rule";
 export * from "./session";

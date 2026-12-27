@@ -1,5 +1,7 @@
 import {
   buildFlowSnapshot,
+  checkFlowReferences,
+  describeReferenceIssues,
   domainError,
   err,
   ok,
@@ -119,6 +121,20 @@ export class PublishFlowVersion {
         domainError(
           "VALIDATION_FAILED",
           `This flow cannot be published because a step would transform results from a verbatim-only connection: ${verbatim.data.join("; ")}.`,
+        ),
+      );
+    }
+
+    // Every unresolved reference is collected before refusing, so an author fixes
+    // them in one pass rather than one publish attempt at a time (ADR-071 §2).
+    const referenceIssues = checkFlowReferences(edgesResult.data, nodesResult.data, {
+      triggerInputs: flow.triggerInputs ?? [],
+    });
+    if (referenceIssues.length > 0) {
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          `This flow cannot be published because a step reads a value that cannot resolve: ${describeReferenceIssues(referenceIssues).join("; ")}.`,
         ),
       );
     }

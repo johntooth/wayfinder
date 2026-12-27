@@ -13,6 +13,7 @@ import type {
   SessionStepOutput,
 } from "@wayfinder/domain";
 import { RunAutoNode } from "./run-auto-node";
+import type { SessionReferenceReporter } from "../../services/session-reference-reporter";
 
 const usage = {
   promptTokens: 1,
@@ -135,6 +136,45 @@ const baseConfig = {
     { key: "vendor", label: "Vendor", type: "text", optional: false, raw: "Vendor" },
   ],
 };
+
+describe("RunAutoNode reference reporting", () => {
+  it("tells the reporter about a reference that found nothing, and still dispatches with a blank", async () => {
+    const session = makeSession();
+    const executor = makeExecutor();
+    const recordUnresolved = vi.fn().mockResolvedValue(undefined);
+    const reporter = { recordUnresolved } as unknown as SessionReferenceReporter;
+    const useCase = new RunAutoNode(
+      makeSessions(session),
+      makeLanguageModel(),
+      { n8n: executor, mock: executor },
+      makeStepOutputs(),
+      { generateCorrelationId: () => "corr-1", now: () => new Date("2026-05-30T10:00:00.000Z") },
+      reporter,
+    );
+
+    const result = await useCase.execute({
+      session,
+      flow: makeFlow(),
+      node: makeNode({
+        ...baseConfig,
+        requestFields: [{ key: "category", label: "Category", type: "text", optional: true, raw: "Category" }],
+        requestFieldValues: { category: { kind: "step_field", nodeId: "node-9", fieldKey: "category" } },
+      }),
+      messages: makeMessages(),
+      userId: "user-1",
+      userRole: "user",
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(recordUnresolved).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: "sess-1",
+        node: { id: "node-1", name: "Vendor lookup" },
+        references: [expect.objectContaining({ location: "category", referencedNodeId: "node-9" })],
+      }),
+    );
+  });
+});
 
 describe("RunAutoNode", () => {
   it("records a pending execution keyed by a generated correlation id and dispatches the executor", async () => {

@@ -68,7 +68,7 @@ const build = (lessons: IFlowLessonRepository | undefined) => {
   const flowVersions = {
     getById: vi
       .fn()
-      .mockResolvedValue(ok({ id: "version-4", snapshot: { nodes: [], edges: [] } })),
+      .mockResolvedValue(ok({ id: "version-4", snapshot: { flow: { name: "Flow" }, nodes: [], edges: [] } })),
   } as unknown as IFlowVersionRepository;
   return new GetSessionForTurn(
     sessions,

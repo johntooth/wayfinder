@@ -396,6 +396,83 @@ describe("PublishFlowVersion", () => {
     expect(result.error).toBeUndefined();
   });
 
+  describe("reference integrity (ADR-071)", () => {
+    const readerNode = (id: string, name: string, source: unknown): FlowNode =>
+      makeNode({
+        id,
+        name,
+        type: "auto",
+        config: {
+          instruction: "Send",
+          executor: "mock",
+          webhookUrl: "",
+          requestFields: [{ key: "total", label: "Total", type: "text" }],
+          requestFieldValues: { total: source },
+        },
+      });
+
+    it("lists every unresolved reference by step name before refusing", async () => {
+      nodes.nodes.set("node-1", readerNode("node-1", "Send order", { kind: "step_field", nodeId: "ghost", fieldKey: "x" }));
+      nodes.nodes.set("node-2", readerNode("node-2", "Notify", { kind: "trigger_input", inputKey: "nope" }));
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.code).toBe("VALIDATION_FAILED");
+      expect(result.error?.message).toContain("Send order");
+      expect(result.error?.message).toContain("Notify");
+      expect(result.error?.message).toContain("input_missing");
+      expect(versions.versions).toHaveLength(0);
+    });
+
+    it("refuses a reference to a step that runs later", async () => {
+      nodes.nodes.set(
+        "node-1",
+        readerNode("node-1", "Send order", { kind: "step_field", nodeId: "node-2", fieldKey: "total" }),
+      );
+      nodes.nodes.set(
+        "node-2",
+        makeNode({
+          id: "node-2",
+          type: "auto",
+          config: { responseFields: [{ key: "total", label: "Total", type: "text" }] },
+        }),
+      );
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error?.message).toContain("input_out_of_order");
+    });
+
+    it("publishes a flow whose references all resolve, unchanged", async () => {
+      nodes.nodes.set(
+        "node-1",
+        makeNode({
+          id: "node-1",
+          type: "auto",
+          config: { responseFields: [{ key: "total", label: "Total", type: "text" }] },
+        }),
+      );
+      nodes.nodes.set(
+        "node-2",
+        readerNode("node-2", "Send order", { kind: "step_field", nodeId: "node-1", fieldKey: "total" }),
+      );
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error).toBeUndefined();
+      expect(result.data?.snapshot.nodes).toHaveLength(2);
+    });
+
+    it("accepts a trigger input the flow declares", async () => {
+      flows.flows.set("flow-1", makeFlow({ triggerInputs: [{ key: "claim", label: "Claim", type: "text", required: true }] }));
+      nodes.nodes.set("node-2", readerNode("node-2", "Send order", { kind: "trigger_input", inputKey: "claim" }));
+
+      const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+      expect(result.error).toBeUndefined();
+    });
+  });
+
   it("records version 1 with a complete snapshot of the live definition", async () => {
     const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
 
