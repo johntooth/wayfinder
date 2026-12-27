@@ -74,6 +74,8 @@ export interface DocumentOutcome {
 export interface IExtractionRunRepository {
   createRun(input: CreateRunInput): Promise<Result<ExtractionRun>>;
   getRun(runId: string): Promise<Result<ExtractionRun>>;
+  // The newest run serving this step of this session, or null when none was started.
+  findSessionRun(sessionId: string, nodeId: string): Promise<Result<ExtractionRun | null>>;
   updateRunStatus(runId: string, status: RunStatus): Promise<Result<void>>;
   // Replaces a session run's stage list as the engine moves through its stages.
   recordStages(runId: string, stages: RunStage[]): Promise<Result<void>>;

@@ -4,6 +4,7 @@ import {
   buildClaimTurnStatement,
   buildHeartbeatTurnStatement,
   buildMarkA2aTaskPolledStatement,
+  hasPendingExtractionRun,
   pendingA2aTasksOrder,
   buildReleaseTurnStatement,
 } from "./drizzle-session-repository";
@@ -92,5 +93,16 @@ describe("pendingA2aTasksOrder", () => {
     expect(text).toContain("lastpolledat");
     expect(text).toContain("min(");
     expect(text).toContain("asc");
+  });
+});
+
+describe("hasPendingExtractionRun", () => {
+  it("matches a session whose pending executions name an extraction run", () => {
+    const { sql } = render(hasPendingExtractionRun);
+    const text = sql.toLowerCase();
+
+    expect(text).toContain("jsonb_path_exists");
+    expect(text).toContain("pending_executions");
+    expect(text).toContain("extractionrunid");
   });
 });

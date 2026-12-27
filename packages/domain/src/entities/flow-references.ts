@@ -1,3 +1,4 @@
+import { analyseDocumentStepsOf, analyseOutputFields, type AnalyseNodeConfig } from "./analyse-node";
 import { APPROVAL_PROJECTION_FIELDS } from "./approval-record";
 import type { FieldValueSource } from "./field-value-source";
 import { reachableNodeIds, type FlowGraphEdge } from "./flow-graph";
@@ -83,6 +84,11 @@ const valueSourcesOf = (node: ReferenceCheckNode): NamedSource[] => {
   return [];
 };
 
+// The earlier steps an analyse step reads uploads from (ADR-071 §1 applied to
+// the document set, which is a reference like any other).
+const documentStepsOf = (node: ReferenceCheckNode): string[] =>
+  node.type === "analyse" ? analyseDocumentStepsOf(node.config as AnalyseNodeConfig) : [];
+
 // The field keys a step writes to its step output, which is what a later
 // `step_field` reference reads back.
 const producedFieldKeys = (node: ReferenceCheckNode): Set<string> => {
@@ -91,6 +97,9 @@ const producedFieldKeys = (node: ReferenceCheckNode): Set<string> => {
   }
   if (node.type === "ai_task") {
     return new Set(asFields(node.config.structuredFields).map((field) => field.key));
+  }
+  if (node.type === "analyse") {
+    return new Set(analyseOutputFields(node.config as AnalyseNodeConfig).map((field) => field.key));
   }
   // The raw template set, not `nodeFieldSet`: that one hides signature and
   // approval-comment slots from the conversation, but the step output still
@@ -128,7 +137,8 @@ export const checkFlowReferences = (
 
   for (const reader of nodes) {
     const sources = valueSourcesOf(reader);
-    if (sources.length === 0) continue;
+    const documentSteps = documentStepsOf(reader);
+    if (sources.length === 0 && documentSteps.length === 0) continue;
 
     const upstream = reachableNodeIds(reversed, reader.id);
     const downstream = reachableNodeIds(edges, reader.id);
@@ -136,6 +146,24 @@ export const checkFlowReferences = (
     const report = (code: ReferenceIssueCode, location: string, message: string) => {
       issues.push({ code, nodeId: reader.id, nodeName: reader.name, location, message });
     };
+
+    for (const stepId of documentSteps) {
+      const referenced = nodesById.get(stepId);
+      if (!referenced) {
+        report("input_missing", "documents", `analyses uploads from a step that is not in this flow`);
+        continue;
+      }
+      if (upstream.has(referenced.id)) continue;
+      if (referenced.id === reader.id || downstream.has(referenced.id)) {
+        report("input_out_of_order", "documents", `analyses uploads from ${referenced.name}, which runs after it`);
+        continue;
+      }
+      report(
+        "input_unreachable",
+        "documents",
+        `analyses uploads from ${referenced.name}, which is on a branch that never leads to it`,
+      );
+    }
 
     for (const { location, source } of sources) {
       if (source.kind === "trigger_input") {

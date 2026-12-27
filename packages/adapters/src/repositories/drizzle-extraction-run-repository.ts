@@ -123,6 +123,20 @@ export class DrizzleExtractionRunRepository implements IExtractionRunRepository 
     }
   }
 
+  async findSessionRun(sessionId: string, nodeId: string): Promise<Result<ExtractionRun | null>> {
+    try {
+      const [row] = await this.db
+        .select()
+        .from(app_extraction_runs)
+        .where(and(eq(app_extraction_runs.session_id, sessionId), eq(app_extraction_runs.node_id, nodeId)))
+        .orderBy(desc(app_extraction_runs.created_at))
+        .limit(1);
+      return ok(row ? toRun(row) : null);
+    } catch (cause) {
+      return this.fail("Failed to load the session's run.", cause);
+    }
+  }
+
   async recordStages(runId: string, stages: RunStage[]): Promise<Result<void>> {
     try {
       await this.db
