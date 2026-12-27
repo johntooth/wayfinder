@@ -38,6 +38,9 @@ const seed = async (options: { barred?: string[]; failing?: boolean; assignedEma
     new RecordingAuditLogger(),
     {
       flowNodes: nodes,
+      flowEdges: new InMemoryFlowEdges(),
+      flowVersions: unversioned,
+      sessions,
       runs: { findSessionRun: async () => ok({ id: "run-1" } as never) },
       reverify: { execute: async () => ok({ checked: 3, changes: options.failing ? [failing] : [], unreadableDocumentIds: [] } as never) },
     },

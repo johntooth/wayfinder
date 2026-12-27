@@ -85,16 +85,59 @@ describe("DecisionGovernance.separate", () => {
   });
 });
 
+// The graph a session with no pinned version runs on: the live rows.
+const liveGraph = (nodes: InMemoryFlowNodes) => {
+  const sessions = new InMemorySessions();
+  sessions.add(session());
+  return { flowNodes: nodes, flowEdges: new InMemoryFlowEdges(), flowVersions: unversioned, sessions };
+};
+
+// A session pinned to a version whose subject is an analyse step, while the live
+// draft no longer has that step at all.
+const pinnedGraphWithoutLiveStep = () => {
+  const sessions = new InMemorySessions();
+  sessions.add(session({ flowVersionId: "version-1" }));
+  return {
+    flowNodes: new InMemoryFlowNodes(),
+    flowEdges: new InMemoryFlowEdges(),
+    flowVersions: {
+      getById: async () =>
+        ok({
+          id: "version-1",
+          createdAt: new Date(),
+          snapshot: {
+            flow: {},
+            nodes: [{ id: "node-analyse", type: "analyse", name: "Review contracts", colour: null, positionX: 0, positionY: 0, config: {} }],
+            edges: [],
+          },
+        } as never),
+    },
+    sessions,
+  };
+};
+
 describe("DecisionGovernance.recheckEvidence", () => {
-  const evidenceFor = (checkResult = { checked: 4, changes: [], unreadableDocumentIds: [] as string[] }) => {
+  const evidenceFor = (
+    checkResult = { checked: 4, changes: [], unreadableDocumentIds: [] as string[] },
+    graph: ReturnType<typeof liveGraph> | ReturnType<typeof pinnedGraphWithoutLiveStep> = liveGraph(analyseNodes()),
+  ) => {
     const verifier = reverify(checkResult);
     const governance = new DecisionGovernance(undefined, new RecordingAuditLogger(), {
-      flowNodes: analyseNodes(),
+      ...graph,
       runs: runs({ id: "run-1" }),
       reverify: verifier,
     });
     return { governance, verifier };
   };
+
+  it("re-checks a pinned session's analyse step after the draft deletes it", async () => {
+    const { governance, verifier } = evidenceFor(undefined, pinnedGraphWithoutLiveStep());
+
+    const recheck = await governance.recheckEvidence(await approval(), "node-analyse", "approver");
+
+    expect(verifier.calls).toEqual([{ runId: "run-1", actorId: "approver" }]);
+    expect(recheck?.runId).toBe("run-1");
+  });
 
   it("re-checks the run behind an analyse step's output before the decision", async () => {
     const { governance, verifier } = evidenceFor();
@@ -125,7 +168,7 @@ describe("DecisionGovernance.recheckEvidence", () => {
 
   it("re-checks nothing when the analyse step has not run", async () => {
     const governance = new DecisionGovernance(undefined, new RecordingAuditLogger(), {
-      flowNodes: analyseNodes(),
+      ...liveGraph(analyseNodes()),
       runs: runs(null),
       reverify: reverify({ checked: 0, changes: [], unreadableDocumentIds: [] }),
     });
